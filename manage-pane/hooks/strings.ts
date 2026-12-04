@@ -20,6 +20,9 @@ export const EN = {
   storePruned: "Task store full: older sessions' lists dropped",
   storeFull: 'Task store full: this list was not saved',
   askTask: (id: string, subject: string) => `For task #${id} ${subject.replace(/\s+/g, ' ')}`,
+  selectedOwner: (owner: string) => `owner: ${owner}`,
+  selectedBlocks: (ids: readonly string[]) => `blocks: #${ids.join(', #')}`,
+  selectedBlockedBy: (ids: readonly string[]) => `blocked by: #${ids.join(', #')}`,
 }
 
 export type Strings = typeof EN

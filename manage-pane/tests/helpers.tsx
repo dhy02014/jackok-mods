@@ -97,6 +97,8 @@ export const stub = (
   on('store.keys', () => ({ value: [...store.keys()] }))
   if (o.language !== undefined) on('settings.read', () => ({ value: { language: o.language } }))
   const opened: string[] = []
+  // Whether each open asked for the keyboard.
+  const focuses: boolean[] = []
   const titles: string[] = []
   const panes = new Set<string>()
   const files = new Map(Object.entries(o.files ?? {}))
@@ -123,6 +125,7 @@ export const stub = (
   })
   on('ui.open', ($, e) => {
     opened.push(e.id)
+    focuses.push(e.focus === true)
     titles.push(String(e.title))
     panes.add(e.id)
     return { value: { isPlaced: true as const } }
@@ -157,7 +160,7 @@ export const stub = (
   // A task as the store holds it for the session.
   const json = (sid: string, id: string) =>
     (store.get(`board:${sid}`) as StoredBoard | undefined)?.tasks.find(t => t.id === id)
-  return { opened, titles, panes, files, writes, reads, argvs, registered, specText, session, json, store, storeSets, described, boards, landAfterRead, toasts, waits, writing }
+  return { opened, focuses, titles, panes, files, writes, reads, argvs, registered, specText, session, json, store, storeSets, described, boards, landAfterRead, toasts, waits, writing }
 }
 
 export const mountPane = ($: Parameters<Parameters<typeof test>[1]>[0]) =>
@@ -328,5 +331,45 @@ export const prompt = async (ui: Awaited<ReturnType<typeof mountPane>>) => {
 }
 
 export const rows = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => !SIZE.test(t))
+
+// The Task tab's selection held by the test, not the engine: the test host fires no `ui.key`
+// (no `$.ui.key`, measured v2.1.336), so a test picks a task here and mounts the pane afresh.
+export const selection = (on: On) => {
+  const sel = { id: null as string | null, version: 0 }
+  on('state.get', ($, e, next) => (e.key !== 'selected' ? next(e) : { value: sel.version === 0 ? { version: 0 } : { value: sel.id, version: sel.version } }) as never)
+  on('state.set', ($, e, next) => {
+    if (e.key !== 'selected') return next(e)
+    if (e.ifVersion !== undefined && e.ifVersion !== sel.version) return { value: { isSet: false, version: sel.version } } as never
+    sel.id = e.value as string | null
+    sel.version += 1
+    return { value: { isSet: true, version: sel.version } } as never
+  })
+  return {
+    pick: (id: string | null) => {
+      sel.id = id
+      sel.version += 1
+    },
+    get id() {
+      return sel.id
+    },
+  }
+}
+
+type Node = { type?: unknown; props?: Record<string, unknown>; children?: unknown[] }
+
+// The ids of the task rows drawn inverse, from the pane as last drawn.
+export const inverseTasks = async (ui: { drawn: () => Promise<unknown> }) => {
+  const ids: string[] = []
+  const walk = (n: unknown) => {
+    if (n === null || typeof n !== 'object') return
+    const el = n as Node
+    const key = el.props?.key
+    const line = el.children?.[0] as Node | undefined
+    if (typeof key === 'string' && key.startsWith('pane-task:') && line?.props?.inverse === true) ids.push(key.slice('pane-task:'.length))
+    for (const c of [el.children ?? []].flat(Infinity as 1)) walk(c)
+  }
+  walk(await ui.drawn())
+  return ids
+}
 
 export const sizes = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => SIZE.test(t))

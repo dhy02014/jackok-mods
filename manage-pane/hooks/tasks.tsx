@@ -2,6 +2,7 @@ import type { Elements, RenderSurface } from 'claude-code'
 
 import type { PaneBoard, PaneOwnerRun, PaneTask, PaneTaskStatus } from '../types'
 import type { Strings } from './strings'
+import { cells } from './strings'
 
 // The task list's pure half: the tool specs, the list step task_update applies, the
 // stored task shape, and the tree the pane's upper part draws. Every hook and every
@@ -264,6 +265,7 @@ export const doneFilter = (
 
 // The Task tab's body: one row per task (two while in progress), and under each task
 // what `below` draws for it (its agents, if any); with the filter on `[open]` the completed ones are left out.
+// The `selected` task's line is inverse to `columns` cells (padded: inverse covers only text) with `block` under it.
 export const tasksTree = (
   { Box, Text }: Draw,
   s: Strings,
@@ -271,6 +273,7 @@ export const tasksTree = (
   isLit: boolean,
   below: (t: PaneTask) => JSX.Element | undefined = () => undefined,
   isDoneHidden = false,
+  selected?: { id: string; block: JSX.Element; columns: number },
 ) => {
   const open = new Set(list.filter(t => t.status !== 'completed').map(t => t.id))
   const shown = isDoneHidden ? list.filter(t => open.has(t.id)) : list
@@ -280,18 +283,23 @@ export const tasksTree = (
       {shown.map(t => {
         const waiting = t.blockedBy.filter(b => open.has(b))
         const isLive = t.status === 'in_progress'
+        const subject = t.subject.replace(/\s+/g, ' ')
+        const tail = waiting.length > 0 ? s.blockedBy(waiting) : ''
+        const pad = selected?.id === t.id ? Math.max(0, selected.columns - cells(`${MARK[t.status]} #${t.id} ${subject}${tail}`)) : undefined
         return (
           <Box key={taskKey(t.id)} flexDirection="column">
-            <Text wrap="truncate-end" dimColor={t.status === 'completed'}>
+            <Text wrap="truncate-end" dimColor={t.status === 'completed'} {...(pad !== undefined ? { inverse: true } : {})}>
               <Text color={COLOR[t.status]} dimColor={isLive && !isLit}>
                 {MARK[t.status]}{' '}
               </Text>
               <Text dimColor>#{t.id} </Text>
               <Text weight={isLive ? 'bold' : undefined} strikethrough={t.status === 'completed'}>
-                {t.subject.replace(/\s+/g, ' ')}
+                {subject}
               </Text>
-              {waiting.length > 0 && <Text dimColor>{s.blockedBy(waiting)}</Text>}
+              {tail !== '' && <Text dimColor>{tail}</Text>}
+              {pad !== undefined && pad > 0 && <Text>{' '.repeat(pad)}</Text>}
             </Text>
+            {pad !== undefined && selected?.block}
             {t.status === 'in_progress' && t.activeForm !== undefined && (
               <Text wrap="truncate-end" color="yellow">
                 {'  '}

@@ -23,6 +23,7 @@ import { flag, idOf, isToggleKey, newTask, patchOf } from './input'
 import { bankIfShrunk, diskBody, instructionsTree, mergeLoads, scanLoads } from './instructions'
 import { clampOffset, failureText, HEADER_ROWS, HOOK_LIMIT_MS, isOutOfTime, paneTree, QUEUED_TOO_LONG, rowsBelow, treeRows, windowed } from './pane'
 import { slashed } from './platform'
+import { planKey, selectedBlock, selectMoveOf, visibleIds } from './select'
 import { EN } from './strings'
 import type { AppliedMany, Patch } from './tasks'
 import { createdLines, createLines, summary, updateLines, withText } from './toolrow'
@@ -74,6 +75,9 @@ const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { t
 // The window as last drawn on the terminal, which a wheel tick moves from; undefined while the
 // view fits, or on a surface that scrolls the whole tree itself.
 let shownWindow: { tab: 'task' | 'prompt'; offset: number; listRows: number; win: number } | undefined
+const selected = atom({ plugin: 'manage-pane', key: 'selected' } as const, null as string | null)
+// The task ids the terminal last drew on the Task tab, which j/k move over; undefined on the Prompt tab.
+let shownTasks: readonly string[] | undefined
 
 const ignore = () => undefined
 
@@ -125,7 +129,9 @@ const syncBlink = async ($: EngineInterface) => {
 // to leave the band room. A width the person dragged still wins.
 const DOCK_COLUMNS = 44
 
-const openPane = ($: EngineInterface) => $.ui.open({ id: PANE, title: t.title, columns: DOCK_COLUMNS })
+// Focus is asked only when the person opened it (Ctrl+Q, /pane), never for an open the mod raised itself.
+const openPane = ($: EngineInterface, focus = false) =>
+  $.ui.open({ id: PANE, title: t.title, columns: DOCK_COLUMNS, ...(focus ? { focus: true as const } : {}) })
 
 const isOpen = async ($: EngineInterface) => (await $.ui.panes()).some(p => p.id === PANE)
 
@@ -135,18 +141,49 @@ const togglePane = async ($: EngineInterface) => {
     await $.ui.close({ id: PANE })
     return t.paneClosed
   }
-  const opened = await openPane($)
+  const opened = await openPane($, true)
   return opened.isPlaced ? t.paneOpened : t.paneWaits(String(opened.reason))
 }
 
-// The toggle key is taken at once and the toggle runs on the clock: a key hook has 50 ms in all.
-const onKey = ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: () => Promise<object>) => {
+// Ctrl+Q from the prompt opens the pane, or moves the keys into it when open; from the focused
+// pane it closes it. Taken at once and run on the clock: a key hook has 50 ms in all.
+const focusOrOpen = ($: EngineInterface) => openPane($, true)
+const closePane = ($: EngineInterface) => $.ui.close({ id: PANE })
+const onKey = ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: () => Promise<object>, inPane = false) => {
   if (!isToggleKey(e)) return next()
+  const work = inPane ? () => closePane($) : () => focusOrOpen($)
   try {
-    $.clock.after(1, () => void togglePane($).catch(ignore))
+    $.clock.after(1, () => void work().catch(ignore))
   } catch {
-    void togglePane($).catch(ignore)
+    void work().catch(ignore)
   }
+  return {}
+}
+
+// Runs `work` on the clock, off a key hook's or a draw's path.
+const later = ($: EngineInterface, work: () => Promise<unknown>) => {
+  try {
+    $.clock.after(1, () => void work().catch(ignore))
+  } catch {
+    void work().catch(ignore)
+  }
+}
+
+// In the focused pane on the Task tab: j/k and Down/Up move the selection (the window follows it),
+// Esc clears it; Esc with none, and any key on the Prompt tab, pass on.
+const onPaneKey = async ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: () => Promise<object>) => {
+  if (isToggleKey(e)) return onKey($, e, next, true)
+  const ids = shownTasks
+  if (selectMoveOf(e) === undefined || ids === undefined) return next()
+  if (planKey(e, ids, await read($, selected)) === undefined) return next()
+  // Planned again on the value the write lands on, so presses faster than the redraw each step.
+  later($, async () => {
+    const id = await update($, selected, cur => {
+      const plan = planKey(e, ids, cur)
+      return plan === undefined ? cur : plan.selected
+    })
+    if (id !== null) await update($, scrollTop, cur => ({ ...cur, follow: taskKey(id) }))
+  })
   return {}
 }
 
@@ -583,6 +620,7 @@ export const register: Register = (on, options) => {
     const done = await next(e)
     if (e.reason === 'resume' || e.reason === 'clear') idByName.clear()
     if (e.reason === 'resume' || e.reason === 'clear') await update($, scrollTop, () => ({ task: 0, prompt: 0 }))
+    if (e.reason === 'resume' || e.reason === 'clear') await update($, selected, () => null)
     if (e.reason === 'resume') {
       await update($, board, () => EMPTY)
       await stopBlink($)
@@ -611,7 +649,7 @@ export const register: Register = (on, options) => {
 
   // Ctrl+Q does what /pane does, from the prompt (whose keys carry no plugin, hence `*`) or from the focused pane.
   on('ui.key', { plugin: '*', component: 'Prompt' }, ($, e, next) => onKey($, e, () => next(e)))
-  on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => onKey($, e, () => next(e)))
+  on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => onPaneKey($, e, () => next(e)))
 
   on('session.state', async ($, e, next) => {
     const out = await next(e)
@@ -942,6 +980,14 @@ export const register: Register = (on, options) => {
     const loads = await read($, instructions)
     const isHidden = await read($, isDoneHidden)
     const isLit = await read($, blink)
+    // The selection holds only while its task is drawn on the Task tab; one deleted or filtered out is cleared.
+    const sel = await read($, selected)
+    const ids = visibleIds(list, isHidden)
+    const picked = shown === 'task' && sel !== null && ids.includes(sel) ? list.find(x => x.id === sel) : undefined
+    if (sel !== null && picked === undefined) later($, () => update($, selected, cur => (cur === sel ? null : cur)))
+    if (e.surface === 'terminal') shownTasks = shown === 'task' ? ids : undefined
+    // Only the terminal, whose keys move it, draws it.
+    const pick = e.surface === 'terminal' && picked !== undefined ? { id: picked.id, block: selectedBlock(draw, t, picked, columns), columns } : undefined
     const doneCount = list.filter(x => x.status === 'completed').length
     const counts = {
       task: list.length === 0 ? '' : `${doneCount}/${list.length}`,
@@ -952,12 +998,14 @@ export const register: Register = (on, options) => {
         instructionsTree(draw, t, loads)
       ) : (
         <draw.Box flexDirection="column">
-          {tasksTree(draw, t, list, isLit, x => taskAgentsTree(draw, t, x, all, columns, liveOwners(list, isHidden)), isHidden)}
+          {tasksTree(draw, t, list, isLit, x => taskAgentsTree(draw, t, x, all, columns, liveOwners(list, isHidden)), isHidden, pick)}
           {otherAgentsTree(draw, t, list, all, columns, isHidden)}
         </draw.Box>
       )
     const top = await read($, scrollTop)
-    const w = e.surface === 'terminal' ? windowed(view, e.props.scroll.bodyRows, top[shown], shown === 'task' ? top.follow : undefined) : undefined
+    // While a follow holds (no wheel tick since), the selected task is the one kept in view.
+    const followKey = shown !== 'task' || top.follow === undefined ? undefined : pick !== undefined ? taskKey(pick.id) : top.follow
+    const w = e.surface === 'terminal' ? windowed(view, e.props.scroll.bodyRows, top[shown], followKey) : undefined
     // Only the terminal's draw says where its window stands: another surface draws the whole tree.
     if (e.surface === 'terminal') shownWindow = w !== undefined && w.listRows > w.win ? { tab: shown, offset: w.offset, listRows: w.listRows, win: w.win } : undefined
     // A phone wraps cut lines, so rows cannot be counted there: no count.
@@ -965,7 +1013,14 @@ export const register: Register = (on, options) => {
     return paneTree(
       draw,
       t,
-      { tab: shown, counts, onSet: next => update($, tab, () => next) },
+      {
+        tab: shown,
+        counts,
+        onSet: async next => {
+          if (next !== 'task') await update($, selected, () => null)
+          return update($, tab, () => next)
+        },
+      },
       shown === 'task' ? doneFilter(draw, t, list, { isHidden, onSet: v => update($, isDoneHidden, () => v) }) : undefined,
       w !== undefined ? w.view : view,
       columns,

@@ -99,6 +99,8 @@ declare module 'claude-code' {
       tab: 'task' | 'prompt'
       /** Where each tab's window under the pinned header starts on the terminal, and the task key a follow keeps in view until the person scrolls. */
       scrollTop: Shaped<{ task: number; prompt: number; follow?: string }>
+      /** The task id the person picked with j/k or Down/Up in the focused pane on the terminal, drawn inverse with its details under it; null for none. A view only: it never changes the task. */
+      selected: string | null
     }
   }
 }
