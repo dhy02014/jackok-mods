@@ -5,7 +5,7 @@ A Claude Code plugin marketplace of [mods](https://code.claude.com/docs/en/plugi
 | Plugin | What it adds |
 | :-- | :-- |
 | `state` | A band above the prompt with context trend, model and effort, cwd and git branch, 5-hour and 7-day rate limits, cost, tool and subagent tallies, advisor calls, and threshold toasts. `/state` hides or shows it. |
-| `manage-pane` | Task tools (`task_create`, `task_update`, `task_list`) and a pane with the session's tasks, the subagents working them, and the loaded instruction files. `/pane` opens or closes it. |
+| `manage-pane` | Task tools (`task_create`, `task_update`, `task_list`) and a pane with the session's tasks, the subagents working them, and the loaded instruction files. `/pane` or Ctrl+Q opens or closes it. |
 | `handoff` | Handoff cards as local, uncommitted markdown notes in the repo, `card` and `list` tools, and a band of cards above the prompt. `/handoff` hides or shows it. |
 
 ## Requirements
@@ -54,6 +54,10 @@ What it touches: with `per_model_limits` off, no network request is made and onl
 ## manage-pane
 
 Adds the tools `task_create`, `task_update` and `task_list` (Claude sees them as `mcp__manage-pane__task_*`), and a pane with two tabs. The Task tab lists the tasks with the subagents working them; agents tied to no task are listed under Other. The Prompt tab lists the instruction files loaded, each with the size of the body the context carried, and their total. `/pane` opens or closes the pane.
+
+Ctrl+Q at the prompt opens the pane, or moves the keyboard into it when it is already open; Ctrl+Q inside the focused pane closes it. `/pane` still opens or closes the pane, and an open from `/pane` takes the keyboard. The pane that opens by itself (`open_on_start`, or the first task of a list) never takes the keyboard. Claude Code grants the keyboard only while the prompt is empty. Esc in the pane hands the keyboard back to the prompt; typing a message also goes to the prompt.
+
+In the focused pane on the terminal, on the Task tab, j/k and Down/Up move a selection over the shown tasks. The selected task's row is drawn inverse across the pane, and under it the full subject wraps (no cut) followed by one dim line with owner, blocks and blocked by, whichever are set. The selection is view only: it never changes a task or tells Claude anything. Esc clears the selection first; the next Esc hands the keyboard back. On the Task tab Down/Up move the selection instead of scrolling; the wheel, PageUp/PageDown and Home/End still scroll, and the Prompt tab keeps arrow scrolling. The selection clears when its task is deleted or hidden by the `[open]` filter, when the tab switches to Prompt, and on `/clear` and `/resume`. Desktop, VS Code and mobile draw no selection.
 
 Tasks persist in the plugin's own store, which keeps the newest 50 sessions. A resumed session whose list was dropped starts again at #1. `/resume` and `/branch` empty the pane's task list at once. After `/resume`, the list comes back from the store on the next main-loop turn or task tool call. `/branch` starts with an empty list; the parent's list is not copied.
 
