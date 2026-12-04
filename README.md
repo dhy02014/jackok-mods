@@ -96,7 +96,7 @@ Each card is one band row. `card` refuses a new `title` wider than 40 terminal c
 
 | Option | Default | Effect |
 | :-- | :-- | :-- |
-| `hold_on_exit` | off | When the repo has uncommitted changes and no card was written or closed this session, the first `/clear` or `/exit` is held with a reminder; entering it again goes through. Every change under the repo's top-level `handoff/` folder is ignored, not just card files. |
+| `hold_on_exit` | off | When the repo has uncommitted changes and no card was written or closed this session, the first `/clear`, `/resume`, `/branch` or `/exit` is held with a reminder; entering it again goes through. `/rewind` stays in the same session and is never held. Every change under the repo's top-level `handoff/` folder is ignored, not just card files. |
 
 Permissions: a deny permission rule (or a policy that denies the tool) for `mcp__handoff__card` is honoured, and no card is created, updated or closed. A `tool.check` hook for it refuses the same way, with no card written. If Claude Code cannot answer the permission check, nothing is refused. Card writes are not prompted, because a mod tool cannot open a permission dialog on this Claude Code version; a rule that would ask lets the write through. Plan mode does not refuse card writes either: the permission check answers `ask` for `card` there, and an `ask` lets the write through. A `PreToolUse` hook from a user or project settings file, or from a plugin's `hooks.json`, does not run for `card` or `list`, because the mod answers its own tools; use a deny rule instead.
 

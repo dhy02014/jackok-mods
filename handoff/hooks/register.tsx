@@ -335,7 +335,7 @@ const retire = async ($: EngineInterface, slug: unknown, toolUseId: string | und
   return { result: docLine === undefined ? closed : `${closed}\n${docLine}` }
 }
 
-// A load (/clear, /resume, /branch, /rewind, however raised) and /exit leave this transcript:
+// A load (/clear, /resume, /branch, however raised) and /exit leave this transcript:
 // with `hold_on_exit` on, uncommitted changes and no card written or closed in it hold the first
 // one; the next goes through. The uncommitted count to hold on, or undefined to go through.
 const leftover = async ($: EngineInterface) => {
@@ -407,8 +407,10 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   if (holdOnExit) {
-    // The engine shows the skip as `Not cleared · <text>` (resumed, branched, rewound).
+    // The engine shows the skip as `Not cleared · <text>` (resumed, branched). A rewind loads
+    // this same transcript, so it never leaves the work behind and is not held.
     on('session.load', async ($, e, next) => {
+      if (e.id !== undefined && e.id === (await $.session.id().catch(() => undefined))) return next(e)
       const dirty = await leftover($)
       return dirty === undefined ? next(e) : { skip: t.leftoverLoad(dirty) }
     }).catch(($, e, next) => next(e))

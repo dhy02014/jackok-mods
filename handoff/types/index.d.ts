@@ -43,7 +43,7 @@ declare module 'claude-code' {
       filter: HandoffFilter
       /** This transcript's first prompt already carried the pointer line; kept with the transcript, so a /clear starts without it. */
       isAnnounced: boolean
-      /** This transcript wrote or closed a card: its loads (/clear, /resume, /branch, /rewind) and /exit are not held. */
+      /** This transcript wrote or closed a card: its loads (/clear, /resume, /branch) and /exit are not held. */
       isTouched: boolean
       /** This transcript already had a load or /exit held once. */
       isWarned: boolean

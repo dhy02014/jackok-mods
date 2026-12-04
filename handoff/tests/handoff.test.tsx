@@ -1201,11 +1201,12 @@ test('the first user prompt carries pointers only — no next, STALE past 14 day
   expect(kept).toContain('isAnnounced')
 })
 
-// ---- the hold on /clear, /resume, /branch, /rewind and /exit ----
+// ---- the hold on /clear, /resume, /branch and /exit; never on /rewind ----
 
 // Each session.load the engine raises: /clear (no id, no messages kept), /resume (another id),
 // /branch (the messages kept, no id), /rewind (this id, the messages before the rewind point).
 const LOADS = { '/clear': { messages: [] }, '/resume': { id: 'sid-other' }, '/branch': { messages: [] }, '/rewind': { id: 'sid-1', messages: [] } } as const
+const HELD = Object.fromEntries(Object.entries(LOADS).filter(([c]) => c !== '/rewind'))
 
 const HELD_LOAD = (n: number) =>
   `${n} uncommitted ${n === 1 ? 'change is' : 'changes are'} left. If the work goes on later, ask Claude to write a handoff card. To go ahead anyway, run the same command again.`
@@ -1226,7 +1227,7 @@ test('with hold_on_exit off (the default) /exit and every load go straight throu
   expect(loads).toHaveLength(Object.keys(LOADS).length)
 })
 
-for (const [command, load] of Object.entries(LOADS)) {
+for (const [command, load] of Object.entries(HELD)) {
   test(`with hold_on_exit on, ${command}'s load with uncommitted changes and no card is held once, then goes through`, { options: { hold_on_exit: true } }, async ($, on) => {
     const { loads } = stub(on, { dirty: 2 })
     await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
@@ -1236,6 +1237,14 @@ for (const [command, load] of Object.entries(LOADS)) {
     expect(loads).toHaveLength(1)
   })
 }
+
+test('with hold_on_exit on, /rewind loads this same transcript, so it goes through and leaves the hold for a later load', { options: { hold_on_exit: true } }, async ($, on) => {
+  const { loads } = stub(on, { dirty: 2 })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  expect((await $.session.load(LOADS['/rewind'])).skip).toBe(WENT_THROUGH)
+  expect(loads).toHaveLength(1)
+  expect(await $.session.load(LOADS['/clear'])).toEqual({ skip: HELD_LOAD(2) })
+})
 
 test('with hold_on_exit on, /exit with uncommitted changes and no card is held once, then goes through; /clear is left to its load', { options: { hold_on_exit: true } }, async ($, on) => {
   stub(on, { dirty: 2 })
