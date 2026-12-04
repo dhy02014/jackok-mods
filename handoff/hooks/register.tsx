@@ -31,7 +31,7 @@ import {
   tooWide,
   withDocLine,
 } from './cards'
-import { isWindowsPath, mkdirArgv, moveArgv, slashed } from './platform'
+import { isWindowsPath, slashed } from './platform'
 import { t } from './strings'
 import { cardLines, closedLines, listLines, withText } from './toolrow'
 
@@ -56,9 +56,11 @@ const isFolded = atom({ plugin: 'handoff', key: 'isFolded' } as const, false)
 const isExpanded = atom({ plugin: 'handoff', key: 'isExpanded' } as const, false)
 const offset = atom({ plugin: 'handoff', key: 'offset' } as const, 0)
 const filter = atom({ plugin: 'handoff', key: 'filter' } as const, 'all' as HandoffFilter)
-const announcedFor = atom({ plugin: 'handoff', key: 'announcedFor' } as const, null)
-const touchedFor = atom({ plugin: 'handoff', key: 'touchedFor' } as const, null)
-const warnedFor = atom({ plugin: 'handoff', key: 'warnedFor' } as const, null)
+// Each written with `lasts: 'transcript'`: a resume or fork brings it back, a rewind rolls it
+// back, and a /clear starts a transcript without it.
+const isAnnounced = atom({ plugin: 'handoff', key: 'isAnnounced' } as const, false)
+const isTouched = atom({ plugin: 'handoff', key: 'isTouched' } as const, false)
+const isWarned = atom({ plugin: 'handoff', key: 'isWarned' } as const, false)
 // Each card and list call's result lines, by tool_use_id, as the call left them: a redraw after
 // later edits shows what that call did. The newest ROWS_KEPT calls; a session that lost them
 // draws the engine's own.
@@ -118,8 +120,16 @@ const loadAll = async ($: EngineInterface, root: string) => {
   return { cards, names, unreadable }
 }
 
-// cmd's `move /-y` prompts on a collision, and a queued card call waits on the one before it
-// (see `serially`): no run outlives this.
+// A listed card as its file reads now, with the version the file had before the read, which
+// an update's write must still find. undefined when it no longer reads as a card.
+const reread = async ($: EngineInterface, path: string) => {
+  const stat = await $.fs.stat(path).catch(() => undefined)
+  const text = await $.fs.read(path).catch(() => undefined)
+  const card = text === undefined ? undefined : parseCard(baseName(path), String(text))
+  return stat?.version === undefined || card === undefined ? undefined : { card: { ...card, mtimeMs: stat.mtimeMs }, version: stat.version }
+}
+
+// A queued card call waits on the one before it (see `serially`): no git run outlives this.
 const RUN_LIMIT = { timeoutMs: 5000 }
 
 // The workspace is the repo's main checkout, so a git worktree of it reads
@@ -152,7 +162,7 @@ const where = async ($: EngineInterface, cwd?: string) => {
 
 const GIT_SLOW = `card: git did not answer within ${RUN_LIMIT.timeoutMs / 1000} s; no card written. Call it again.`
 
-// Only the newest refresh writes the view: an unawaited one (turn.complete) that ends after a
+// Only the newest refresh writes the view: an unawaited one (session.state) that ends after a
 // later one would put older cards back. Each caller still gets the cards it read.
 const refresh = async ($: EngineInterface, cwd?: string) => {
   const seq = ++refreshSeq
@@ -166,17 +176,15 @@ const refresh = async ($: EngineInterface, cwd?: string) => {
 // The band's own load of a view never loaded, while it runs.
 let loading: Promise<unknown> | undefined
 let refreshSeq = 0
+// The session's status as session.state last said it: a refresh runs only on a change.
+let lastStatus: string | undefined
 
 const failed = () => ({ deny: 'handoff: the tool failed; no card changed.' })
 
-// A session that wrote or closed a card has handled its handoff: no hold on /clear or /exit.
-const markTouched = async ($: EngineInterface) => {
-  const sid = await $.session.id().catch(() => undefined)
-  if (sid !== undefined) await update($, touchedFor, () => sid).catch(ignore)
-}
+// A transcript that wrote or closed a card has handled its handoff: no hold on a load or /exit.
+const markTouched = ($: EngineInterface) => update($, isTouched, () => true, { lasts: 'transcript' }).catch(ignore)
 
-const runFailure = (r: CommandRunResult | undefined) =>
-  r === undefined ? 'could not run' : (r.stderr.trim() || r.stdout.trim()).split('\n')[0] || `exit ${r.exitCode}`
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
 const exists = ($: EngineInterface, path: string) => $.fs.exists(path).catch(() => false)
 
@@ -184,26 +192,21 @@ const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/'))) || '/'
 
-const UNSAFE_FOR_CMD = 'the path holds a character cmd would run as a command'
-
-// Moves one file into `dir`, creating the folder when missing, under a name no file there
-// has yet. Never replaces or deletes anything: on any failure the file stays where it was.
-// `$.fs` has no mkdir or rename, so both are OS commands (mkdir and mv, or cmd's on Windows).
+// Moves one file into `dir` under a name no file there has yet; never replaces or deletes
+// anything, and on any failure the file stays where it was. `$.fs.rename` replaces a file at
+// its target (v2.1.336), so the name is first claimed by a create-only write, which also makes
+// the folder; rename then replaces only that empty claim, which a failed rename takes back.
 const moveInto = async ($: EngineInterface, from: string, dir: string): Promise<{ to: string } | { left: string }> => {
-  if (!(await exists($, dir))) {
-    const argv = mkdirArgv(dir)
-    if (argv === undefined) return { left: UNSAFE_FOR_CMD }
-    const made = await $.process.run(argv, RUN_LIMIT).catch(() => undefined)
-    if (!(await exists($, dir))) return { left: `could not create the folder: ${runFailure(made)}` }
-  }
   const taken = new Set((await $.fs.list(dir).catch(() => [])).map(en => en.name))
-  const to = `${dir}/${freeName(baseName(from), taken)}`
-  const argv = moveArgv(from, to)
-  if (argv === undefined) return { left: UNSAFE_FOR_CMD }
-  const mv = await $.process.run(argv, RUN_LIMIT).catch(() => undefined)
-  if (mv?.exitCode === 0 && (await exists($, to)) && !(await exists($, from))) return { to }
-  // mv -n exits 0 when it skips a file that appeared at `to` meanwhile.
-  return { left: `move failed: ${mv?.exitCode === 0 ? 'the file did not arrive' : runFailure(mv)}` }
+  const name = freeName(baseName(from), taken)
+  const to = `${dir}/${name}`
+  const claim = await $.fs.write(to, '', { ifVersion: 0 }).catch((err: unknown) => errorText(err))
+  if (typeof claim === 'string') return { left: `could not claim ${name} in its folder: ${claim}` }
+  if (!claim.isSet) return { left: `a file took the name ${name} in its folder meanwhile` }
+  const failure = await $.fs.rename(from, to).then(() => undefined, (err: unknown) => errorText(err))
+  if (failure === undefined) return { to }
+  await $.fs.remove(to, { ifVersion: claim.version }).catch(ignore)
+  return { left: `move failed: ${failure}` }
 }
 
 // The closed card's doc, per docPlan, then the checks that need `$`: a file rather than a
@@ -332,16 +335,21 @@ const retire = async ($: EngineInterface, slug: unknown, toolUseId: string | und
   return { result: docLine === undefined ? closed : `${closed}\n${docLine}` }
 }
 
-// /clear and /exit end the conversation: with `hold_on_exit` on, uncommitted changes and no
-// card written or closed this session hold the command once; the same command again goes through.
+// A load (/clear, /resume, /branch, /rewind, however raised) and /exit leave this transcript:
+// with `hold_on_exit` on, uncommitted changes and no card written or closed in it hold the first
+// one; the next goes through. The uncommitted count to hold on, or undefined to go through.
+const leftover = async ($: EngineInterface) => {
+  if ((await read($, isTouched)) || (await read($, isWarned))) return undefined
+  const dirty = await dirtyCount($).catch(() => 0)
+  if (dirty === 0) return undefined
+  await update($, isWarned, () => true, { lasts: 'transcript' })
+  return dirty
+}
+
 const holdIfLeft = async ($: EngineInterface, e: CommandRunInput, next: (e: CommandRunInput) => Promise<CommandRunResult>) => {
   if (!USER_ORIGINS.has(e.origin.kind)) return next(e)
-  const sid = await $.session.id().catch(() => undefined)
-  if (sid === undefined || (await read($, touchedFor)) === sid || (await read($, warnedFor)) === sid) return next(e)
-  const dirty = await dirtyCount($).catch(() => 0)
-  if (dirty === 0) return next(e)
-  await update($, warnedFor, () => sid)
-  return { text: t.leftover(dirty, `/${e.command}`) }
+  const dirty = await leftover($)
+  return dirty === undefined ? next(e) : { text: t.leftover(dirty, `/${e.command}`) }
 }
 
 // A new filter or a fold starts the expanded window back at the top.
@@ -377,34 +385,33 @@ export const register: Register = (on, options) => {
     return done
   }).catch(($, e, next) => next(e))
 
-  // Another session may have written or closed a card meanwhile. Left running after the
-  // turn ends: its git probe never holds the turn, and its view write redraws the band.
-  on('turn.complete', async ($, e, next) => {
+  // Another session may have written or closed a card meanwhile: reread when this one turns
+  // idle (a turn ended) or waiting (a prompt or dialog is up), once per change. Left running:
+  // its git probe never holds the session, and its view write redraws the band.
+  on('session.state', async ($, e, next) => {
     const done = await next(e)
-    if (e.agentId === undefined) void refresh($).catch(ignore)
+    const was = lastStatus
+    lastStatus = e.status
+    if (e.status !== was && e.status !== 'busy') void refresh($).catch(ignore)
     return done
   })
 
-  on('session.end', async ($, e, next) => {
-    const done = await next(e)
-    if (e.reason === 'clear') await update($, announcedFor, () => null)
-    return done
-  })
-
-  // Once per session, on its first prompt: where the cards are, never what they say,
+  // Once per transcript, on its first prompt: where the cards are, never what they say,
   // since a card may be stale. The prompt's text is left as typed.
   on('prompt.submit', async ($, e, next) => {
-    if (!USER_ORIGINS.has(e.origin.kind)) return next(e)
-    const sid = await $.session.id().catch(() => undefined)
-    if (sid === undefined || (await read($, announcedFor)) === sid) return next(e)
-    await update($, announcedFor, () => sid)
+    if (!USER_ORIGINS.has(e.origin.kind) || (await read($, isAnnounced))) return next(e)
+    await update($, isAnnounced, () => true, { lasts: 'transcript' })
     const { root, cards } = await refresh($)
     const line = root === null ? undefined : contextText(shownDir(root, await homeOf($)), cards, await $.clock.now())
     return next(line === undefined ? e : { ...e, context: [...(e.context ?? []), line] })
   }).catch(($, e, next) => next(e))
 
   if (holdOnExit) {
-    on('command.run', { command: 'clear' }, holdIfLeft).catch(($, e, next) => next(e))
+    // The engine shows the skip as `Not cleared · <text>` (resumed, branched, rewound).
+    on('session.load', async ($, e, next) => {
+      const dirty = await leftover($)
+      return dirty === undefined ? next(e) : { skip: t.leftoverLoad(dirty) }
+    }).catch(($, e, next) => next(e))
     on('command.run', { command: 'exit' }, holdIfLeft).catch(($, e, next) => next(e))
   }
 
@@ -458,7 +465,14 @@ export const register: Register = (on, options) => {
       const { cards: all, names, unreadable } = await loadAll($, root)
       const key = str(e.slug)
       const date = today(await $.clock.now())
-      const found = key === undefined ? undefined : findCard(all, key)
+      const listed = key === undefined ? undefined : findCard(all, key)
+      const now = listed === undefined ? undefined : await reread($, `${root}/${DIR}/${listed.file}`)
+      if (listed !== undefined && now === undefined) {
+        return { deny: `card: ${cardPath(shownDir(root, home), listed)} could not be read again; no card written. Call it again.` }
+      }
+      const found = now?.card
+      // What the file must still be when written: 0, absent, for a new card.
+      const version = now?.version ?? 0
       // Only new text is held to the caps: an update that leaves a field out, or repeats what
       // the card already says, never fails on a card written before them.
       for (const k of ['title', 'next'] as const) {
@@ -515,19 +529,25 @@ export const register: Register = (on, options) => {
           body: body ?? '',
         }
       }
-      // Written in place: `$.fs.write` creates the folder, and a card is small. A new card never
-      // replaces a file the listing missed (written meanwhile, or a listing that failed).
+      // Written in place: `$.fs.write` creates the folder, and a card is small. The write holds
+      // only on the version read above, so across sessions a new card never replaces a file the
+      // listing missed and an update never undoes a write made since its read.
       const path = `${root}/${DIR}/${card.file}`
-      if (found === undefined && (await exists($, path))) {
-        return { deny: `card: ${cardPath(shownDir(root, home), card)} already exists; no card written.` }
-      }
+      const taken = `card: ${cardPath(shownDir(root, home), card)} already exists; no card written.`
+      if (found === undefined && (await exists($, path))) return { deny: taken }
       // Checked and claimed in one synchronous step: no await between the check and the add.
       if (late() || next?.signal?.aborted === true || writing.has(path)) return { deny: QUEUED }
       writing.add(path)
+      let wrote: { isSet: boolean }
       try {
-        await $.fs.write(path, cardText(card))
+        wrote = await $.fs.write(path, cardText(card), { ifVersion: version })
       } finally {
         writing.delete(path)
+      }
+      if (!wrote.isSet) {
+        return {
+          deny: found === undefined ? taken : `card: ${cardPath(shownDir(root, home), card)} changed since it was read, likely in another session; no card written. Call it again.`,
+        }
       }
       const note = found === undefined && isGit && names.length === 0 ? await unignoredNote($, root, path, shownDir(root, home)) : undefined
       await refresh($).catch(ignore)

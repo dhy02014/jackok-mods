@@ -10,9 +10,12 @@ export const t = {
   bandShown: 'Handoff band shown.',
   copied: (path: string) => `Card path copied: ${path}`,
   copyFailed: (reason: string) => `Could not copy the card path (${reason})`,
-  // The hold on /clear or /exit.
+  // The hold on /exit, and on a load (/clear, /resume, /branch, /rewind), which names no
+  // command; the engine puts `Not cleared ·` (resumed, branched, rewound) before the latter.
   leftover: (dirty: number, command: string) =>
     `${dirty} uncommitted ${dirty === 1 ? 'change is' : 'changes are'} left. If the work goes on later, ask Claude to write a handoff card. To go ahead anyway, enter ${command} again.`,
+  leftoverLoad: (dirty: number) =>
+    `${dirty} uncommitted ${dirty === 1 ? 'change is' : 'changes are'} left. If the work goes on later, ask Claude to write a handoff card. To go ahead anyway, run the same command again.`,
   // The band's header, its row when nothing matches, and each card's age.
   title: 'handoff',
   noCards: 'No cards.',

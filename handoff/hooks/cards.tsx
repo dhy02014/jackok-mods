@@ -34,10 +34,16 @@ export const tooWide = (field: 'title' | 'next', value: string) => {
   return width <= limit ? undefined : `card: ${field} is ${width} cells wide; the limit is ${limit} (a Hangul or CJK character is 2). Write it shorter.`
 }
 
+// The is* traits and title are for the engine and the person. whenToUse reaches the model only
+// where the engine lists tools by it, so the description budget test leaves it out; the engine
+// takes one line of at most 400 characters (measured v2.1.336).
 export const TOOLS = [
   {
     name: 'card',
     isDeferred: false,
+    title: 'Write handoff card',
+    isDestructive: true,
+    whenToUse: 'When the user asks for a handoff, or to save, update or close work left for a later session, use it; call it only when the user asks, never on your own initiative.',
     description:
       'Create, update or close a handoff card (work left for a later session) in this repo\'s handoff/ folder (the session\'s directory outside git). Call it only when the user asks for a handoff or to save work for a later session; give `title` and `next` (both required) to create, `slug` to update, `slug` with `status: done` to close. A long body goes in an existing doc via `doc`.',
     inputSchema: {
@@ -61,6 +67,10 @@ export const TOOLS = [
   {
     name: 'list',
     isDeferred: false,
+    title: 'List handoff cards',
+    isReadOnly: true,
+    isConcurrencySafe: true,
+    whenToUse: 'When you need the slug or path of a handoff card in this workspace, such as before updating or closing one, use it and not a listing of the handoff/ folder.',
     description: 'List this workspace\'s handoff cards, one line each: status, title, absolute path.',
     inputSchema: { type: 'object', properties: {} },
   },

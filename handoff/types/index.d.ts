@@ -41,12 +41,12 @@ declare module 'claude-code' {
       offset: number
       /** The band's filter buttons and `/handoff open|hold|all`. */
       filter: HandoffFilter
-      /** The session id whose first prompt already carried the pointer line; null after a /clear. */
-      announcedFor: string | null
-      /** The session id that wrote or closed a card: its /clear and /exit are not held. */
-      touchedFor: string | null
-      /** The session id whose /clear or /exit was already held once. */
-      warnedFor: string | null
+      /** This transcript's first prompt already carried the pointer line; kept with the transcript, so a /clear starts without it. */
+      isAnnounced: boolean
+      /** This transcript wrote or closed a card: its loads (/clear, /resume, /branch, /rewind) and /exit are not held. */
+      isTouched: boolean
+      /** This transcript already had a load or /exit held once. */
+      isWarned: boolean
       /** The result lines of each card and list call, by tool_use_id (the newest 200), drawn under its transcript row. */
       toolRows: Shaped<Record<string, string[]>>
     }

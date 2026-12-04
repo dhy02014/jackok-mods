@@ -16,6 +16,8 @@ const BAND = {
   },
 } as const
 
+const WENT_THROUGH = 'stub: the load went through'
+
 const HOME = '/home/u'
 const MAIN = `${HOME}/repo`
 const CARDS = `${MAIN}/handoff`
@@ -42,8 +44,9 @@ const norm = (path: string) => {
 const argvNorm = (path: string) => path.replace(/\\/g, '/').replace(/^[A-Za-z]:(?=\/)/, '')
 
 // The engine's side: HOME, the session's cwd, git answering per directory, and a file
-// system in memory where mkdir and mv (or cmd's) act as they would on disk: mv -n and
-// move /-y never replace a file, and neither lands in a folder that does not exist.
+// system in memory that acts as the engine's does: each file has a version, a write or
+// remove given ifVersion acts only on that version (0: absent), a write creates its folder,
+// and rename replaces a file already at its target.
 const stub = (
   on: On,
   o: {
@@ -67,7 +70,8 @@ const stub = (
     // Files the folder listing leaves out, as one taken between the listing and the write would be.
     unlisted?: string[]
     language?: string
-    fail?: 'mkdir' | 'mv' | 'skip'
+    // 'closed': every write under handoff/closed/ fails, as in a folder that cannot be created.
+    fail?: 'closed' | 'rename'
   } = {},
 ) => {
   // Each `$.clock.after` the mod schedules, recorded on its way to the mock clock (a name
@@ -96,7 +100,6 @@ const stub = (
   const dirs = new Set<string>()
   const isDir = (d: string) => dirs.has(d) || [...files.keys(), ...dirs].some(p => p.startsWith(`${d}/`))
   const exists = (p: string) => files.has(p) || isDir(p)
-  const parentOf = (p: string) => p.slice(0, p.lastIndexOf('/'))
   const runs: string[][] = []
   // Set `ms` above 0 and every rev-parse after it answers, failed, only that much later.
   const gitHang = { ms: 0 }
@@ -122,15 +125,27 @@ const stub = (
   on('session.cwd', () => ({ value: session.cwd }))
   // What the mod registered, as it was handed over.
   const registered: { name: string; description?: string }[] = []
+  // Each tool spec whole, traits included.
+  const specs: Record<string, unknown>[] = []
   on('command.register', ($, e) => {
     registered.push({ name: `/${e.name}`, description: e.description })
     return { value: { command: 'handoff' } }
   })
   on('tool.register', ($, e) => {
     registered.push({ name: e.name, description: e.description })
+    specs.push({ ...e })
     return { value: { tool: `mcp__handoff__${e.name}` } }
   })
   on('turn.complete', () => ({ text: '' }))
+  // A load (/clear, /resume, /branch, /rewind) the mod passed on reaches this stub. The kit lets a
+  // test's session.load hook answer only { skip } or what next() answered, and nothing is under
+  // it, so the stub records the load and skips with WENT_THROUGH.
+  const loads: unknown[] = []
+  on('session.load', ($, e) => {
+    loads.push(e)
+    return { skip: WENT_THROUGH }
+  })
+  on('session.state', ($, e) => ({ status: e.status }))
   on('classic.CwdChanged', () => ({}))
   // The engine's verdict for a card call: 'ask' as a session with no rule for the tool gives;
   // 'throw' as an engine that cannot answer the check.
@@ -140,11 +155,57 @@ const stub = (
     if (check === 'throw') throw new Error('tool.check unavailable')
     return { decision: check, reason: 'deny rule mcp__handoff__card' }
   })
+  // Each file's version: 0 while absent, a new number on every write.
+  const versions = new Map<string, number>()
+  let nextVersion = 1
+  const versionOf = (p: string) => (files.has(p) ? (versions.get(p) ?? 1000) : 0)
+  const put = (p: string, text: string) => {
+    files.set(p, text)
+    mtimes.set(p, NOW)
+    versions.set(p, ++nextVersion)
+  }
+  // Set `at` and the next fs.write runs it first, as another session's write landing just before.
+  const race: { at?: (path: string) => void } = {}
   on('fs.write', ($, e) => {
     if (writeHang.isOn) return new Promise<never>(() => {})
-    files.set(norm(e.path), e.text)
-    mtimes.set(norm(e.path), NOW)
+    const path = norm(e.path)
+    const before = race.at
+    race.at = undefined
+    before?.(path)
+    if (o.fail === 'closed' && path.includes('/handoff/closed/')) return { deny: `EACCES: permission denied, mkdir '${CLOSED}'` }
+    if (e.ifVersion === undefined) {
+      put(path, e.text)
+      return { value: undefined }
+    }
+    if (versionOf(path) !== e.ifVersion) return { value: { isSet: false, version: versionOf(path) } }
+    put(path, e.text)
+    return { value: { isSet: true, version: versionOf(path) } }
+  })
+  on('fs.stat', ($, e) => {
+    const path = norm(e.path)
+    if (!exists(path)) return { deny: 'ENOENT' }
+    return { value: { kind: files.has(path) ? 'file' : 'dir', size: 1, mtimeMs: mtimeOf(path), isLink: false, version: versionOf(path) } }
+  })
+  // The engine's rename moves one file, replaces a file at its target, and creates the target's folder.
+  const renames: [string, string][] = []
+  on('fs.rename', ($, e) => {
+    const [from, to] = [norm(e.from), norm(e.to)]
+    renames.push([from, to])
+    if (o.fail === 'rename') return { deny: `EACCES: permission denied, rename '${from}'` }
+    if (!files.has(from) || isDir(to)) return { deny: 'ENOENT' }
+    files.set(to, files.get(from)!)
+    mtimes.set(to, mtimeOf(from))
+    versions.set(to, versionOf(from))
+    files.delete(from)
+    versions.delete(from)
     return { value: undefined }
+  })
+  on('fs.remove', ($, e) => {
+    const path = norm(e.path)
+    if (e.ifVersion !== undefined && versionOf(path) !== e.ifVersion) return { value: { isDeleted: false, version: versionOf(path) } }
+    files.delete(path)
+    versions.delete(path)
+    return { value: e.ifVersion === undefined ? undefined : { isDeleted: true, version: 0 } }
   })
   on('fs.read', ($, e) => (files.has(norm(e.path)) ? { value: files.get(norm(e.path))! } : { deny: 'ENOENT' }))
   on('fs.exists', ($, e) => {
@@ -175,25 +236,6 @@ const stub = (
   const done = (exitCode: number, stderr = '') => ({
     value: { exitCode, stdout: '', stderr, isStdoutTruncated: false, isStderrTruncated: false },
   })
-  const mkdir = (dir: string) => {
-    if (o.fail === 'mkdir') return done(1, `mkdir: ${dir}: Permission denied`)
-    dirs.add(dir)
-    return done(0)
-  }
-  const move = (from: string, to: string) => {
-    if (o.fail === 'mv') return done(1, `mv: rename ${from}: Permission denied`)
-    // As mv -n does when a file lands at `to` between the mod's listing and the move.
-    if (o.fail === 'skip') return done(0)
-    if (!files.has(from) || !isDir(parentOf(to))) return done(1, `mv: ${from}: No such file or directory`)
-    // -n: a file already at `to` is kept, and mv still exits 0.
-    if (exists(to)) return done(0)
-    files.set(to, files.get(from)!)
-    mtimes.set(to, mtimeOf(from))
-    files.delete(from)
-    return done(0)
-  }
-  // The timeout each mkdir and mv run was given.
-  const limits: (number | undefined)[] = []
   on('process.run', ($, e) => {
     const argv = [...e.argv]
     runs.push(argv)
@@ -229,18 +271,13 @@ const stub = (
       }
       return { value: { ...done(0).value, stdout } }
     }
-    limits.push(e.init?.timeoutMs)
-    if (argv[0] === 'mkdir' && argv[1] === '-p') return mkdir(argv[2]!)
-    if (argv[0] === 'mv' && argv[1] === '-n') return move(argv[2]!, argv[3]!)
-    if (argv[0] === 'cmd' && argv[3] === 'mkdir') return mkdir(argvNorm(argv[4]!))
-    if (argv[0] === 'cmd' && argv[3] === 'move' && argv[4] === '/-y') return move(argvNorm(argv[5]!), argvNorm(argv[6]!))
     return done(1, `${argv[0]}: not stubbed`)
   })
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Text } = $.ui.resolve(e)
     return <Text>below</Text>
   })
-  return { files, session, runs, limits, dirs, registered, checks, clock, holdNextList, gitHang, writeHang, existsHang, afters }
+  return { files, session, runs, renames, race, put, loads, specs, registered, checks, clock, holdNextList, gitHang, writeHang, existsHang, afters }
 }
 
 const said = (r: { result?: unknown; text?: string; deny?: string }) => String(r.deny ?? r.text ?? r.result)
@@ -607,9 +644,8 @@ test('on a narrow band the title is cut so the rule row stays bodyColumns wide',
 
 // ---- the tools ----
 
-// Closing only ever moves: every command the mod runs is git, mkdir or mv.
-const onlyMoves = (runs: string[][]) =>
-  runs.every(argv => argv[0] === 'git' || argv[0] === 'mkdir' || argv[0] === 'mv' || argv[0] === 'cmd')
+// Closing only ever moves, through the engine's own rename: every command the mod runs is git.
+const onlyGit = (runs: string[][]) => runs.every(argv => argv[0] === 'git')
 
 test('widths count terminal cells: Hangul is 2, so the caps hold 20 Hangul in a title and 30 in next', () => {
   expect(cells('abc')).toBe(3)
@@ -728,8 +764,7 @@ test('write → update → list → close: the card on disk and the tool results
   expect(said(await $.tool.call({ tool: LIST }))).toBe('No handoff cards for this workspace.')
   // No .gitignore is touched, nothing is removed.
   expect(files.has(`${MAIN}/.gitignore`)).toBe(false)
-  expect(onlyMoves(runs)).toBe(true)
-  expect(runs.some(argv => argv[0] === 'cmd')).toBe(false)
+  expect(onlyGit(runs)).toBe(true)
 
   // Another repo's cards are never this workspace's.
   files.set(`${OTHER}/handoff/2026-10-01-other.md`, card({ title: 'Other' }))
@@ -741,19 +776,32 @@ test('write → update → list → close: the card on disk and the tool results
   expect(files.has(`${HOME}/elsewhere/handoff/2026-10-11-t.md`)).toBe(true)
 })
 
-test('closing creates handoff/closed/ once, when it is missing, and moves the card into it', async ($, on) => {
-  const { files, runs } = stub(on, {
+test('closing moves the card into handoff/closed/ with the engine’s rename, the folder made by the claim on its name; no process runs but git', async ($, on) => {
+  const { files, runs, renames } = stub(on, {
     files: { [`${CARDS}/2026-10-01-a.md`]: card({ title: 'A' }), [`${CARDS}/2026-10-02-b.md`]: card({ title: 'B' }) },
   })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: WRITE, slug: 'a', status: 'done' })
-  expect(files.has(`${CLOSED}/2026-10-01-a.md`)).toBe(true)
-  const mkdirs = () => runs.filter(argv => argv[0] === 'mkdir')
-  expect(mkdirs()).toEqual([['mkdir', '-p', CLOSED]])
-  expect(runs.filter(argv => argv[0] === 'mv')).toEqual([['mv', '-n', `${CARDS}/2026-10-01-a.md`, `${CLOSED}/2026-10-01-a.md`]])
+  expect(files.get(`${CLOSED}/2026-10-01-a.md`)).toBe(card({ title: 'A' }))
+  expect(files.has(`${CARDS}/2026-10-01-a.md`)).toBe(false)
+  expect(renames).toEqual([[`${CARDS}/2026-10-01-a.md`, `${CLOSED}/2026-10-01-a.md`]])
   await $.tool.call({ tool: WRITE, slug: 'b', status: 'done' })
-  expect(files.has(`${CLOSED}/2026-10-02-b.md`)).toBe(true)
-  expect(mkdirs()).toHaveLength(1)
+  expect(files.get(`${CLOSED}/2026-10-02-b.md`)).toBe(card({ title: 'B' }))
+  expect(onlyGit(runs)).toBe(true)
+})
+
+test('a file that takes the closed name after the listing is never replaced: the claim fails and the card stays', async ($, on) => {
+  const { files, renames } = stub(on, {
+    files: { [`${CARDS}/2026-10-01-a.md`]: card({ title: 'A' }), [`${CLOSED}/2026-10-01-a.md`]: 'THEIRS' },
+    unlisted: [`${CLOSED}/2026-10-01-a.md`],
+  })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'a', status: 'done' }))).toBe(
+    'card: left ~/repo/handoff/2026-10-01-a.md in place: a file took the name 2026-10-01-a.md in its folder meanwhile',
+  )
+  expect(files.get(`${CLOSED}/2026-10-01-a.md`)).toBe('THEIRS')
+  expect(files.get(`${CARDS}/2026-10-01-a.md`)).toBe(card({ title: 'A' }))
+  expect(renames).toEqual([])
 })
 
 test('a card or doc whose name is taken in closed/ moves under the next free -2, -3 name; both files are kept', async ($, on) => {
@@ -788,11 +836,11 @@ test('freeName keeps the name when free, else numbers the stem before its extens
   expect(freeName('.env', new Set(['.env']))).toBe('.env-2')
 })
 
-test('a move or mkdir that fails leaves the card where it was and says why', async ($, on) => {
-  const { files } = stub(on, { fail: 'mv', files: { [`${CARDS}/2026-10-01-a.md`]: card({ title: 'A' }) } })
+test('a rename that fails leaves the card where it was, says why, and drops its empty claim on the closed name', async ($, on) => {
+  const { files } = stub(on, { fail: 'rename', files: { [`${CARDS}/2026-10-01-a.md`]: card({ title: 'A' }) } })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'a', status: 'done' }))).toBe(
-    `card: left ~/repo/handoff/2026-10-01-a.md in place: move failed: mv: rename ${CARDS}/2026-10-01-a.md: Permission denied`,
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'a', status: 'done' }))).toMatch(
+    /^card: left ~\/repo\/handoff\/2026-10-01-a\.md in place: move failed: .*EACCES: permission denied, rename/,
   )
   expect(files.get(`${CARDS}/2026-10-01-a.md`)).toBe(card({ title: 'A' }))
   expect([...files.keys()].some(p => p.startsWith(`${CLOSED}/`))).toBe(false)
@@ -800,23 +848,14 @@ test('a move or mkdir that fails leaves the card where it was and says why', asy
   expect(said(await $.tool.call({ tool: LIST }))).toBe(`[open] A — ${CARDS}/2026-10-01-a.md`)
 })
 
-test('an mv that exits 0 without moving is caught by the check after it', async ($, on) => {
-  const { files } = stub(on, { fail: 'skip', files: { [`${CARDS}/2026-10-01-a.md`]: card({ title: 'A' }) } })
+test('a closed folder that cannot be written leaves the card in place and renames nothing', async ($, on) => {
+  const { files, renames } = stub(on, { fail: 'closed', files: { [`${CARDS}/2026-10-01-a.md`]: card({ title: 'A' }) } })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'a', status: 'done' }))).toBe(
-    'card: left ~/repo/handoff/2026-10-01-a.md in place: move failed: the file did not arrive',
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'a', status: 'done' }))).toMatch(
+    /^card: left ~\/repo\/handoff\/2026-10-01-a\.md in place: could not claim 2026-10-01-a\.md in its folder: .*EACCES/,
   )
   expect(files.has(`${CARDS}/2026-10-01-a.md`)).toBe(true)
-})
-
-test('a folder that cannot be created leaves the card in place', async ($, on) => {
-  const { files, runs } = stub(on, { fail: 'mkdir', files: { [`${CARDS}/2026-10-01-a.md`]: card({ title: 'A' }) } })
-  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'a', status: 'done' }))).toBe(
-    `card: left ~/repo/handoff/2026-10-01-a.md in place: could not create the folder: mkdir: ${CLOSED}: Permission denied`,
-  )
-  expect(files.has(`${CARDS}/2026-10-01-a.md`)).toBe(true)
-  expect(runs.some(argv => argv[0] === 'mv')).toBe(false)
+  expect(renames).toEqual([])
 })
 
 test('done moves the doc into closed/ only from inside the repo and when no open card still names it', async ($, on) => {
@@ -876,7 +915,7 @@ test('done moves the doc into closed/ only from inside the repo and when no open
 test('a doc moves only as a tracked file outside handoff/ that no open card overlaps; anything else stays', async ($, on) => {
   const withDoc = (title: string, doc: string) => card({ title }).replace('---\n', `---\ndoc: ${doc}\n`)
   const PLAN = `${MAIN}/plans`
-  const { files, runs } = stub(on, {
+  const { files, renames } = stub(on, {
     untracked: [`${PLAN}/untracked.md`],
     files: {
       [`${CARDS}/2026-10-01-dots.md`]: withDoc('Dots', '~/repo/plans/../plans/x.md'),
@@ -906,7 +945,7 @@ test('a doc moves only as a tracked file outside handoff/ that no open card over
     expect(files.get(p!)).toBe(text)
   }
   // Only the five cards moved.
-  expect(runs.filter(argv => argv[0] === 'mv').map(argv => argv[2])).toEqual(
+  expect(renames.map(([from]) => from)).toEqual(
     ['01-dots', '02-card', '04-untracked', '05-inner', '06-outer'].map(s => `${CARDS}/2026-10-${s}.md`),
   )
 })
@@ -937,8 +976,8 @@ test('a closed card whose doc moved names the doc’s new path; a doc: line it c
   expect(files.get(`${CLOSED}/two.md`)).toBe('TWO')
 })
 
-test('a doc whose name differs only in case from one in closed/ takes the next free name; every mkdir and mv run has a timeout', async ($, on) => {
-  const { files, limits } = stub(on, {
+test('a doc whose name differs only in case from one in closed/ takes the next free name', async ($, on) => {
+  const { files } = stub(on, {
     files: {
       [`${CARDS}/2026-10-01-a.md`]: card({ title: 'A' }).replace('---\n', '---\ndoc: ~/repo/plans/Plan.md\n'),
       [`${MAIN}/plans/Plan.md`]: 'NEW',
@@ -950,8 +989,6 @@ test('a doc whose name differs only in case from one in closed/ takes the next f
   expect(files.get(`${CLOSED}/plan.md`)).toBe('OLD')
   expect(files.get(`${CLOSED}/Plan-2.md`)).toBe('NEW')
   expect(freeName('Plan.md', new Set(['plan.md', 'PLAN-2.md']))).toBe('Plan-3.md')
-  expect(limits.length).toBeGreaterThan(0)
-  expect(limits.every(ms => ms === 5000)).toBe(true)
 })
 
 test('create never writes over a file in handoff/: an unreadable one is skipped, named by list, and refused by key', async ($, on) => {
@@ -977,6 +1014,30 @@ test('create never writes over a file in handoff/: an unreadable one is skipped,
     'card: ~/repo/handoff/2026-10-11-hidden.md already exists; no card written.',
   )
   expect(files.get(`${CARDS}/2026-10-11-hidden.md`)).toBe(card({ title: 'Hidden' }))
+})
+
+// Another session writes the same card file between this call's read and its write.
+test('an update loses to another session’s write since the card was read: refused, their text kept', async ($, on) => {
+  const SEEN = `${CARDS}/2026-10-10-seen.md`
+  const { files, race, put } = stub(on, { files: { [SEEN]: card({ title: 'Seen' }) } })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  race.at = () => put(SEEN, card({ title: 'Theirs' }))
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'seen', next: 'mine' }))).toBe(
+    'card: ~/repo/handoff/2026-10-10-seen.md changed since it was read, likely in another session; no card written. Call it again.',
+  )
+  expect(parseCard('f', files.get(SEEN)!)?.title).toBe('Theirs')
+  // Called again, it updates the card as it now is.
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'seen', next: 'mine' }))).toBe(`Updated ${SEEN}\nslug: seen`)
+  expect(parseCard('f', files.get(SEEN)!)).toMatchObject({ title: 'Theirs', next: 'mine' })
+})
+
+test('a create whose file another session wrote after the check is refused, their file kept', async ($, on) => {
+  const NEW = `${CARDS}/2026-10-11-new.md`
+  const { files, race, put } = stub(on)
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  race.at = () => put(NEW, card({ title: 'Theirs' }))
+  expect(said(await $.tool.call({ tool: WRITE, title: 'New', next: 'n' }))).toBe('card: ~/repo/handoff/2026-10-11-new.md already exists; no card written.')
+  expect(parseCard('f', files.get(NEW)!)?.title).toBe('Theirs')
 })
 
 test('git before 2.31 echoes --path-format: rootOf refuses it and the toplevel stands', async ($, on) => {
@@ -1012,7 +1073,7 @@ test('a language setting leaves the mod’s own text English; only the card spec
   )
 })
 
-test('native Windows: USERPROFILE for home, cmd for mkdir and move, the card and doc closed into handoff\\closed', async ($, on) => {
+test('native Windows: USERPROFILE for home, the card and doc closed into handoff\\closed by the engine’s rename, no process but git', async ($, on) => {
   const cwd = 'C:\\Users\\u\\repo'
   const { files, runs } = stub(on, {
     cwd,
@@ -1037,8 +1098,24 @@ test('native Windows: USERPROFILE for home, cmd for mkdir and move, the card and
   expect(files.has('/Users/u/repo/plans/plan.md')).toBe(false)
   expect(files.get('/Users/u/repo/handoff/closed/plan.md')).toBe('PLAN')
   expect(parseCard('f', files.get('/Users/u/repo/handoff/closed/2026-10-11-port.md')!)?.doc).toBe('~/repo/handoff/closed/plan.md')
-  expect(runs.filter(argv => argv[0] === 'cmd').map(argv => argv[3])).toEqual(['mkdir', 'move', 'move'])
-  expect(runs.some(argv => argv[0] === 'mv' || argv[0] === 'mkdir')).toBe(false)
+  expect(onlyGit(runs)).toBe(true)
+  expect(runs.some(argv => argv.some(a => a.startsWith('/bin/')))).toBe(false)
+  expect([...files.keys()].some(p => p.endsWith('.tmp'))).toBe(false)
+})
+
+test('native Windows: a path holding a character cmd would run as a command still closes, since no shell sees it', async ($, on) => {
+  const cwd = 'C:\\Users\\Tom&Jerry\\repo'
+  const { files } = stub(on, {
+    cwd,
+    env: { USERPROFILE: 'C:\\Users\\Tom&Jerry' },
+    git: { 'C:/Users/Tom&Jerry/repo': 'C:/Users/Tom&Jerry/repo/.git\nC:/Users/Tom&Jerry/repo' },
+    files: { '/Users/Tom&Jerry/repo/handoff/2026-10-10-a.md': card({ title: 'A' }) },
+  })
+  await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'a', status: 'done' }))).toBe(
+    'Closed C:/Users/Tom&Jerry/repo/handoff/2026-10-10-a.md into C:/Users/Tom&Jerry/repo/handoff/closed/2026-10-10-a.md',
+  )
+  expect(files.get('/Users/Tom&Jerry/repo/handoff/closed/2026-10-10-a.md')).toBe(card({ title: 'A' }))
 })
 
 test('without git the session directory is the workspace: cards in <cwd>/handoff, closed into <cwd>/handoff/closed', { options: { hold_on_exit: true } }, async ($, on) => {
@@ -1048,6 +1125,7 @@ test('without git the session directory is the workspace: cards in <cwd>/handoff
   await $.session.start({ cwd: PLAIN, surface: 'terminal', isInteractive: true })
   // No git, so no uncommitted changes to count: /clear is never held.
   expect((await $.command.run({ command: 'clear', args: '', origin: { kind: 'composer' }, presentation: {} as never })).text).toBe('core')
+  expect((await $.session.load({ messages: [] })).skip).toBe(WENT_THROUGH)
   const ui = await $.ui.mount({ plugin: 'handoff', surface: 'terminal', ...BAND })
   expect(await ui.find({ type: 'Text', text: '#1 Seen — next of Seen' })).toBeDefined()
 
@@ -1096,6 +1174,11 @@ test('the first user prompt carries pointers only — no next, STALE past 14 day
     seen.push({ text: e.text, context: e.context })
     return { text: e.text }
   })
+  const kept: string[] = []
+  on('state.set', ($, e, next) => {
+    if (e.lasts === 'transcript') kept.push(e.key)
+    return next(e)
+  })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
 
   await $.prompt.submit({ text: '<task-notification>x</task-notification>', wait: false, origin: { kind: 'task-notification' } })
@@ -1114,16 +1197,21 @@ test('the first user prompt carries pointers only — no next, STALE past 14 day
   await $.prompt.submit({ text: 'again', wait: false, origin: { kind: 'composer' } })
   expect(seen.at(-1)?.context).toBeUndefined()
 
-  // A /clear starts a new conversation, which gets the pointer once more.
-  await $.session.end({ reason: 'clear', sessionId: 'sid-1', resume: {} as never })
-  await $.prompt.submit({ text: 'fresh', wait: false, origin: { kind: 'composer' } })
-  expect(seen.at(-1)?.context?.[0]).toMatch(/^Handoff cards exist/)
+  // The flag lasts with the transcript: a resume or fork brings it back, a /clear starts without it.
+  expect(kept).toContain('isAnnounced')
 })
 
-// ---- the hold on /clear and /exit ----
+// ---- the hold on /clear, /resume, /branch, /rewind and /exit ----
 
-test('with hold_on_exit off (the default) /clear and /exit go straight through, uncommitted changes or not', async ($, on) => {
-  stub(on, { dirty: 2 })
+// Each session.load the engine raises: /clear (no id, no messages kept), /resume (another id),
+// /branch (the messages kept, no id), /rewind (this id, the messages before the rewind point).
+const LOADS = { '/clear': { messages: [] }, '/resume': { id: 'sid-other' }, '/branch': { messages: [] }, '/rewind': { id: 'sid-1', messages: [] } } as const
+
+const HELD_LOAD = (n: number) =>
+  `${n} uncommitted ${n === 1 ? 'change is' : 'changes are'} left. If the work goes on later, ask Claude to write a handoff card. To go ahead anyway, run the same command again.`
+
+test('with hold_on_exit off (the default) /exit and every load go straight through, uncommitted changes or not', async ($, on) => {
+  const { loads } = stub(on, { dirty: 2 })
   let ran = 0
   on('command.run', () => {
     ran++
@@ -1134,46 +1222,71 @@ test('with hold_on_exit off (the default) /clear and /exit go straight through, 
   expect((await run('clear')).text).toBe('core')
   expect((await run('exit')).text).toBe('core')
   expect(ran).toBe(2)
+  for (const load of Object.values(LOADS)) expect((await $.session.load(load)).skip).toBe(WENT_THROUGH)
+  expect(loads).toHaveLength(Object.keys(LOADS).length)
 })
 
-test('with hold_on_exit on, /clear with uncommitted changes and no card is held once, then goes through', { options: { hold_on_exit: true } }, async ($, on) => {
+for (const [command, load] of Object.entries(LOADS)) {
+  test(`with hold_on_exit on, ${command}'s load with uncommitted changes and no card is held once, then goes through`, { options: { hold_on_exit: true } }, async ($, on) => {
+    const { loads } = stub(on, { dirty: 2 })
+    await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+    expect(await $.session.load(load)).toEqual({ skip: HELD_LOAD(2) })
+    expect(loads).toEqual([])
+    expect((await $.session.load(load)).skip).toBe(WENT_THROUGH)
+    expect(loads).toHaveLength(1)
+  })
+}
+
+test('with hold_on_exit on, /exit with uncommitted changes and no card is held once, then goes through; /clear is left to its load', { options: { hold_on_exit: true } }, async ($, on) => {
   stub(on, { dirty: 2 })
-  let ran = 0
-  on('command.run', () => {
-    ran++
+  const ran: string[] = []
+  on('command.run', ($, e) => {
+    ran.push(e.command)
     return { text: 'core' }
   })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
   const run = (command: string) => $.command.run({ command, args: '', origin: { kind: 'composer' }, presentation: {} as never })
-  const held = await run('clear')
-  expect(held.text).toBe(
-    '2 uncommitted changes are left. If the work goes on later, ask Claude to write a handoff card. To go ahead anyway, enter /clear again.',
-  )
-  expect(ran).toBe(0)
+  // The command itself runs: the engine's /clear raises session.load, where the hold is.
   expect((await run('clear')).text).toBe('core')
-  expect(ran).toBe(1)
+  expect((await run('exit')).text).toBe(
+    '2 uncommitted changes are left. If the work goes on later, ask Claude to write a handoff card. To go ahead anyway, enter /exit again.',
+  )
+  expect(ran).toEqual(['clear'])
+  expect((await run('exit')).text).toBe('core')
+  expect(ran).toEqual(['clear', 'exit'])
 })
 
-test('with hold_on_exit on, a clean tree or a session that wrote a card is not held', { options: { hold_on_exit: true } }, async ($, on) => {
+test('with hold_on_exit on, the hold’s flags last with the transcript, so a resume or fork keeps them and a /clear starts without', { options: { hold_on_exit: true } }, async ($, on) => {
+  stub(on, { dirty: 2 })
+  const kept: string[] = []
+  on('state.set', ($, e, next) => {
+    if (e.lasts === 'transcript') kept.push(e.key)
+    return next(e)
+  })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  await $.session.load({ messages: [] })
+  await $.tool.call({ tool: WRITE, title: 'Left', next: 'do it' })
+  expect([...new Set(kept)].sort()).toEqual(['isTouched', 'isWarned'])
+})
+
+test('with hold_on_exit on, a clean tree or a transcript that wrote a card is not held', { options: { hold_on_exit: true } }, async ($, on) => {
   const { session } = stub(on, { dirty: 2, git: { [`${HOME}/clean`]: `${HOME}/clean/.git\n${HOME}/clean` } })
   on('command.run', () => ({ text: 'core' }))
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
   const run = (command: string) => $.command.run({ command, args: '', origin: { kind: 'composer' }, presentation: {} as never })
   await $.tool.call({ tool: WRITE, title: 'Left', next: 'do it' })
   expect((await run('exit')).text).toBe('core')
-  // A new session in a repo with no uncommitted changes.
-  session.id = 'sid-2'
+  expect((await $.session.load({ messages: [] })).skip).toBe(WENT_THROUGH)
+  // A repo with no uncommitted changes.
   session.cwd = `${HOME}/clean`
-  expect((await run('clear')).text).toBe('core')
+  expect((await $.session.load({ id: 'sid-other' })).skip).toBe(WENT_THROUGH)
 })
 
 test('with hold_on_exit on, changes only in the card folder are not uncommitted work', { options: { hold_on_exit: true } }, async ($, on) => {
   const { runs } = stub(on, { dirtyPaths: ['handoff/', 'src/app.ts'] })
-  on('command.run', () => ({ text: 'core' }))
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
-  const run = (command: string) => $.command.run({ command, args: '', origin: { kind: 'composer' }, presentation: {} as never })
   // handoff/ is left out by the pathspec: one change counts, not two.
-  expect((await run('clear')).text).toMatch(/^1 uncommitted change/)
+  expect((await $.session.load({ messages: [] })).skip).toBe(HELD_LOAD(1))
   expect(runs.find(r => r.includes('status'))).toEqual(['git', '--no-optional-locks', 'status', '--porcelain', '--', ':/', ':(top,exclude)handoff/'])
 })
 
@@ -1182,6 +1295,7 @@ test('with hold_on_exit on, a tree whose only change is handoff/ is not held', {
   on('command.run', () => ({ text: 'core' }))
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
   expect((await $.command.run({ command: 'exit', args: '', origin: { kind: 'composer' }, presentation: {} as never })).text).toBe('core')
+  expect((await $.session.load({ messages: [] })).skip).toBe(WENT_THROUGH)
 })
 
 // ---- what a card write may touch ----
@@ -1392,17 +1506,44 @@ test('fails open: a permission check the engine cannot answer refuses nothing, a
   expect(checks).toHaveLength(1)
 })
 
-test('a turn’s background refresh that ends after a newer one leaves the newer cards in the band', async ($, on) => {
+test('a background refresh that ends after a newer one leaves the newer cards in the band', async ($, on) => {
   const { files, clock, holdNextList } = stub(on, { files: { [`${CARDS}/2026-10-10-seen.md`]: card({ title: 'Seen' }) } })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ plugin: 'handoff', surface: 'terminal', ...BAND })
   holdNextList(1000)
-  // turn.complete starts a refresh and does not wait: its listing, which saw only Seen, is held.
-  await $.turn.complete({ turnId: 't1', answer: '', durationMs: 1, isAborted: false, usage: null } as never)
+  // Going idle starts a refresh and does not wait: its listing, which saw only Seen, is held.
+  await $.session.state({ status: 'busy' })
+  await $.session.state({ status: 'idle' })
   files.set(`${CARDS}/2026-10-11-later.md`, card({ title: 'Later' }))
   expect(said(await $.tool.call({ tool: LIST }))).toMatch(/Later/)
   await clock.advance(1000)
   expect(await ui.find({ type: 'Text', text: /Later/ })).toBeDefined()
+})
+
+test('the band refreshes when the session turns idle or waiting, once per change, never while busy', async ($, on) => {
+  const { files, clock } = stub(on, { files: { [`${CARDS}/2026-10-10-seen.md`]: card({ title: 'Seen' }) } })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ plugin: 'handoff', surface: 'terminal', ...BAND })
+  const state = async (e: { status: 'busy' | 'waiting' | 'idle'; waitingFor?: 'permission prompt' }) => {
+    await $.session.state(e)
+    await clock.settle()
+  }
+  const shows = async (title: string) => (await ui.find({ type: 'Text', text: new RegExp(title) })) !== undefined
+  files.set(`${CARDS}/2026-10-11-busy.md`, card({ title: 'Busy' }))
+  await state({ status: 'busy' })
+  expect(await shows('Busy')).toBe(false)
+  // Waiting on a permission prompt: another session's card shows while the person is looking.
+  await state({ status: 'waiting', waitingFor: 'permission prompt' })
+  expect(await shows('Busy')).toBe(true)
+  files.set(`${CARDS}/2026-10-11-idle.md`, card({ title: 'Idle' }))
+  await state({ status: 'idle' })
+  expect(await shows('Idle')).toBe(true)
+  // A second idle with no change between is no transition: the band keeps what it read.
+  files.delete(`${CARDS}/2026-10-11-busy.md`)
+  files.set(`${CARDS}/2026-10-11-again.md`, card({ title: 'Again' }))
+  await state({ status: 'idle' })
+  expect(await shows('Again')).toBe(false)
+  expect(await shows('Busy')).toBe(true)
 })
 
 test('the card spec asks for a card only when the user wants one, never on the model’s own initiative', () => {
@@ -1412,6 +1553,20 @@ test('the card spec asks for a card only when the user wants one, never on the m
   // A doc is named, never one the model creates on its own.
   expect(card).not.toMatch(/Put a long body/)
   expect(card).toMatch(/an existing doc via `doc`/)
+})
+
+test('the tools register with their traits: list read-only and safe to run alongside others, card destructive; each titled with when to use it', async ($, on) => {
+  const { specs } = stub(on)
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  const [card, list] = specs
+  expect(list).toMatchObject({ name: 'list', isReadOnly: true, isConcurrencySafe: true, title: 'List handoff cards' })
+  expect(list!.isDestructive).toBeUndefined()
+  expect(card).toMatchObject({ name: 'card', isDestructive: true, title: 'Write handoff card' })
+  expect(card!.isReadOnly).toBeUndefined()
+  expect(card!.isConcurrencySafe).toBeUndefined()
+  // The engine takes a whenToUse of one line, at most 400 characters; it never asks for a card unasked.
+  for (const s of specs) expect(String(s.whenToUse)).toMatch(/^When [^\n]{10,390}$/)
+  expect(String(card!.whenToUse)).toMatch(/only when the user asks/)
 })
 
 test('the model-facing specs stay small, language suffix included, and name no workflow', () => {
