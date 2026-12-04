@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { PaneAgent, PaneBoard, PaneCall, PaneTask } from '../types'
 import {
+  agentTask,
   busyOwner,
   frontmatterIn,
   keepLast,
@@ -18,7 +19,7 @@ import {
   tasksDone,
   touch,
 } from './agents'
-import { flag, idOf, newTask, patchOf } from './input'
+import { flag, idOf, isToggleKey, newTask, patchOf } from './input'
 import { bankIfShrunk, diskBody, instructionsTree, mergeLoads, scanLoads } from './instructions'
 import { clampOffset, failureText, HEADER_ROWS, HOOK_LIMIT_MS, isOutOfTime, paneTree, QUEUED_TOO_LONG, rowsBelow, treeRows, windowed } from './pane'
 import { slashed } from './platform'
@@ -100,13 +101,20 @@ const blinkTick = async ($: EngineInterface) => {
   else await stopBlink($)
 }
 
+// While the session waits on the person (a permission prompt, a question) the mark rests lit:
+// no timer redraws the pane beside the prompt.
+let isWaiting = false
+
 const syncBlink = async ($: EngineInterface) => {
   const live = await isLive($)
-  if (live && blinkTimer === undefined && isInteractive) {
+  const isMoving = live && isInteractive && !isWaiting
+  if (isMoving && blinkTimer === undefined) {
     await update($, blink, () => true)
     blinkTimer = $.clock.every(BLINK_MS, () => void blinkTick($).catch(ignore))
-  } else if (!live && blinkTimer !== undefined) {
-    await stopBlink($)
+  } else if (!isMoving && blinkTimer !== undefined) {
+    blinkTimer.cancel()
+    blinkTimer = undefined
+    await update($, blink, () => live)
   }
 }
 
@@ -120,6 +128,27 @@ const DOCK_COLUMNS = 44
 const openPane = ($: EngineInterface) => $.ui.open({ id: PANE, title: t.title, columns: DOCK_COLUMNS })
 
 const isOpen = async ($: EngineInterface) => (await $.ui.panes()).some(p => p.id === PANE)
+
+// Opens the pane, or closes it when open; returns what /pane says.
+const togglePane = async ($: EngineInterface) => {
+  if (await isOpen($)) {
+    await $.ui.close({ id: PANE })
+    return t.paneClosed
+  }
+  const opened = await openPane($)
+  return opened.isPlaced ? t.paneOpened : t.paneWaits(String(opened.reason))
+}
+
+// The toggle key is taken at once and the toggle runs on the clock: a key hook has 50 ms in all.
+const onKey = ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: () => Promise<object>) => {
+  if (!isToggleKey(e)) return next()
+  try {
+    $.clock.after(1, () => void togglePane($).catch(ignore))
+  } catch {
+    void togglePane($).catch(ignore)
+  }
+  return {}
+}
 
 const sessionId = ($: EngineInterface) => $.session.id().catch(() => undefined)
 
@@ -136,8 +165,10 @@ type Stored = { at: number; lastId: number; tasks: PaneTask[]; deleted?: string[
 
 const decimals = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^\d+$/.test(x)) : [])
 
-const storedBoard = async ($: EngineInterface, sid: string) => {
-  const raw = (await $.store.get(`${STORE_PREFIX}${sid}`).catch(() => undefined)) as Partial<Stored> | null | undefined
+const storedBoard = async ($: EngineInterface, sid: string) => asStored(await $.store.get(`${STORE_PREFIX}${sid}`).catch(() => undefined))
+
+const asStored = (value: unknown) => {
+  const raw = value as Partial<Stored> | null | undefined
   if (raw === undefined || raw === null || typeof raw !== 'object') return undefined
   const tasks = Array.isArray(raw.tasks)
     ? raw.tasks.flatMap(x => {
@@ -182,8 +213,7 @@ const configRoot = async ($: EngineInterface) => {
 
 // What another process of the same session stored since this one read it is kept: its
 // tasks, unless deleted here or there; a task this write changed is this process's.
-// Store get and set are separate calls, so a write landing between them still wins.
-const merged = (b: PaneBoard, stored: Awaited<ReturnType<typeof storedBoard>>, o: { write?: readonly PaneTask[]; remove?: readonly string[] }) => {
+const merged = (b: PaneBoard, stored: ReturnType<typeof asStored>, o: { write?: readonly PaneTask[]; remove?: readonly string[] }) => {
   const deleted = new Set([...(stored?.deleted ?? []), ...(o.remove ?? [])])
   const mine = new Set((o.write ?? []).map(x => x.id))
   const byId = new Map<string, PaneTask>()
@@ -193,25 +223,54 @@ const merged = (b: PaneBoard, stored: Awaited<ReturnType<typeof storedBoard>>, o
   return { board: { ...b, lastId: Math.max(b.lastId, stored?.lastId ?? 0), tasks }, deleted: [...deleted] }
 }
 
+type Write = { write?: readonly PaneTask[]; remove?: readonly string[] }
+
+// Another process of the session (a second window, a subagent's) may write between this read and
+// write: the write holds only on the version read, and a lost race merges again on the newer copy.
+const MERGE_TRIES = 5
+
+const stamped = (m: ReturnType<typeof merged>) => ({ at: Date.now(), lastId: m.board.lastId, tasks: m.board.tasks, deleted: m.deleted }) satisfies Stored
+
+const writeMerged = async ($: EngineInterface, sid: string, b: PaneBoard, o: Write) => {
+  const key = `${STORE_PREFIX}${sid}`
+  let m = merged(b, undefined, o)
+  for (let i = 0; i < MERGE_TRIES; i++) {
+    const got = await $.store.get(key, { isVersioned: true }).catch(() => undefined)
+    if (got === undefined) break
+    m = merged(b, asStored(got.value), o)
+    const r = await $.store.set(key, stamped(m), { ifVersion: got.version }).catch(() => undefined)
+    if (r === undefined) return { m, isSaved: false }
+    if (r.isSet) return { m, isSaved: true }
+  }
+  // No versioned read (it writes, so a full store refuses it) or a race lost every time: a plain merge and write.
+  m = merged(b, await storedBoard($, sid), o)
+  return { m, isSaved: await $.store.set(key, stamped(m)).then(() => true, () => false) }
+}
+
+// One bar line, replaced rather than stacked when the store refuses again; a -p run shows nothing.
+const STORE_TOAST = 'store-full'
+const tellStore = ($: EngineInterface, text: string) => {
+  if (!isInteractive) return
+  try {
+    $.ui.toast(text, { key: STORE_TOAST, place: 'bar' })
+  } catch {
+    // No toast on this surface.
+  }
+}
+
 // The board as written, merged with the store's copy and saved whole. Returns the board as saved.
-const persist = async (
-  $: EngineInterface,
-  b: PaneBoard,
-  o: { write?: readonly PaneTask[]; remove?: readonly string[] },
-): Promise<PaneBoard> => {
+const persist = async ($: EngineInterface, b: PaneBoard, o: Write): Promise<PaneBoard> => {
   const sid = b.sessionId
   if (sid === null) return b
-  const stored = await storedBoard($, sid)
-  const m = merged(b, stored, o)
-  const key = `${STORE_PREFIX}${sid}`
-  const value = { at: Date.now(), lastId: m.board.lastId, tasks: m.board.tasks, deleted: m.deleted } satisfies Stored
-  const isSaved = await $.store.set(key, value).then(() => true, () => false)
+  let w = await writeMerged($, sid, b, o)
   // The store is capped: a refused write makes room by dropping older sessions' lists, then tries once more.
-  if (!isSaved) {
+  if (!w.isSaved) {
     await prune($, Math.floor(BOARDS_KEPT / 2), sid).catch(ignore)
-    await $.store.set(key, value).catch(ignore)
+    w = await writeMerged($, sid, b, o)
+    tellStore($, w.isSaved ? t.storePruned : t.storeFull)
   }
-  return update($, board, cur => (cur.sessionId === sid ? m.board : cur))
+  const saved = w.m.board
+  return update($, board, cur => (cur.sessionId === sid ? saved : cur))
 }
 
 // A task that goes in progress is brought into view, moving the pane's window the least
@@ -272,6 +331,14 @@ const serial = <T,>($: EngineInterface, body: () => Promise<T>): Promise<T> => {
     () => timer?.cancel(),
   )
   taskQueue = Promise.race([settled, stalled]).catch(ignore)
+  // A -p or SDK exit waits for the run's store write (the engine caps the wait); an interactive quit never waits.
+  if (!isInteractive) {
+    try {
+      $.session.waitUntil(settled, { label: 'task list write' })
+    } catch {
+      // An engine with no waitUntil: the exit goes as before.
+    }
+  }
   return run
 }
 
@@ -447,6 +514,10 @@ const noteRun = async ($: EngineInterface, id: string, run: { model?: string; ef
   await update($, agents, all => touch(all, id, x => ({ ...x, model, effort: run.effort })))
 }
 
+// The tracked subagent each running call is from, by tool_use_id, so an ask above its
+// permission prompt can name the agent's task. A main-loop call names none: no task is its.
+const callAgent = new Map<string, string>()
+
 // Agent calls asking `isolation: 'worktree'`, by tool_use_id, which `agent.spawn` carries
 // as the call it belongs to; the spawn input itself names no isolation.
 const isolatedCalls = new Set<string>()
@@ -485,6 +556,7 @@ export const register: Register = (on, options) => {
   const o = (options ?? {}) as Options
   openOnStart = flag(o.open_on_start, true)
   isInteractive = true
+  isWaiting = false
 
   on('session.start', async ($, e, next) => {
     isInteractive = e.isInteractive !== false
@@ -535,13 +607,24 @@ export const register: Register = (on, options) => {
     return out
   })
 
-  on('command.run', { command: 'pane' }, async $ => {
-    if (await isOpen($)) {
-      await $.ui.close({ id: PANE })
-      return { text: t.paneClosed }
-    }
-    const opened = await openPane($)
-    return { text: opened.isPlaced ? t.paneOpened : t.paneWaits(String(opened.reason)) }
+  on('command.run', { command: 'pane' }, async $ => ({ text: await togglePane($) }))
+
+  // Ctrl+Q does what /pane does, from the prompt (whose keys carry no plugin, hence `*`) or from the focused pane.
+  on('ui.key', { plugin: '*', component: 'Prompt' }, ($, e, next) => onKey($, e, () => next(e)))
+  on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => onKey($, e, () => next(e)))
+
+  on('session.state', async ($, e, next) => {
+    const out = await next(e)
+    isWaiting = e.status === 'waiting'
+    await syncBlink($).catch(ignore)
+    return out
+  })
+
+  // A /resume, /clear, /branch or rewind swaps the conversation once this hook passes it on: the
+  // queued task calls write their list under the old session id first.
+  on('session.load', async ($, e, next) => {
+    await serial($, async () => undefined).catch(ignore)
+    return next(e)
   })
 
   // ---- subagents ----
@@ -671,7 +754,11 @@ export const register: Register = (on, options) => {
       }),
     )
     if (isResumed) await reopen($, agentId).catch(ignore)
-    const ran = await next(e)
+    const callId = e.tool_use_id
+    if (callId !== undefined) callAgent.set(callId, agentId)
+    const ran = await next(e).finally(() => {
+      if (callId !== undefined) callAgent.delete(callId)
+    })
     await update($, agents, all =>
       touch(all, agentId, a => ({ ...a, recent: a.recent.map(c => (c.seq === seq ? { ...c, isCalling: false } : c)) })),
     )
@@ -810,6 +897,24 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'ToolUse' }, ($, e, next) => {
     const input = e.props.tool === CREATE || e.props.tool === UPDATE ? summary(e.props.tool, e.props.input) : undefined
     return next(input === undefined ? e : { ...e, props: { ...e.props, input } })
+  })
+
+  // Above a permission prompt for a subagent's call: one dim line naming the task that agent works.
+  // A call the mod cannot tie to a task draws as it came.
+  on('ui.render', { component: 'Ask' }, async ($, e, next) => {
+    const below = await next(e)
+    const agentId = callAgent.get(e.props.tool_use_id)
+    const task = agentId === undefined ? undefined : agentTask(await read($, agents), (await read($, board)).tasks, agentId)
+    if (task === undefined) return below
+    const draw = $.ui.resolve(e)
+    return (
+      <draw.Box flexDirection="column">
+        <draw.Text dimColor wrap="truncate-end">
+          {t.askTask(task.id, task.subject)}
+        </draw.Text>
+        {below}
+      </draw.Box>
+    )
   })
 
   // The result block under those rows lists one task per line, `#N subject`, from the lines the

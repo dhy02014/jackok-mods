@@ -1,5 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { START, HOME, CREATE, UPDATE, LIST, stub, mountPane, said, created, SID2_BOARD, done, instructionStub, reminder, rows, agentStub, spawn, step, report, listOf, AGENT_DONE } from './helpers'
+// The test host's timer; the only way to let a held store write go while a swap waits on it.
+declare const setTimeout: (f: () => void, ms: number) => unknown
 import type { StoredBoard } from './helpers'
 
 // ---- a subagent's task, driven by the engine's events alone ----
@@ -241,7 +243,7 @@ test('on a Windows home with no HOME, a list runs no process and leaves no file,
 test('the three tools are registered in front with the built-ins’ required fields, kept small', async ($, on) => {
   const { registered, specText } = stub(on)
   await $.session.start(START)
-  expect(registered).toEqual([
+  expect(registered.map(({ traits: _, ...r }) => r)).toEqual([
     // subject is required per entry: at the top level or in each of `tasks`.
     { name: 'task_create', isDeferred: false, required: undefined },
     // taskId is required per entry: a call carries it at the top level or in each of `updates`.
@@ -249,6 +251,16 @@ test('the three tools are registered in front with the built-ins’ required fie
     // Deferred: the pane shows the list; the model needs it only after a compaction.
     { name: 'task_list', isDeferred: true, required: undefined },
   ])
+  // Only task_list changes nothing, so it alone may run beside other calls and in plan mode.
+  expect(registered.map(r => [r.traits.isReadOnly, r.traits.isConcurrencySafe])).toEqual([
+    [undefined, undefined],
+    [undefined, undefined],
+    [true, true],
+  ])
+  // The engine keeps a title of 64 characters at most and a whenToUse of 400.
+  expect(registered.map(r => r.traits.title)).toEqual(['Create tasks', 'Update tasks', 'List tasks'])
+  for (const r of registered) expect(String(r.traits.whenToUse).length).toBeLessThan(400)
+  expect(String(registered[2]!.traits.whenToUse)).toContain('compaction')
   // Descriptions plus schemas stay small: `updates` and `tasks` cost ~100 characters each
   // once and save a whole tool call per batched update or create; the result's JSON shape ~45;
   // the line that Agent dispatches are tracked automatically ~90.
@@ -432,13 +444,37 @@ test('pruning never drops the current session’s list, even the oldest', async 
 test('a store that refuses a write is pruned to 25 lists and written once more', async ($, on) => {
   const old: Record<string, unknown> = {}
   for (let i = 0; i < 40; i++) old[`board:s${i}`] = { at: 1000 + i, lastId: 0, tasks: [] }
-  const { store, boards, json } = stub(on, { store: old, boardCap: 30 })
+  const { store, boards, json, toasts } = stub(on, { store: old, boardCap: 30 })
   await $.session.start(START)
   expect(said(await $.tool.call({ tool: CREATE, subject: 'Saved', description: '' }))).toBe(created(['1', 'Saved']))
   expect(json('sid-1', '1')).toMatchObject({ subject: 'Saved' })
   expect(boards()).toHaveLength(26)
   expect(store.has('board:s14')).toBe(false)
   expect(store.has('board:s15')).toBe(true)
+  // The person hears of the dropped lists on one keyed bar line.
+  expect(toasts).toEqual([{ text: "Task store full: older sessions' lists dropped", key: 'store-full', place: 'bar' }])
+})
+
+test('a store that still refuses after pruning says the list was not saved; a -p run says nothing', async ($, on) => {
+  const { toasts } = stub(on, { boardCap: -1 })
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Lost', description: '' })
+  expect(toasts.map(x => x.text)).toEqual(['Task store full: this list was not saved'])
+  await $.session.start({ ...START, isInteractive: false })
+  await $.tool.call({ tool: CREATE, subject: 'Lost too', description: '' })
+  expect(toasts).toHaveLength(1)
+})
+
+test('a write another process lands between this one’s read and write is merged in, not written over', async ($, on) => {
+  const { store, landAfterRead } = stub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'One', description: '' })
+  const theirs = { at: 2, lastId: 1, tasks: [{ id: '1', subject: 'One renamed', description: '', status: 'pending', blocks: [], blockedBy: [] }] }
+  // The create reads the store twice: the ids minted so far, then the copy it merges into.
+  landAfterRead('board:sid-1', 2, theirs)
+  expect(said(await $.tool.call({ tool: CREATE, subject: 'Two', description: '' }))).toBe(created(['2', 'Two']))
+  expect((store.get('board:sid-1') as StoredBoard).tasks.map(x => x.subject)).toEqual(['One renamed', 'Two'])
+  expect(said(await $.tool.call({ tool: LIST }))).toBe('#1 [pending] One renamed\n#2 [pending] Two')
 })
 
 test('a /resume, which runs no session.start, gets its list back on the next main-loop turn', async ($, on) => {
@@ -569,4 +605,57 @@ test('a TaskStop that went through ends the agent it names, by id or name; a ref
   isRefused = false
   await $.tool.call({ tool: 'TaskStop', task_id: 'a1' } as never)
   expect(await ui.find({ key: 'pane-agent:a1' })).toBeUndefined()
+})
+
+test('a -p run holds its exit for each queued task write; an interactive one asks no hold', async ($, on) => {
+  const { waits } = stub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Shown', description: '' })
+  expect(waits).toEqual([])
+  await $.session.start({ ...START, isInteractive: false })
+  await $.tool.call({ tool: CREATE, subject: 'Headless', description: '' })
+  await $.tool.call({ tool: LIST })
+  expect(waits).toEqual(['task list write', 'task list write'])
+})
+
+test('a /resume or /clear swaps the conversation only once the queued task write is in the store', async ($, on) => {
+  let release: () => void = () => undefined
+  const { json, writing } = stub(on, { holdWrites: new Promise<void>(resolve => (release = resolve)) })
+  await $.session.start(START)
+  const call = $.tool.call({ tool: CREATE, subject: 'In flight', description: '' })
+  await writing
+  setTimeout(release, 20)
+  // The test host has no swap beneath the hooks, so the load rejects once the mod's hook passes it on.
+  await $.session.load({ messages: [] }).catch(() => undefined)
+  expect(json('sid-1', '1')).toMatchObject({ subject: 'In flight' })
+  await call
+})
+
+test('above a subagent’s permission prompt, one line names the task it works; a main-loop ask draws none', async ($, on) => {
+  agentStub(on)
+  let reached: () => void = () => undefined
+  const isReached = new Promise<void>(resolve => (reached = resolve))
+  let release: () => void = () => undefined
+  const held = new Promise<void>(resolve => (release = resolve))
+  on('tool.call', { tool: 'Write' }, async () => {
+    reached()
+    await held
+    return { result: 'ok' } as never
+  })
+  await $.session.start(START)
+  await spawn($, 'Fix the parser')
+  const call = $.tool.call({ tool: 'Write', file_path: '/x', content: '', agentId: 'a1', tool_use_id: 'tu-1' } as never)
+  await isReached
+  const ask = (id: string) => $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Ask', requestId: `site:ask:${id}`, props: { tool: 'Write', input: {}, tool_use_id: id } } as never)
+  let ui = await ask('tu-1')
+  expect(await ui.find({ type: 'Text', text: 'For task #1 Fix the parser' })).toBeDefined()
+  await ui.unmount()
+  ui = await ask('tu-main')
+  expect(await ui.find({ type: 'Text', text: /^For task/ })).toBeUndefined()
+  await ui.unmount()
+  release()
+  await call
+  // The call is over: its id names no agent any more.
+  ui = await ask('tu-1')
+  expect(await ui.find({ type: 'Text', text: /^For task/ })).toBeUndefined()
 })

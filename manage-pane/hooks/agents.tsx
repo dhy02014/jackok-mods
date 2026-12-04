@@ -278,6 +278,12 @@ export const taskMarkOf = (description: string): { taskId?: string; rest: string
 export const busyOwner = (task: PaneTask, all: Readonly<Record<string, PaneAgent>>, agentId?: string) =>
   task.owner !== undefined && task.owner !== agentId && all[task.owner] !== undefined && isLiveRun(all[task.owner]!) ? task.owner : undefined
 
+// The task an agent works: the one it was spawned on or claimed, else its newest open task.
+export const agentTask = (all: Readonly<Record<string, PaneAgent>>, tasks: readonly PaneTask[], agentId: string) => {
+  const id = all[agentId]?.taskId
+  return (id !== undefined ? tasks.find(x => x.id === id) : undefined) ?? tasks.filter(x => x.owner === agentId && x.status !== 'completed').at(-1)
+}
+
 // Whether the agent's current run is still going: an outcome means its report came, even before
 // its turn.complete clears `isRunning`.
 export const isLiveRun = (a: PaneAgent) => a.outcome === undefined && a.isRunning

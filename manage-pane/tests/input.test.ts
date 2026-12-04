@@ -1,5 +1,16 @@
 import { expect, test } from 'claude-code/testing'
-import { flag, idOf, patchOf } from '../hooks/input'
+import { flag, idOf, isToggleKey, patchOf } from '../hooks/input'
+
+test('Ctrl+Q alone toggles the pane, in either spelling; a bound, shifted or plain q does not', () => {
+  expect([isToggleKey({ key: 'q', ctrl: true }), isToggleKey({ key: 'ctrl+q' }), isToggleKey({ key: 'Q', ctrl: true })]).toEqual([true, true, true])
+  expect([
+    isToggleKey({ key: 'q' }),
+    isToggleKey({ key: 'q', ctrl: true, shift: true }),
+    isToggleKey({ key: 'q', ctrl: true, meta: true }),
+    isToggleKey({ key: 'q', ctrl: true, action: 'select:cancel' }),
+    isToggleKey({ key: 'ctrl+x q' }),
+  ]).toEqual([false, false, false, false, false])
+})
 
 // The test host refuses a non-boolean option before the mod loads, so the string form is pinned here.
 test('an option given as a boolean or its string counts; anything else is the default', () => {

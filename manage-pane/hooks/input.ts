@@ -12,6 +12,14 @@ export const flag = (v: unknown, fallback: boolean) =>
 // A task id as the model may send it from code: a number is taken as its decimal string.
 export const idOf = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? String(v) : str(v))
 
+// Ctrl+Q, which no default binding takes: the pane's toggle. A key the person bound to an action
+// (`action`) stays theirs. The engine's spelling of a Ctrl letter is unpinned, so both forms count.
+export const isToggleKey = (e: { key: string; ctrl?: true; shift?: true; meta?: true; action?: string }) =>
+  e.action === undefined &&
+  e.shift !== true &&
+  e.meta !== true &&
+  (e.key.toLowerCase() === 'ctrl+q' || (e.ctrl === true && e.key.toLowerCase() === 'q'))
+
 export const newTask =(id: number, subject: string, e: Record<string, unknown>): PaneTask => ({
   id: String(id),
   subject,

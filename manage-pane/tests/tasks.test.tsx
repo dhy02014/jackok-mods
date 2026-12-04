@@ -116,6 +116,30 @@ test('an in-progress mark blinks while a task is in progress and rests once none
   expect(await ui.find({ type: 'Text', text: '◐ ' })).toBeUndefined()
 })
 
+test('while the session waits on the person the mark rests lit; it blinks again once the session moves on', async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  stub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Work', description: 'd', status: 'in_progress' })
+  const markDim = async () => {
+    const ui = await mountPane($)
+    const mark = (await ui.findAll({ type: 'Text', text: '◐ ' })).find(t => t.props.color === 'yellow')
+    await ui.unmount()
+    return mark?.props.dimColor === true
+  }
+  await clock.advance(500)
+  expect(await markDim()).toBe(true)
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  expect(await markDim()).toBe(false)
+  await clock.advance(500)
+  expect(await markDim()).toBe(false)
+  await clock.advance(500)
+  expect(await markDim()).toBe(false)
+  await $.session.state({ status: 'busy' })
+  await clock.advance(500)
+  expect(await markDim()).toBe(true)
+})
+
 test('task_create with status in_progress starts the task in one call; any other status is refused', async ($, on) => {
   const clock = mock.clock(on, { now: 0 })
   stub(on)

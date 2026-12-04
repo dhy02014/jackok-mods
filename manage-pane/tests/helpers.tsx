@@ -43,20 +43,53 @@ export const stub = (
     boardCap?: number
     /** While `isOn`, a store write never settles. */
     stallWrites?: { isOn: boolean }
+    /** A store write waits for this; `writing` resolves as the first one starts to wait. */
+    holdWrites?: Promise<void>
   } = {},
 ) => {
   const env: Record<string, string> = o.env ?? { HOME }
   const store = new Map<string, unknown>(Object.entries(o.store ?? {}))
   const storeSets: string[] = []
   const boards = () => [...store.keys()].filter(k => k.startsWith('board:'))
-  on('store.get', ($, e) => ({ value: store.has(e.key) ? JSON.parse(JSON.stringify(store.get(e.key))) : undefined }))
+  // Each key's version, 0 while unset; a write whose `ifVersion` is stale is not made.
+  const versions = new Map<string, number>()
+  const versionOf = (key: string) => (store.has(key) ? (versions.get(key) ?? 1) : 0)
+  const put = (key: string, value: unknown) => {
+    versions.set(key, versionOf(key) + 1)
+    store.set(key, JSON.parse(JSON.stringify(value)))
+  }
+  // Another process's write, landing right after this process's `nth` read of `key` from now.
+  const landing: { key: string; nth: number; value: unknown }[] = []
+  const landAfterRead = (key: string, nth: number, value: unknown) => landing.push({ key, nth, value })
+  on('store.get', ($, e) => {
+    const value = store.has(e.key) ? JSON.parse(JSON.stringify(store.get(e.key))) : undefined
+    const version = versionOf(e.key)
+    for (const l of landing.filter(x => x.key === e.key)) if (--l.nth === 0) put(l.key, l.value)
+    return { value, version }
+  })
+  let started: () => void = () => undefined
+  const writing = new Promise<void>(resolve => (started = resolve))
   on('store.set', async ($, e) => {
     if (o.stallWrites?.isOn === true) await new Promise(() => undefined)
+    if (o.holdWrites !== undefined) {
+      started()
+      await o.holdWrites
+    }
     if (o.boardCap !== undefined && boards().length > o.boardCap) return { deny: 'store full' }
+    const now = versionOf(e.key)
+    if (e.ifVersion !== undefined && e.ifVersion !== now) return { value: { isSet: false, version: now } }
     storeSets.push(e.key)
-    store.set(e.key, JSON.parse(JSON.stringify(e.value)))
+    put(e.key, e.value)
+    return { value: { isSet: true, version: now + 1 } }
+  })
+  const toasts: { text: string; key?: string; place?: string }[] = []
+  on('ui.toast', ($, e) => {
+    toasts.push({ text: e.text, key: e.key, place: e.place })
     return { value: undefined }
   })
+  const waits: string[] = []
+  on('session.waitUntil', ($, e) => (waits.push(e.label ?? ''), { value: undefined }))
+  on('session.state', ($, e) => ({ status: e.status }))
   on('store.delete', ($, e) => {
     store.delete(e.key)
     return { value: undefined }
@@ -70,7 +103,7 @@ export const stub = (
   const writes: string[] = []
   const reads: string[] = []
   const argvs: string[][] = []
-  const registered: { name: string; isDeferred?: boolean; required?: unknown }[] = []
+  const registered: { name: string; isDeferred?: boolean; required?: unknown; traits: Record<string, unknown> }[] = []
   const specText: string[] = []
   const session = { id: 'sid-1' }
   on('session.start', ($, e) => ({ cwd: e.cwd }))
@@ -83,7 +116,8 @@ export const stub = (
     return { value: { command: 'pane' } }
   })
   on('tool.register', ($, e) => {
-    registered.push({ name: e.name, isDeferred: e.isDeferred, required: e.inputSchema.required })
+    const { name, isDeferred, description: _d, inputSchema, ...traits } = e
+    registered.push({ name, isDeferred, required: inputSchema.required, traits })
     specText.push(e.description + JSON.stringify(e.inputSchema))
     return { value: { tool: `mcp__manage-pane__${e.name}` } }
   })
@@ -123,7 +157,7 @@ export const stub = (
   // A task as the store holds it for the session.
   const json = (sid: string, id: string) =>
     (store.get(`board:${sid}`) as StoredBoard | undefined)?.tasks.find(t => t.id === id)
-  return { opened, titles, panes, files, writes, reads, argvs, registered, specText, session, json, store, storeSets, described, boards }
+  return { opened, titles, panes, files, writes, reads, argvs, registered, specText, session, json, store, storeSets, described, boards, landAfterRead, toasts, waits, writing }
 }
 
 export const mountPane = ($: Parameters<Parameters<typeof test>[1]>[0]) =>

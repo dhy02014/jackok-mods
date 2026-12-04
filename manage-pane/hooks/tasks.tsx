@@ -45,10 +45,13 @@ export const toolsFor = (o: { language?: unknown }) => {
   )
 }
 
+// `whenToUse` is listed only beside a deferred tool's name, so the loaded tools keep their guidance in `description`.
 export const TOOLS = [
   {
     name: 'task_create',
+    title: 'Create tasks',
     isDeferred: false,
+    whenToUse: 'Before multi-step work of your own, to list its steps.',
     description: CREATE_DESCRIPTION,
     inputSchema: {
       type: 'object',
@@ -62,7 +65,9 @@ export const TOOLS = [
   },
   {
     name: 'task_update',
+    title: 'Update tasks',
     isDeferred: false,
+    whenToUse: 'To start, complete, rename, reassign or delete a task.',
     description: UPDATE_DESCRIPTION + OWNER_DESCRIPTION,
     inputSchema: {
       type: 'object',
@@ -74,8 +79,12 @@ export const TOOLS = [
   },
   {
     name: 'task_list',
-    // Deferred: the pane shows the list; this is for a model that lost track (after a compaction).
+    title: 'List tasks',
+    // Deferred: the pane shows the list.
     isDeferred: true,
+    isReadOnly: true,
+    isConcurrencySafe: true,
+    whenToUse: 'After a compaction, or when you lost track of the open tasks.',
     description: 'List open tasks with status and blockers.',
   },
 ] as const

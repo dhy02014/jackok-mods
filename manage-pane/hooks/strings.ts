@@ -17,6 +17,9 @@ export const EN = {
   noInstructions: 'None loaded yet.',
   instructionsTotal: 'total',
   worktree: 'worktree',
+  storePruned: "Task store full: older sessions' lists dropped",
+  storeFull: 'Task store full: this list was not saved',
+  askTask: (id: string, subject: string) => `For task #${id} ${subject.replace(/\s+/g, ' ')}`,
 }
 
 export type Strings = typeof EN
