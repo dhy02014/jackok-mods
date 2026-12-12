@@ -24,12 +24,13 @@ test('each file shows its body size at the right, the newest copy counting, and 
   const ui = await mountPrompt($)
   expect(await rows(ui)).toEqual(['~/.claude', 'CLAUDE.md', 'rules/k.md', 'rules/style.md'])
   expect(await sizes(ui)).toEqual(['2.0K', '9B', '4B'])
-  expect(await promptTitle(ui)).toBe('Prompt 3 (2.0K)')
+  // Lines count the same copy the size does: one line each here.
+  expect(await promptTitle(ui)).toBe('Prompt 3 (2.0K, 3 lines)')
   // A compaction drops the copies; the banked size stays.
   convo.messages = [opening('/home/u/.claude/CLAUDE.md')]
   await $.session.measure(MEASURE)
   expect(await sizes(ui)).toEqual(['4B', '9B', '4B'])
-  expect(await promptTitle(ui)).toBe('Prompt 3 (17B)')
+  expect(await promptTitle(ui)).toBe('Prompt 3 (17B, 3 lines)')
 })
 
 test('a rule whose reminder runs on past it is sized to its file on disk, frontmatter left out', async ($, on) => {
@@ -52,7 +53,8 @@ test('a rule whose reminder runs on past it is sized to its file on disk, frontm
   const ui = await mountPrompt($)
   // `body` (no file to read), `# K\n\nkeep`, `# E\n\nold`.
   expect(await sizes(ui)).toEqual(['4B', '9B', '8B'])
-  expect(await promptTitle(ui)).toBe('Prompt 3 (21B)')
+  // `body` 1 line, `# K\n\nkeep` 3, `# E\n\nold` 3.
+  expect(await promptTitle(ui)).toBe('Prompt 3 (21B, 7 lines)')
 })
 
 test('each instruction file the model was sent shows under its root, by its path', async ($, on) => {
@@ -73,7 +75,7 @@ test('each instruction file the model was sent shows under its root, by its path
   ]
   await $.session.measure(MEASURE)
   const ui = await mountPrompt($)
-  expect(await promptTitle(ui)).toBe('Prompt 6 (24B)')
+  expect(await promptTitle(ui)).toBe('Prompt 6 (24B, 6 lines)')
   expect(await rows(ui)).toEqual([
     '~/.claude', 'CLAUDE.md', 'rules/style.md',
     '~/proj', 'CLAUDE.md', 'a/b/CLAUDE.md', '…/c/d/CLAUDE.md',

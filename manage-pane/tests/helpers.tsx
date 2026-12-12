@@ -333,7 +333,7 @@ export const promptTitle = async (ui: Awaited<ReturnType<typeof mountPane>>) => 
 
 export const rows = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => !SIZE.test(t))
 
-// The Task tab's selection held by the test, not the engine: the test host fires no `ui.key`
+// The Task section's selection held by the test, not the engine: the test host fires no `ui.key`
 // (no `$.ui.key`, measured v2.1.336), so a test picks a task here and mounts the pane afresh.
 export const selection = (on: On) => {
   const sel = { id: null as string | null, version: 0 }

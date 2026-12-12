@@ -31,13 +31,13 @@ test('the pane shows the tasks under the Task title and the Prompt section under
   const ui = await mountPane($)
   expect(await ui.find({ key: 'pane-tab:task' })).toBeUndefined()
   expect((await ui.find({ key: 'pane-title' }))?.text).toBe('Task 0/1')
-  expect(await promptTitle(ui)).toBe('Prompt 1 (4B)')
+  expect(await promptTitle(ui)).toBe('Prompt 1 (4B, 1 line)')
   expect(await ui.find({ type: 'Text', text: 'Only task' })).toBeDefined()
   expect(await rows(ui)).toEqual(['~/.claude', 'CLAUDE.md'])
   // Every section line is the pane's width; the label is ASCII.
   const rule = await ui.find({ key: 'pane-section-rule:prompt' })
   expect(rule?.text.length).toBe(PANE_PROPS.bodyColumns)
-  expect(rule?.text.startsWith('── Prompt 1 (4B) ─')).toBe(true)
+  expect(rule?.text.startsWith('── Prompt 1 (4B, 1 line) ─')).toBe(true)
 })
 
 test('the Prompt section sits at the foot, a quarter of the pane at most, its rule counting the rows past it', async ($, on) => {
@@ -57,12 +57,18 @@ test('the Prompt section sits at the foot, a quarter of the pane at most, its ru
 })
 
 test('each later section takes what it holds up to a quarter; the first fills the rest', () => {
-  expect(sectionRows(30, [3, 2])).toEqual([{ top: 2, win: 25 }, { top: 28, win: 2 }])
-  expect(sectionRows(30, [3, 20])).toEqual([{ top: 2, win: 21 }, { top: 24, win: 6 }])
+  expect(sectionRows(30, [3, 2])).toEqual([{ top: 2, win: 25, ruled: false }, { top: 28, win: 2, ruled: true }])
+  expect(sectionRows(30, [3, 20])).toEqual([{ top: 2, win: 21, ruled: false }, { top: 24, win: 6, ruled: true }])
   // Never under the rule and one row, however short the pane.
-  expect(sectionRows(5, [10, 4])).toEqual([{ top: 2, win: 1 }, { top: 4, win: 1 }])
+  expect(sectionRows(5, [10, 4])).toEqual([{ top: 2, win: 1, ruled: false }, { top: 4, win: 1, ruled: true }])
+  // Under five rows the later section gives way whole, rule and all: the tree never outgrows the pane.
+  for (const rows of [3, 4]) {
+    const placed = sectionRows(rows, [10, 4])
+    expect(placed[1]).toMatchObject({ win: 0, ruled: false })
+    expect(2 + placed[0]!.win).toBe(rows)
+  }
   // Generalised: a third section stacks under the second.
-  expect(sectionRows(40, [3, 2, 30])).toEqual([{ top: 2, win: 25 }, { top: 28, win: 2 }, { top: 31, win: 9 }])
+  expect(sectionRows(40, [3, 2, 30])).toEqual([{ top: 2, win: 25, ruled: false }, { top: 28, win: 2, ruled: true }, { top: 31, win: 9, ruled: true }])
 })
 
 test('a wheel tick moves the section under the pointer, its rule included; a key moves the first', () => {

@@ -66,35 +66,37 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `utf8Bytes` | manage-pane/hooks/instructions.tsx:32 | — | UTF-8 byte counter |
 | `contentsIn` | manage-pane/hooks/instructions.tsx:46 | — | instruction file contents extractor |
 | `diskBody` | manage-pane/hooks/instructions.tsx:60 | — | instruction file body normaliser |
-| `scanLoads` | manage-pane/hooks/instructions.tsx:74 | README.md § manage-pane | instruction load scanner |
-| `mergeLoads` | manage-pane/hooks/instructions.tsx:99 | — | instruction load merger |
-| `LoadGroup` | manage-pane/hooks/instructions.tsx:112 | — | instruction load group type |
-| `groupLoads` | manage-pane/hooks/instructions.tsx:127 | — | instruction load grouper |
-| `shortRel` | manage-pane/hooks/instructions.tsx:142 | — | relative path shortener |
-| `formatBytes` | manage-pane/hooks/instructions.tsx:148 | — | byte size formatter |
-| `loadsTotal` | manage-pane/hooks/instructions.tsx:152 | — | instruction size total |
-| `instructionsTree` | manage-pane/hooks/instructions.tsx:161 | README.md § manage-pane | instructions tree render |
+| `lineCount` | manage-pane/hooks/instructions.tsx:67 | — | instruction line counter |
+| `scanLoads` | manage-pane/hooks/instructions.tsx:76 | README.md § manage-pane | instruction load scanner |
+| `mergeLoads` | manage-pane/hooks/instructions.tsx:103 | — | instruction load merger |
+| `LoadGroup` | manage-pane/hooks/instructions.tsx:117 | — | instruction load group type |
+| `groupLoads` | manage-pane/hooks/instructions.tsx:132 | — | instruction load grouper |
+| `shortRel` | manage-pane/hooks/instructions.tsx:147 | — | relative path shortener |
+| `formatBytes` | manage-pane/hooks/instructions.tsx:153 | — | byte size formatter |
+| `loadsTotal` | manage-pane/hooks/instructions.tsx:157 | — | instruction size and line totals |
+| `instructionsTree` | manage-pane/hooks/instructions.tsx:169 | README.md § manage-pane | instructions tree render |
 | `RegionId` | manage-pane/hooks/pane.tsx:12 | README.md § manage-pane | pane section id type |
 | `paneTree` | manage-pane/hooks/pane.tsx:16 | — | pane tree render |
 | `sectionTitle` | manage-pane/hooks/pane.tsx:38 | — | section title formatter |
-| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:43 | — | pane header row count |
-| `treeRows` | manage-pane/hooks/pane.tsx:62 | — | tree row counter |
-| `sliceRows` | manage-pane/hooks/pane.tsx:81 | — | tree row window slicer |
-| `rowOfKey` | manage-pane/hooks/pane.tsx:105 | — | row position lookup by key |
-| `clampOffset` | manage-pane/hooks/pane.tsx:119 | — | scroll offset clamp |
-| `revealOffset` | manage-pane/hooks/pane.tsx:123 | — | scroll offset reveal calculator |
-| `windowed` | manage-pane/hooks/pane.tsx:128 | — | windowed view wrapper |
-| `sectionRows` | manage-pane/hooks/pane.tsx:140 | README.md § manage-pane | pane section height split |
-| `rowsBelow` | manage-pane/hooks/pane.tsx:155 | — | rows below viewport counter |
-| `ruleLabel` | manage-pane/hooks/pane.tsx:161 | — | scroll rule label formatter |
-| `ruleParts` | manage-pane/hooks/pane.tsx:164 | — | scroll rule parts builder |
-| `sectionRule` | manage-pane/hooks/pane.tsx:192 | — | section rule render |
-| `ScrollTop` | manage-pane/hooks/pane.tsx:212 | — | pane scroll offsets type |
-| `RegionWindow` | manage-pane/hooks/pane.tsx:216 | — | drawn section window type |
-| `ShownWindow` | manage-pane/hooks/pane.tsx:219 | — | drawn pane windows type |
-| `regionAt` | manage-pane/hooks/pane.tsx:223 | README.md § manage-pane | scroll target section picker |
-| `paneView` | manage-pane/hooks/pane.tsx:233 | README.md § manage-pane | pane render composition |
-| `scrolledTop` | manage-pane/hooks/pane.tsx:312 | — | scroll offset update after a tick |
+| `totalsLabel` | manage-pane/hooks/pane.tsx:41 | README.md § manage-pane | Prompt rule totals formatter |
+| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:49 | — | pane header row count |
+| `treeRows` | manage-pane/hooks/pane.tsx:68 | — | tree row counter |
+| `sliceRows` | manage-pane/hooks/pane.tsx:87 | — | tree row window slicer |
+| `rowOfKey` | manage-pane/hooks/pane.tsx:111 | — | row position lookup by key |
+| `clampOffset` | manage-pane/hooks/pane.tsx:125 | — | scroll offset clamp |
+| `revealOffset` | manage-pane/hooks/pane.tsx:129 | — | scroll offset reveal calculator |
+| `windowed` | manage-pane/hooks/pane.tsx:134 | — | windowed view wrapper |
+| `sectionRows` | manage-pane/hooks/pane.tsx:147 | README.md § manage-pane | pane section height split |
+| `rowsBelow` | manage-pane/hooks/pane.tsx:171 | — | rows below viewport counter |
+| `ruleLabel` | manage-pane/hooks/pane.tsx:177 | — | scroll rule label formatter |
+| `ruleParts` | manage-pane/hooks/pane.tsx:180 | — | scroll rule parts builder |
+| `sectionRule` | manage-pane/hooks/pane.tsx:208 | — | section rule render |
+| `ScrollTop` | manage-pane/hooks/pane.tsx:228 | — | pane scroll offsets type |
+| `RegionWindow` | manage-pane/hooks/pane.tsx:232 | — | drawn section window type |
+| `ShownWindow` | manage-pane/hooks/pane.tsx:235 | — | drawn pane windows type |
+| `regionAt` | manage-pane/hooks/pane.tsx:239 | README.md § manage-pane | scroll target section picker |
+| `paneView` | manage-pane/hooks/pane.tsx:249 | README.md § manage-pane | pane render composition |
+| `scrolledTop` | manage-pane/hooks/pane.tsx:328 | — | scroll offset update after a tick |
 | `isWindowsPath` | manage-pane/hooks/platform.ts:6 | — | Windows path detector |
 | `slashed` | manage-pane/hooks/platform.ts:10 | — | path separator normaliser |
 | `HOOK_LIMIT_MS` | manage-pane/hooks/queue.ts:5 | README.md § manage-pane | hook time limit constant |
@@ -104,7 +106,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `failureText` | manage-pane/hooks/queue.ts:18 | — | tool failure text builder |
 | `failedOrQueued` | manage-pane/hooks/queue.ts:27 | — | task hook error handler |
 | `taskBody` | manage-pane/hooks/queue.ts:33 | — | queued task call body wrapper |
-| `register` | manage-pane/hooks/register.tsx:511 | README.md § manage-pane | hook registration entry point |
+| `register` | manage-pane/hooks/register.tsx:508 | README.md § manage-pane | hook registration entry point |
 | `SelectMove` | manage-pane/hooks/select.tsx:9 | — | selection move type |
 | `selectMoveOf` | manage-pane/hooks/select.tsx:15 | — | key to selection move mapper |
 | `visibleIds` | manage-pane/hooks/select.tsx:25 | — | visible task id lister |
@@ -123,9 +125,9 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `MERGE_TRIES` | manage-pane/hooks/store.ts:47 | — | versioned write retry limit |
 | `stamped` | manage-pane/hooks/store.ts:49 | — | stored session list builder |
 | `EN` | manage-pane/hooks/strings.ts:5 | — | English string table |
-| `Strings` | manage-pane/hooks/strings.ts:28 | — | string table type |
-| `cells` | manage-pane/hooks/strings.ts:50 | — | display cell width helper |
-| `tailFit` | manage-pane/hooks/strings.ts:57 | — | tail-fit text truncation helper |
+| `Strings` | manage-pane/hooks/strings.ts:27 | — | string table type |
+| `cells` | manage-pane/hooks/strings.ts:49 | — | display cell width helper |
+| `tailFit` | manage-pane/hooks/strings.ts:56 | — | tail-fit text truncation helper |
 | `EMPTY` | manage-pane/hooks/tasks.tsx:11 | — | empty task board constant |
 | `MARK` | manage-pane/hooks/tasks.tsx:13 | — | task status marker map |
 | `asStatus` | manage-pane/hooks/tasks.tsx:16 | — | task status parser |

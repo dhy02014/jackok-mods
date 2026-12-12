@@ -37,6 +37,12 @@ export const paneTree = (
 
 export const sectionTitle = (name: string, count: string) => (count === '' ? name : `${name} ${count}`)
 
+// The Prompt rule's totals, ` (12.3K, 840 lines)`, each part only where some file has it.
+export const totalsLabel = (total: { bytes?: number; lines?: number }) => {
+  const parts = [...(total.bytes === undefined ? [] : [formatBytes(total.bytes)]), ...(total.lines === undefined ? [] : [`${total.lines} ${total.lines === 1 ? 'line' : 'lines'}`])]
+  return parts.length === 0 ? '' : ` (${parts.join(', ')})`
+}
+
 // ---- the pane's own window: the header stays, the view under it scrolls ----
 
 // The header row and its rule: drawn above the window, never scrolled away.
@@ -127,6 +133,7 @@ export const revealOffset = (offset: number, at: { top: number; rows: number }, 
 // shows `followKey` whole when it is drawn, and the rows left above and below.
 export const windowed = (view: JSX.Element, win: number, want: number, followKey?: string) => {
   const listRows = treeRows(view)
+  if (win <= 0) return { view: undefined as unknown as JSX.Element, offset: 0, win: 0, listRows, above: 0, below: 0 }
   if (listRows <= win) return { view, offset: 0, win, listRows, above: 0, below: 0 }
   const at = followKey === undefined ? undefined : rowOfKey(view, followKey)
   const offset = clampOffset(at === undefined ? want : revealOffset(clampOffset(want, listRows, win), at, win), listRows, win)
@@ -139,14 +146,23 @@ export const windowed = (view: JSX.Element, win: number, want: number, followKey
 // later sections sit at the pane's foot. `top` is the first row of its window.
 export const sectionRows = (bodyRows: number, held: readonly number[]) => {
   const cap = Math.max(2, Math.floor(bodyRows / 4))
-  const later = held.slice(1).map(n => Math.min(1 + n, cap))
+  // The first keeps one row; a later section gets only what is left, and none (no rule
+  // either) when that is under two rows, so the tree never outgrows the pane.
+  let room = Math.max(0, bodyRows - HEADER_ROWS - 1)
+  const later = held.slice(1).map(n => {
+    const want = Math.min(1 + n, cap)
+    const got = want <= room ? want : room >= 2 ? room : 0
+    room -= got
+    return got
+  })
   const first = Math.max(1, bodyRows - HEADER_ROWS - later.reduce((a, b) => a + b, 0))
-  const wins = [first, ...later.map(r => r - 1)]
   let at = HEADER_ROWS
-  return wins.map((win, i) => {
-    const top = at + (i === 0 ? 0 : 1)
+  return [first, ...later].map((rows, i) => {
+    const ruled = i > 0 && rows > 0
+    const top = at + (ruled ? 1 : 0)
+    const win = i === 0 ? rows : Math.max(0, rows - 1)
     at = top + win
-    return { top, win }
+    return { top, win, ruled: i > 0 && ruled }
   })
 }
 
@@ -195,7 +211,7 @@ export const sectionRule = ({ Box, Text }: Pick<Draw, 'Box' | 'Text'>, id: Regio
   const r = ruleParts(room, hint.above, hint.below)
   return (
     <Box key={`pane-section-rule:${id}`}>
-      <Text>
+      <Text wrap="truncate-end">
         <Text dimColor>{lead}</Text>
         <Text>{title}</Text>
         <Text dimColor>{` ${r.head}`}</Text>
@@ -254,7 +270,7 @@ export const paneView = (
   const total = loadsTotal(v.loads)
   const titles = {
     task: sectionTitle(t.sections.task, list.length === 0 ? '' : `${doneCount}/${list.length}`),
-    prompt: sectionTitle(t.sections.prompt, `${Object.keys(v.loads).length}${total === undefined ? '' : ` (${formatBytes(total)})`}`),
+    prompt: sectionTitle(t.sections.prompt, `${Object.keys(v.loads).length}${totalsLabel(total)}`),
   }
   const tasks = (
     <Box flexDirection="column">
@@ -290,8 +306,8 @@ export const paneView = (
     <Box flexDirection="column">
       {shown.map((r, i) => (
         <Box key={`pane-section:${r.id}`} flexDirection="column">
-          {i > 0 && sectionRule(draw, r.id, titles[r.id], columns, r.w)}
-          {r.w.view}
+          {r.ruled && sectionRule(draw, r.id, titles[r.id], columns, r.w)}
+          {r.win > 0 && r.w.view}
           {Array.from({ length: Math.max(0, r.win - treeRows(r.w.view)) }, (_, k) => (
             <Text key={`pane-fill:${r.id}:${k}`}> </Text>
           ))}
@@ -301,7 +317,7 @@ export const paneView = (
   )
   const first = shown[0]!.w
   const window: ShownWindow | undefined = shown.some(r => r.w.listRows > r.w.win)
-    ? { regions: shown.map(r => ({ id: r.id, top: r.top, offset: r.w.offset, listRows: r.w.listRows, win: r.w.win })) }
+    ? { regions: shown.filter(r => r.win > 0).map(r => ({ id: r.id, top: r.top, offset: r.w.offset, listRows: r.w.listRows, win: r.w.win })) }
     : undefined
   return { tree: paneTree(draw, titles.task, controls, body, columns, { above: first.above, below: first.below }), window }
 }

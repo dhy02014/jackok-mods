@@ -43,10 +43,10 @@ test('the pane key hook: j/k/arrows move and hold at the ends, Esc clears, then 
   expect(press([{ key: 'j' }, { key: 'down', action: 'pane:scrollDown' }, { key: 'j' }, { key: 'down' }])).toEqual(['1', '2', '3', '3'])
   expect(press([{ key: 'k' }, { key: 'up', action: 'pane:scrollUp' }, { key: 'k' }, { key: 'up' }])).toEqual(['3', '2', '1', '1'])
   expect(press([{ key: 'escape' }, { key: 'k' }, { key: 'escape', action: 'abovePrompt:leave' }, { key: 'escape' }])).toEqual(['pass', '3', null, 'pass'])
-  // A selected task the tab no longer draws (deleted, or hidden by [open]) is none: Esc passes on.
+  // A selected task the Task section no longer draws (deleted, or hidden by [open]) is none: Esc passes on.
   expect(planKey({ key: 'escape' }, ids, '9')).toBeUndefined()
   expect(planKey({ key: 'j' }, ids, '9')).toEqual({ selected: '1' })
-  // Any other key, the Prompt tab (no ids) and an empty list pass on.
+  // Any other key, no drawn ids yet (undefined) and an empty list pass on.
   expect([planKey({ key: 'x' }, ids, '1'), planKey({ key: 'j' }, undefined, null), planKey({ key: 'escape' }, undefined, '1'), planKey({ key: 'j' }, [], null)]).toEqual([
     undefined,
     undefined,
@@ -74,7 +74,7 @@ test('a 60-character subject wraps at the 44-column dock at spaces, every line w
   expect(wrapCells('two\nlines  here', 44)).toEqual(['two lines here'])
 })
 
-// ---- the Task tab's selection, as the pane draws and clears it (the keys are planKey's, above) ----
+// ---- the Task section's selection, as the pane draws and clears it (the keys are planKey's, above) ----
 
 const THREE = [{ subject: 'One' }, { subject: 'Two' }, { subject: 'Three' }]
 

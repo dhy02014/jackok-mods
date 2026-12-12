@@ -15,7 +15,7 @@ import type { Draw } from './tasks'
 // counts first. The hooks are in ./register.tsx.
 
 export type Loads = Record<string, PaneInstruction>
-export type Scan = Record<string, { kind: string; count: number; bytes?: number }>
+export type Scan = Record<string, { kind: string; count: number; bytes?: number; lines?: number }>
 export type LastScan = { messages: number; live: Scan }
 
 // The bank after a scan of `messages` messages: the last scan's copies join it when the
@@ -61,8 +61,10 @@ export const diskBody = (text: string) => text.replace(/\r\n?/g, '\n').replace(F
 
 // A copy's size: the file's own body when the span opens with it, so whatever followed in the
 // reminder counts nothing; else (no file read, or it changed since it loaded) the whole span.
-const sizeOf = (body: string, disk: string | undefined) =>
-  utf8Bytes(disk !== undefined && disk !== '' && body.startsWith(disk) ? disk : body)
+const copyOf = (body: string, disk: string | undefined) => (disk !== undefined && disk !== '' && body.startsWith(disk) ? disk : body)
+
+// A text's lines: an empty one has none, a last line with no newline still counts.
+export const lineCount = (s: string) => (s === '' ? 0 : s.split('\n').length)
 
 type ApiLike = { role?: unknown; content?: unknown }
 type BlockLike = { type?: unknown; text?: unknown; content?: unknown }
@@ -76,9 +78,11 @@ export const scanLoads = (messages: readonly ApiLike[], disk: Readonly<Record<st
   const add = (text: unknown, kind: string) => {
     if (typeof text !== 'string') return
     for (const { path, body } of contentsIn(text)) {
-      const bytes = sizeOf(body, disk[path])
+      const copy = copyOf(body, disk[path])
+      const bytes = utf8Bytes(copy)
+      const lines = lineCount(copy)
       const f = found[path]
-      found[path] = f === undefined ? { kind, count: 1, bytes } : { ...f, count: f.count + 1, bytes }
+      found[path] = f === undefined ? { kind, count: 1, bytes, lines } : { ...f, count: f.count + 1, bytes, lines }
     }
   }
   const walk = (content: unknown, kind: string) => {
@@ -103,8 +107,9 @@ export const mergeLoads = (prev: Loads, base: Loads, live: Scan): Loads => {
     const count = (base[path]?.count ?? 0) + (live[path]?.count ?? 0)
     const kind = live[path]?.kind ?? base[path]?.kind ?? 'nested'
     const bytes = live[path]?.bytes ?? base[path]?.bytes
+    const lines = live[path]?.lines ?? base[path]?.lines
     const f: PaneInstruction = { kind, count, order: prev[path]?.order ?? base[path]?.order ?? ++order }
-    next[path] = bytes === undefined ? f : { ...f, bytes }
+    next[path] = { ...f, ...(bytes === undefined ? {} : { bytes }), ...(lines === undefined ? {} : { lines }) }
   }
   return next
 }
@@ -147,11 +152,14 @@ export const shortRel = (rel: string) => {
 // A size in the pane's column: bytes under 1 KiB, else KiB with one decimal, whole from 100K.
 export const formatBytes = (n: number) => (n < 1024 ? `${n}B` : n < 100 * 1024 ? `${(n / 1024).toFixed(1)}K` : `${Math.round(n / 1024)}K`)
 
-// The sizes' total, or undefined while no file has one (a file loaded before sizes were kept
-// has none and adds nothing). The Prompt section's rule carries it.
+// The sizes' and lines' totals, each undefined while no file has one (a file loaded before
+// they were kept has none and adds nothing). The Prompt section's rule carries them.
 export const loadsTotal = (all: Loads) => {
-  const sizes = Object.values(all).flatMap(f => (f.bytes === undefined ? [] : [f.bytes]))
-  return sizes.length === 0 ? undefined : sizes.reduce((a, b) => a + b, 0)
+  const sum = (pick: (f: PaneInstruction) => number | undefined) => {
+    const got = Object.values(all).flatMap(f => (pick(f) === undefined ? [] : [pick(f)!]))
+    return got.length === 0 ? undefined : got.reduce((a, b) => a + b, 0)
+  }
+  return { bytes: sum(f => f.bytes), lines: sum(f => f.lines) }
 }
 
 // The Prompt section's body: per directory a dim header, then its files indented, each with its
