@@ -4,7 +4,7 @@ A Claude Code plugin marketplace of [mods](https://code.claude.com/docs/en/plugi
 
 | Plugin | What it adds |
 | :-- | :-- |
-| `state` | A band above the prompt with context trend, model and effort, cwd and git branch, 5-hour and 7-day rate limits, cost, tool and subagent tallies, advisor calls, and threshold toasts. `/state` hides or shows it. |
+| `state` | A band above the prompt with context trend, model and effort, cwd, a git row with the branch and changed-file counts, 5-hour and 7-day rate limits, cost, tool and subagent tallies, advisor calls, and threshold toasts. `/state` hides or shows it. |
 | `manage-pane` | Task tools (`task_create`, `task_update`, `task_list`) and a pane with the session's tasks, the subagents working them, and the loaded instruction files. `/pane` or Ctrl+Q opens or closes it. |
 | `handoff` | Handoff cards as local, uncommitted markdown notes in the repo, `card` and `list` tools, and a band of cards above the prompt. `/handoff` hides or shows it. |
 
@@ -41,9 +41,17 @@ Options are set in the plugin's options in `/plugin`.
 
 A band above the prompt showing the session's state; `/state` hides or shows it.
 
-The git part follows the main session's directory, even while a subagent works in a worktree. `git status` has a 10-second timeout and never holds up a turn end or a tool call.
+The git row follows the main session's directory, even while a subagent works in a worktree. `git status` has a 10-second timeout and never holds up a turn end or a tool call.
 
-Below 100 band columns the session id shows only its first 8 characters; pressing it still copies the full id. A long model id or branch name is cut off with `…` instead of wrapping the line.
+The git row sits directly under the band's top line, which shows context, model and effort, cwd and the session id.
+On the left it shows the branch name, then `↑N` or `↓N` when the branch is ahead or behind. A detached HEAD reads `(detached a1b2c3d)`, with the 7-character commit.
+On the right it shows `N files` (`1 file`), then `S2 M4 ?1` for the staged, unstaged and untracked counts. A clean tree reads `clean` with no counts.
+`N files` counts each changed file once. A file with both staged and unstaged changes counts in both S and M, so S+M+? can exceed N. Unmerged (conflict) files count under M. An untracked directory counts as one, whatever it holds.
+When the row is too narrow, the branch name is cut with `…` first. Once fewer than 8 cells would remain for it, the S, M and ? counts are dropped. The `N files` count always stays.
+Without git, or outside a repository, the row is absent.
+The row refreshes at session start, after Bash, Edit, Write, NotebookEdit, EnterWorktree and ExitWorktree calls, and at turn end. Changes made outside the session show at the next such event.
+
+Below 100 band columns the session id shows only its first 8 characters; pressing it still copies the full id. A long model id on the top line and a long branch name on the git row are each cut off with `…` instead of wrapping the line.
 
 | Option | Default | Effect |
 | :-- | :-- | :-- |

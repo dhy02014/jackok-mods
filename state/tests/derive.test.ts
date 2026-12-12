@@ -22,6 +22,11 @@ test('each entry counts once as changed, and by where its change sits', () => {
   expect(parseGitStatus(out)).toMatchObject({ changed: 8, staged: 3, unstaged: 4, untracked: 2 })
 })
 
+test('an untracked directory is one entry, and a line of no known kind is none', () => {
+  expect(parseGitStatus(HEAD + '? newdir/\n')).toMatchObject({ changed: 1, untracked: 1 })
+  expect(parseGitStatus(HEAD + '! build/\n# stash 2\n')).toMatchObject({ changed: 0, staged: 0, unstaged: 0, untracked: 0 })
+})
+
 test('CRLF line ends parse the same', () => {
   const out = (HEAD + '1 M. N... 100644 100644 100644 a b f.ts\n? g.ts\n').replaceAll('\n', '\r\n')
   expect(parseGitStatus(out)).toEqual({ branch: 'main', ahead: 2, behind: 1, changed: 2, staged: 1, unstaged: 0, untracked: 1 })

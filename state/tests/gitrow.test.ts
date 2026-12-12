@@ -30,10 +30,14 @@ test('the branch is cut first, the breakdown goes next, and the count stays', ()
   const at22 = fitGitRow(busy, 22, L)
   expect(at22).toEqual({ left: 'feature/JIRA…', count: '12 files', breakdown: null })
   expect(width(at22)).toBe(22)
-  for (let room = 0; room <= 60; room++) {
-    const f = fitGitRow(busy, room, L)
-    expect(f.count).toBe('12 files')
-    if (room >= 9) expect(width(f)).toBeLessThanOrEqual(room)
+  const wide = [busy, { ...busy, branch: '기능/아주-긴-한글-브랜치-이름', ahead: 123, behind: 4567 }, { ...busy, branch: 'a한b한c한d한', ahead: 1 }]
+  for (const g of wide) {
+    for (let room = 0; room <= 80; room++) {
+      const f = fitGitRow(g, room, L)
+      expect(f.count).toBe('12 files')
+      // Narrower than a gap and the count, the count alone overruns: it never gives way.
+      if (room >= 1 + cells(f.count)) expect(width(f)).toBeLessThanOrEqual(room)
+    }
   }
 })
 
@@ -41,6 +45,8 @@ test('a cut branch keeps its ahead and behind marks while the name has room', ()
   const g = { branch: 'feature/long-branch-name', ahead: 1, behind: 0, changed: 0, staged: 0, unstaged: 0, untracked: 0 }
   expect(fitGitRow(g, 20, L).left).toBe('feature/lo… ↑1')
   expect(fitGitRow(g, 12, L).left).toBe('featu…')
+  // The name fits and the marks do not: the cut mark says something is hidden.
+  expect(fitGitRow({ branch: 'main', ahead: 12, behind: 3, changed: 0 }, 12, L).left).toBe('main…')
 })
 
 test('a value stored without the three counts shows the count alone', () => {

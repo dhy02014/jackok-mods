@@ -29,8 +29,9 @@ export type GitRowText = {
 export const fitGitRow = (g: HudGit, room: number, labels: BandLabels['git']): GitRowText => {
   const marks = (g.ahead > 0 ? ' ↑' + g.ahead : '') + (g.behind > 0 ? ' ↓' + g.behind : '')
   const full = g.branch + marks
-  const isClean = g.changed === 0
-  const count = isClean ? labels.clean : labels.files(g.changed)
+  const changed = typeof g.changed === 'number' ? g.changed : 0
+  const isClean = changed === 0
+  const count = isClean ? labels.clean : labels.files(changed)
   // A value stored by a version that counted only `changed` has no breakdown to show.
   const breakdown: GitRowText['breakdown'] =
     isClean || g.staged === undefined || g.unstaged === undefined || g.untracked === undefined
@@ -40,7 +41,9 @@ export const fitGitRow = (g: HudGit, room: number, labels: BandLabels['git']): G
   const cut = (width: number) => {
     if (cells(full) <= width) return full
     const name = width - cells(marks)
-    return name >= MIN_PART ? truncateEnd(g.branch, name) + marks : truncateEnd(g.branch, width)
+    if (name >= MIN_PART) return truncateEnd(g.branch, name) + marks
+    // No room for the marks: a name that fits still ends in `…`, so a hidden mark never reads as in sync.
+    return cells(g.branch) < width ? g.branch + '…' : truncateEnd(g.branch, width)
   }
   const withAll = room - GAP - cells(count) - breakdownCells
   if (breakdown === null || withAll >= Math.min(cells(full), MIN_BRANCH)) return { left: cut(withAll), count, breakdown }

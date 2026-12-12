@@ -34,7 +34,8 @@ export const parseGitStatus = (stdout: string): HudGit => {
   const ab = /^# branch\.ab \+(\d+) -(\d+)\r?$/m.exec(stdout)
   // A detached HEAD reads `(detached)`; the commit names it. An unborn branch's oid is `(initial)`.
   const oid = lines.find(l => l.startsWith('# branch.oid '))?.slice(13) ?? ''
-  const entries = lines.filter(l => !l.startsWith('#'))
+  // Changed, renamed, unmerged and untracked entries; an untracked directory is one entry.
+  const entries = lines.filter(l => /^[12u?] /.test(l))
   // `1 XY ...` and `2 XY ...`: X is the index, Y the worktree, `.` unchanged. `u` is unmerged.
   const tracked = entries.filter(l => l.startsWith('1 ') || l.startsWith('2 '))
   return {
