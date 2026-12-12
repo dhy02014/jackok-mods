@@ -39,7 +39,7 @@ const textOf = (n: unknown): string =>
 // The row under the top line when the cwd is a repo: the branch and what changed.
 const gitLine = (root: unknown) => {
   const rows = ownPart(root)?.children?.[1]
-  return (isNode(rows) ? rows.children?.[1] : undefined) as Node | undefined
+  return (isNode(rows) ? rows.children?.[0] : undefined) as Node | undefined
 }
 
 const START = { cwd: '/home/u/proj', surface: 'terminal', isInteractive: true } as const
@@ -216,9 +216,15 @@ test('band shows context, model, cwd, git, limits and cost, and leaves tasks to 
     ])
 
     // The fold toggle leads the tools line; the id stands bare, without an `id ` label.
-    // Document order: the rule's title, the id ending the first row, the toggle opening the tools row.
+    // Document order: the rule's title, the cwd, the id ending the usage row, the toggle opening the tools row.
     expect((await ui.findAll({ type: 'Button' })).map(b => b.key)).toEqual(['fold', 'copy-cwd', 'copy-id', 'toggle'])
     expect(await ui.find({ type: 'Text', text: 'id ' })).toBeUndefined()
+    // Row order: git, then context/model/cwd, then limits and cost ending in the id.
+    const rowTexts = ((ownPart(await ui.drawn())?.children?.[1] as Node | undefined)?.children ?? []).map(textOf)
+    expect(rowTexts[0]).toBe('main ↑21 file  S0 M1 ?0')
+    expect(rowTexts[1]?.startsWith('Context 42%')).toBe(true)
+    expect(rowTexts[2]?.startsWith('Session ')).toBe(true)
+    expect(rowTexts[2]?.endsWith('sid-1')).toBe(true)
 
     await ui.press({ key: 'toggle' })
     expect(await ui.find({ type: 'Text', text: /Write the HUD/ })).toBeUndefined()
@@ -703,17 +709,20 @@ const SID = '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d'
 const ARN = 'arn:aws:bedrock:us-east-2:123456789012:application-inference-profile/opus-prod'
 
 // The test kit lays nothing out, so shrinking is checked by its parts: what cannot give way
-// (the indent, every flexShrink-0 part and the id) fits the row, and what can truncates.
+// (the indent and every flexShrink-0 part) fits the row, and what can truncates. The git row
+// comes first, then this line; the id ends the usage row under it.
 const topLine = async (ui: { drawn: () => Promise<unknown> }) => {
   const rows = ownPart(await ui.drawn())?.children?.[1]
-  const line = (isNode(rows) ? rows.children?.[0] : undefined) as Node | undefined
-  const [parts, id] = (line?.children ?? []) as Node[]
+  const kids = (isNode(rows) ? rows.children : undefined) ?? []
+  const line = kids[1] as Node | undefined
+  const [parts] = (line?.children ?? []) as Node[]
+  const [, id] = ((kids[2] as Node | undefined)?.children ?? []) as Node[]
   const pieces = (parts?.children ?? []) as Node[]
   const fixed = pieces.filter(p => p.props?.flexShrink === 0)
   const shrinking = pieces.filter(p => typeof p.props?.flexShrink === 'number' && p.props.flexShrink > 0)
-  // The indent, every part, the gap before the id, and the id: the row's whole width.
-  const lineCells = 2 + cells(textOf(parts)) + 1 + cells(textOf(id))
-  return { fixedCells: 2 + fixed.reduce((n, p) => n + cells(textOf(p)), 0) + cells(textOf(id)), shrinking, id, lineCells, pieces }
+  // The indent and every part: the row's whole width.
+  const lineCells = 2 + cells(textOf(parts))
+  return { fixedCells: 2 + fixed.reduce((n, p) => n + cells(textOf(p)), 0), shrinking, id, lineCells, pieces }
 }
 
 for (const model of ['claude-opus-5-5', ARN]) {

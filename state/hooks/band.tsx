@@ -186,9 +186,11 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
   // can be a long ARN) truncates at the end. A short part keeps its width; long ones are cut
   // to a share divided by weight: cwd 2, model 1; one cut below MIN_PART cells is dropped, the
   // cwd first. Too narrow even for the context alone, its optional figures go, the compaction
-  // drop first. The branch sits on the git row under this line.
+  // drop first. The branch sits on the git row above this line.
   const idText = o.columns < NARROW_COLUMNS ? s.sessionId.slice(0, SHORT_ID) : s.sessionId
-  const room = o.columns - CONTENT_INDENT - ID_GAP - cells(idText)
+  // The id ends the usage row; with no usage row it ends this line instead.
+  const hasUsage = usage.length > 0 || wk?.error !== undefined || s.usd !== undefined
+  const room = o.columns - CONTENT_INDENT - (hasUsage ? 0 : ID_GAP + cells(idText))
   const ctxTotal = total !== undefined ? ` (${kPrecise(total)})` : ''
   const ctxAdded = added !== undefined && added > 0 ? ` ▲+${kPrecise(added)}` : ''
   const ctxDrop = delta !== undefined && delta < 0 ? ` ▼${kTokens(delta)}` : ''
@@ -230,6 +232,16 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
   // `a | b | c` from whichever parts are present.
   const joined = (parts: readonly Piece[]): JSX.Element[] => parts.filter(present).flatMap((p, i) => (i === 0 ? [p] : [SEP, p]))
   const joinedFixed = (parts: readonly Piece[]) => joined(parts).map(p => (shrinking.has(p) ? p : <Box flexShrink={0}>{p}</Box>))
+
+  // Pressing the id copies it; the button itself is the label. It never shrinks; below
+  // NARROW_COLUMNS it is a fixed prefix and the press still copies it whole.
+  const ID = (
+    <Box flexShrink={0} paddingLeft={ID_GAP}>
+      <Button key="copy-id" plain onPress={p => o.onCopyId(p.surface)}>
+        <Text color="cyan">{idText}</Text>
+      </Button>
+    </Box>
+  )
 
   const usageParts = [
     ...usage.map(u => {
@@ -309,8 +321,9 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
       {head}
       {/* Rows sit indented under the rule. */}
       <Box flexDirection="column" paddingLeft={CONTENT_INDENT}>
+      {/* The branch and what changed under it lead the rows: ./gitrow.tsx. */}
+      {g !== null && gitRow({ Box, Text }, g, o.columns - CONTENT_INDENT, o.labels.git)}
       <Box justifyContent="space-between">
-        {/* The id never shrinks; below NARROW_COLUMNS it is a fixed prefix and the press still copies it whole. */}
         <Box flexShrink={1}>
           {joinedFixed([
             <Text>
@@ -325,16 +338,17 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
             CWD,
           ])}
         </Box>
-        {/* Pressing the id copies it; the button itself is the label. */}
-        <Box flexShrink={0} paddingLeft={ID_GAP}>
-          <Button key="copy-id" plain onPress={p => o.onCopyId(p.surface)}>
-            <Text color="cyan">{idText}</Text>
-          </Button>
-        </Box>
+        {!hasUsage && ID}
       </Box>
-      {/* The branch and what changed under it, on a row of its own: ./gitrow.tsx. */}
-      {g !== null && gitRow({ Box, Text }, g, o.columns - CONTENT_INDENT, o.labels.git)}
-      {usageParts.some(p => p !== false) && <Box>{joined(usageParts)}</Box>}
+      {/* Limits and cost, the id at the right end; the limits give way, never the id. */}
+      {hasUsage && (
+        <Box justifyContent="space-between">
+          <Box flexShrink={1}>
+            <Text wrap="truncate-end">{joined(usageParts)}</Text>
+          </Box>
+          {ID}
+        </Box>
+      )}
       {/* The fold toggle leads the tools line it folds. The tally stays one Text,
           not a Box of parts: a Box squeezes each part when the line is too long,
           splitting names mid-word; a Text wraps the line as a whole. */}
