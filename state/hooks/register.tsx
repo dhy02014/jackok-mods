@@ -25,8 +25,8 @@ const alerted = atom({ plugin: 'state', key: 'alerted' } as const, {})
 const minute = atom({ plugin: 'state', key: 'minute' } as const, 0)
 const tools = atom({ plugin: 'state', key: 'tools' } as const, [])
 const toolCounts = atom({ plugin: 'state', key: 'toolCounts' } as const, {})
-// Expanded by default; the shape tag resets a session that stored the old collapsed default.
-const isExpanded = atom({ plugin: 'state', key: 'isExpanded' } as const, true, { shape: 'v2' })
+// Folded to one row by default; the shape tag resets a session that stored the old expanded default.
+const isExpanded = atom({ plugin: 'state', key: 'isExpanded' } as const, false, { shape: 'v3' })
 const isAgentsExpanded = atom({ plugin: 'state', key: 'isAgentsExpanded' } as const, true)
 const isHidden = atom({ plugin: 'state', key: 'isHidden' } as const, false)
 const isFolded = atom({ plugin: 'state', key: 'isFolded' } as const, false)

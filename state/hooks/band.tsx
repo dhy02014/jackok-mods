@@ -25,6 +25,9 @@ const ID_GAP = 1
 // ` | ` between parts.
 const SEP_CELLS = 3
 
+// `[+] ` before the tools and agents lines.
+const TOGGLE_CELLS = 4
+
 export const kTokens = (n: number) => (Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
 
 const level = (p: number) => (p >= 80 ? 'red' : p >= 50 ? 'yellow' : 'green')
@@ -170,7 +173,7 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
         .sort((a, b) => b.n - a.n)
         .map(m => ({ ...m, efforts: [...m.efforts].sort((a, b) => b.n - a.n) })),
     }))
-  const topTools = Object.entries(o.toolCounts).sort((a, b) => b[1] - a[1]).slice(0, expanded ? 12 : 4)
+  const allTools = Object.entries(o.toolCounts).sort((a, b) => b[1] - a[1])
 
   const usage = [
     // The engine gives one decimal (23.5); the band prints whole percents.
@@ -284,24 +287,44 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
 
   // Only the tally sits on the tools line; in-flight calls get their own rows
   // below it, so the tally never shifts sideways as calls start and finish.
-  const toolParts = [
-    ...topTools.map(([name, n]) => (
-      <Text>
-        <Text color="green">✓ </Text>
-        <Text>{toolLabel(name)} </Text>
-        <Text dimColor>×{n}</Text>
-      </Text>
-    )),
+  // Folded, the line keeps to one row: as many of the most-called tools as fit, then a dim
+  // `+N` for the ones hidden; expanded, every tool, the line wrapping as a whole.
+  type Tally = { cells: number; el: JSX.Element }
+  const tallies: Tally[] = [
+    ...allTools.map(([name, n]) => ({
+      cells: cells(`✓ ${toolLabel(name)} ×${n}`),
+      el: (
+        <Text>
+          <Text color="green">✓ </Text>
+          <Text>{toolLabel(name)} </Text>
+          <Text dimColor>×{n}</Text>
+        </Text>
+      ),
+    })),
     // The advisor tallies like a tool; subagents' calls ride along as `+N sub`.
-    adv.calls + adv.agentCalls > 0 && (
-      <Text>
-        <Text color="green">✓ </Text>
-        <Text>advisor </Text>
-        <Text dimColor>×{adv.calls}</Text>
-        {adv.agentCalls > 0 && <Text dimColor> +{adv.agentCalls} {o.labels.sub}</Text>}
-      </Text>
-    ),
-  ].filter(p => p !== false)
+    ...(adv.calls + adv.agentCalls > 0
+      ? [
+          {
+            cells: cells(`✓ advisor ×${adv.calls}`) + (adv.agentCalls > 0 ? cells(` +${adv.agentCalls} ${o.labels.sub}`) : 0),
+            el: (
+              <Text>
+                <Text color="green">✓ </Text>
+                <Text>advisor </Text>
+                <Text dimColor>×{adv.calls}</Text>
+                {adv.agentCalls > 0 && <Text dimColor> +{adv.agentCalls} {o.labels.sub}</Text>}
+              </Text>
+            ),
+          },
+        ]
+      : []),
+  ]
+  const toolsRoom = o.columns - CONTENT_INDENT - TOGGLE_CELLS
+  const lineCells = (k: number) =>
+    tallies.slice(0, k).reduce((n, t) => n + t.cells, 0) + SEP_CELLS * Math.max(0, k - 1) + (k < tallies.length ? cells(` +${tallies.length - k}`) : 0)
+  let shownTools = tallies.length
+  if (!expanded) while (shownTools > 1 && lineCells(shownTools) > toolsRoom) shownTools--
+  const hiddenTools = tallies.length - shownTools
+  const toolParts = tallies.slice(0, shownTools).map(t => t.el)
 
   // Folded, the agents line keeps its top types with their run counts (`explorer x3`),
   // the tools line's limit; expanded, each type's runs by model and effort.
@@ -382,7 +405,10 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
             <Text> </Text>
           </Box>
           <Box flexShrink={1}>
-            <Text>{joined(toolParts)}</Text>
+            <Text wrap={expanded ? 'wrap' : 'truncate-end'}>
+              {joined(toolParts)}
+              {hiddenTools > 0 && <Text dimColor> +{hiddenTools}</Text>}
+            </Text>
           </Box>
         </Box>
       )}

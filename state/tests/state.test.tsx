@@ -671,6 +671,34 @@ test('pressing the rule’s title folds the band to its rule, and again brings e
   expect(await ui.find({ type: 'Text', text: 'Context ' })).toBeDefined()
 })
 
+test('the tools line starts as one row with the hidden count; [+] shows every tool', async ($, on) => {
+  stub(on)
+  const names = ['Bash', 'Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch']
+  for (const tool of names.slice(1)) on('tool.call', { tool }, () => ({ result: {} as never }))
+  await $.session.start(START)
+  for (const [i, tool] of names.entries()) for (let n = 0; n <= names.length - i; n++) await $.tool.call({ tool, command: 'ls' } as never)
+  const mount = () => $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND, props: { ...BAND.props, bodyColumns: 60 } })
+  let ui = await mount()
+  const toolsRow = async () => {
+    const toggle = await ui.find({ key: 'toggle' })
+    const rows = (ownPart(await ui.drawn())?.children?.[1] as Node | undefined)?.children ?? []
+    return { toggle, text: textOf(rows.find(r => textOf(r).startsWith('[')) ) }
+  }
+  let row = await toolsRow()
+  expect(row.toggle?.props.label).toBe('[+]')
+  // The indent, the toggle and the tally fit one 60-column row; the rest is counted, not drawn.
+  expect(2 + cells(row.text)).toBeLessThanOrEqual(60)
+  expect(row.text.startsWith('[+] ✓ Bash ×9 | ✓ Read ×8')).toBe(true)
+  expect(row.text).toMatch(/ \+\d+$/)
+  expect(row.text).not.toContain('WebSearch')
+  await ui.press({ key: 'toggle' })
+  ui = await mount()
+  row = await toolsRow()
+  expect(row.toggle?.props.label).toBe('[-]')
+  for (const name of names) expect(row.text).toContain(name)
+  expect(row.text).not.toMatch(/ \+\d+$/)
+})
+
 test('pressing the session id copies it to the clipboard', async ($, on) => {
   stub(on)
   const copied: string[] = []
@@ -681,7 +709,7 @@ test('pressing the session id copies it to the clipboard', async ($, on) => {
   await $.session.start(START)
   await $.tool.call({ tool: 'Bash', command: 'ls' })
   const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
-  expect((await ui.find({ key: 'toggle' }))?.props.label).toBe('[-]')
+  expect((await ui.find({ key: 'toggle' }))?.props.label).toBe('[+]')
   await ui.press({ key: 'copy-id' })
   expect(copied).toEqual(['sid-1'])
 })

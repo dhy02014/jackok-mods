@@ -66,7 +66,7 @@ declare module 'claude-code' {
       advisor: HudAdvisor
       /** The live advisor dot's phase, toggled on a timer only while a call is in flight. */
       advisorBlink: boolean
-      /** The band's expanded view; on by default. */
+      /** The tools line's expanded view (every tool, wrapped); off by default: one row. */
       isExpanded: Shaped<boolean>
       /** The agents line's expanded view (runs by model and effort); on by default. */
       isAgentsExpanded: boolean
