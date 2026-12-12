@@ -7,7 +7,7 @@ import { mergePulled, parseGitStatus, sameJson, targetOf, toLimits } from './der
 import { slashed } from './platform'
 import { clockTime, displayModel, seconds } from './format'
 import { t } from './strings'
-import { parseWeekly, USAGE_HEADERS, USAGE_URL } from './usage'
+import { fetchWeekly } from './usage'
 
 // A session state band above the prompt: context, model and effort, cwd and git, rate
 // limits and cost, tools, subagents (a tally line; their live rows are the manage-pane
@@ -171,27 +171,6 @@ const scheduleGit = ($: EngineInterface, cwd?: string) => {
       .finally(() => release(run))
       .catch(ignore)
   })
-}
-
-// The credential stays with the engine: `authorize()` hands out an opaque
-// handle. Null without a first-party OAuth login (an API key, a 3P provider or
-// gateway has no subscription windows).
-const fetchWeekly = async ($: EngineInterface): Promise<HudWeekly | null> => {
-  const auth = await $.session.authorize()
-  if (auth === null || auth.kind !== 'bearer') return null
-  let text: string
-  try {
-    const r = await $.http.fetch(USAGE_URL, { headers: USAGE_HEADERS, auth: auth.handle })
-    if (!r.ok) return { models: [], error: `http-${r.status}` }
-    text = r.text
-  } catch {
-    return { models: [], error: 'fetch' }
-  }
-  try {
-    return parseWeekly(text)
-  } catch {
-    return { models: [], error: 'parse' }
-  }
 }
 
 // Windows has no HOME by default: USERPROFILE stands in.
