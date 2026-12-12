@@ -141,7 +141,7 @@ export const windowed = (view: JSX.Element, win: number, want: number, followKey
 }
 
 // Each section's rows on a `bodyRows`-row pane: a later section takes its rule plus what it holds,
-// at most a quarter of the pane and never under two rows (its rule and one row); the first takes
+// at most a quarter of the pane and never under two rows (its rule and one row), or none at all when fewer than two rows are left after the first section's one; the first takes
 // what is left under the header, at least one row, blank rows filling what its view leaves so the
 // later sections sit at the pane's foot. `top` is the first row of its window.
 export const sectionRows = (bodyRows: number, held: readonly number[]) => {
@@ -203,7 +203,7 @@ const headerRule = ({ Text }: Pick<Draw, 'Text'>, columns: number, hint: { above
   )
 }
 
-// A later section's rule, `columns` wide: `── Prompt 6 (12.3K) ───`, the title at full strength,
+// A later section's rule, `columns` wide: `── Prompt 6 (12.3K, 840 lines) ───`, the title at full strength,
 // and while its rows run past its window the same count the header rule carries. ASCII only.
 export const sectionRule = ({ Box, Text }: Pick<Draw, 'Box' | 'Text'>, id: RegionId, title: string, columns: number, hint: { above: number; below: number }) => {
   const lead = '── '
