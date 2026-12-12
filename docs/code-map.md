@@ -81,11 +81,11 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `rowsBelow` | manage-pane/hooks/pane.tsx:154 | — | rows below viewport counter |
 | `ruleLabel` | manage-pane/hooks/pane.tsx:160 | — | scroll rule label formatter |
 | `ruleParts` | manage-pane/hooks/pane.tsx:163 | — | scroll rule parts builder |
-| `HOOK_LIMIT_MS` | manage-pane/hooks/pane.tsx:191 | README.md § manage-pane | hook time limit constant |
-| `QUEUE_MARGIN_MS` | manage-pane/hooks/pane.tsx:192 | — | queue time margin constant |
-| `QUEUED_TOO_LONG` | manage-pane/hooks/pane.tsx:194 | README.md § manage-pane | queued call timeout message |
-| `isOutOfTime` | manage-pane/hooks/pane.tsx:199 | README.md § manage-pane | time budget exhaustion check |
-| `failureText` | manage-pane/hooks/pane.tsx:204 | — | tool failure text builder |
+| `HOOK_LIMIT_MS` | manage-pane/hooks/pane.tsx:192 | README.md § manage-pane | hook time limit constant |
+| `QUEUE_MARGIN_MS` | manage-pane/hooks/pane.tsx:193 | — | queue time margin constant |
+| `QUEUED_TOO_LONG` | manage-pane/hooks/pane.tsx:195 | README.md § manage-pane | queued call timeout message |
+| `isOutOfTime` | manage-pane/hooks/pane.tsx:200 | README.md § manage-pane | time budget exhaustion check |
+| `failureText` | manage-pane/hooks/pane.tsx:205 | — | tool failure text builder |
 | `isWindowsPath` | manage-pane/hooks/platform.ts:6 | — | Windows path detector |
 | `slashed` | manage-pane/hooks/platform.ts:10 | — | path separator normaliser |
 | `register` | manage-pane/hooks/register.tsx:592 | README.md § manage-pane | hook registration entry point |

@@ -581,12 +581,12 @@ test('a non-interactive session starts no timer: no queue limit, blink, scroll, 
   expect(asked).toEqual([])
 })
 
-test('an interactive session’s task call waits in the queue under a 10 s timer and an in-progress task blinks', async ($, on) => {
+test('an interactive session’s task call waits in the queue under a timer of its 40 s hook budget and an in-progress task blinks', async ($, on) => {
   stub(on)
   const asked = timers(on)
   await $.session.start(START)
   await $.tool.call({ tool: CREATE, subject: 'Live', description: 'd', status: 'in_progress' })
-  expect(asked).toContain('after 10000')
+  expect(asked).toContain('after 40000')
   expect(asked).toContain('every 500')
 })
 

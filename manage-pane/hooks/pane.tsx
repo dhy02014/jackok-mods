@@ -188,12 +188,13 @@ const headerRule = ({ Text }: Pick<Draw, 'Text'>, columns: number, hint: { above
 
 // ---- a task call's time: its wait in the mod's queue counts against the hook's limit ----
 
+// The queue bound when the engine gives a call no `budget.ms` (engines before v2.1.339, whose limit was 10 s).
 export const HOOK_LIMIT_MS = 10_000
 export const QUEUE_MARGIN_MS = 1000
 
 export const QUEUED_TOO_LONG = 'manage-pane: earlier task calls took too long, so this one did not run; the list is unchanged. Call it again.'
 
-type Budgeted = { signal?: { aborted?: boolean }; budget?: { remainingMs?: number } } | undefined
+type Budgeted = { signal?: { aborted?: boolean }; budget?: { ms?: number; remainingMs?: number } } | undefined
 
 // Too little left to start a body that would write; an engine with no budget never is.
 export const isOutOfTime = (next: Budgeted) =>

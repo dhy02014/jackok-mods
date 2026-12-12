@@ -344,11 +344,12 @@ const failedOrQueued = (_: unknown, e: { tool_use_id?: string }, next?: { error?
 
 // Task calls and claims run one at a time: calls a script fires side by side would each
 // persist a board read before the other's write and put it back over it. The queue waits on
-// one run for at most a hook's limit, so a run that never settles cannot hold every later call.
+// one run for at most its hook's limit (a task call's own `next.budget.ms`, else HOOK_LIMIT_MS),
+// so a run that never settles cannot hold every later call.
 // The limit counts from when a run's turn comes, so a slow run that is not stuck keeps the queue
 // for its full limit and never overlaps the next one.
 let taskQueue: Promise<unknown> = Promise.resolve()
-const serial = <T,>($: EngineInterface, body: () => Promise<T>): Promise<T> => {
+const serial = <T,>($: EngineInterface, body: () => Promise<T>, limitMs = HOOK_LIMIT_MS): Promise<T> => {
   let timer: { cancel: () => void } | undefined
   let release: () => void = ignore
   const stalled = new Promise<void>(resolve => (release = resolve))
@@ -356,7 +357,7 @@ const serial = <T,>($: EngineInterface, body: () => Promise<T>): Promise<T> => {
     // No clock, or a non-interactive session: the queue waits on the run alone.
     if (isInteractive) {
       try {
-        timer = $.clock.after(HOOK_LIMIT_MS, release)
+        timer = $.clock.after(limitMs, release)
       } catch {
         // No clock.
       }
@@ -865,7 +866,7 @@ export const register: Register = (on, options) => {
     await remember($, e.tool_use_id, createLines(made))
     // JSON, so a REPL script reads the ids it made; the transcript row shows `remember`'s lines.
     return { result: JSON.stringify({ created: made.map(x => ({ id: x.id, subject: x.subject })) }) }
-  }))).catch(failedOrQueued)
+  }), next?.budget?.ms)).catch(failedOrQueued)
 
   // One task by the top-level fields, or several as `updates`, applied in order in one
   // board write: the first bad entry denies the call and nothing changes.
@@ -921,13 +922,13 @@ export const register: Register = (on, options) => {
         .map(r => `Updated task #${r.id} ${r.fields.length > 0 ? r.fields.join(', ') : '(no changes)'}`)
         .join('\n'),
     }
-  }))).catch(failedOrQueued)
+  }), next?.budget?.ms)).catch(failedOrQueued)
 
   on('tool.call', { tool: LIST }, async ($, e, next) => serial($, taskBody(next, e.tool_use_id, async () => {
     await restore($).catch(ignore)
     const b = own(await read($, board), await sessionId($))
     return { result: listText(b.tasks) }
-  }))).catch(failedOrQueued)
+  }), next?.budget?.ms)).catch(failedOrQueued)
 
   // A task_create / task_update call's row keeps the engine's header, spinner and error
   // colours; only its input shows as a count. Another tool, or an input with nothing

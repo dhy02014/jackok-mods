@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { failureText, HOOK_LIMIT_MS, isOutOfTime, QUEUE_MARGIN_MS, QUEUED_TOO_LONG, clampOffset, revealOffset, rowOfKey, rowsBelow, ruleParts, sliceRows, treeRows, windowed } from '../hooks/pane'
+import { failureText, isOutOfTime, QUEUE_MARGIN_MS, QUEUED_TOO_LONG, clampOffset, revealOffset, rowOfKey, rowsBelow, ruleParts, sliceRows, treeRows, windowed } from '../hooks/pane'
 import { START, CREATE, UPDATE, LIST, PANE_PROPS, stub, mountPane, contextOf, AGENT_DONE, instructionStub, opening, rows, said } from './helpers'
 
 test('no task call, Agent result or report prompt carries a task reminder: the pane is the list', async ($, on) => {
@@ -42,7 +42,7 @@ test('a task call timed out before its body began is told to call again; any oth
   expect(failureText(undefined, 'tu1', new Set())).toBe(generic)
 })
 
-test('a task run that never settles holds later task calls for at most a hook’s limit', async ($, on) => {
+test('a task run that never settles holds later task calls for its own hook budget, not a fixed 10 s', async ($, on) => {
   const clock = mock.clock(on, { now: 0 })
   const hang = { isOn: false }
   stub(on, { stallWrites: hang })
@@ -56,9 +56,17 @@ test('a task run that never settles holds later task calls for at most a hook’
   void Promise.resolve(later).then(() => (isDone = true))
   await new Promise(r => setTimeout(r, 0))
   expect(isDone).toBe(false)
-  await clock.advance(HOOK_LIMIT_MS)
+  // The test host gives a task call the engine's 40 s budget: a run slow past the old 10 s bound
+  // but within its budget still holds the queue, so the later call cannot overlap its write.
+  await clock.advance(10_000)
+  await clock.settle()
+  expect(isDone).toBe(false)
+  await clock.advance(BUDGET_MS - 10_000)
   expect(JSON.parse(said(await later)).created[0].subject).toBe('Later')
 })
+
+// The test host's `next.budget.ms` for a tool call: the engine's 40 s hook limit.
+const BUDGET_MS = 40_000
 
 test('the limit counts from a run’s turn: a call queued behind a run released late waits that run’s full limit', async ($, on) => {
   const clock = mock.clock(on, { now: 0 })
@@ -74,12 +82,12 @@ test('the limit counts from a run’s turn: a call queued behind a run released 
   const third = $.tool.call({ tool: CREATE, subject: 'Third' })
   let isDone = false
   void Promise.resolve(third).then(() => (isDone = true))
-  await clock.advance(HOOK_LIMIT_MS)
+  await clock.advance(BUDGET_MS)
   hang.isOn = false
   await new Promise(r => setTimeout(r, 0))
   // The second run began at the limit and still runs: the third waits for its own limit.
   expect(isDone).toBe(false)
-  await clock.advance(HOOK_LIMIT_MS)
+  await clock.advance(BUDGET_MS)
   expect(JSON.parse(said(await third)).created[0].subject).toBe('Third')
 })
 
