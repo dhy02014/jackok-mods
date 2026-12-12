@@ -256,7 +256,8 @@ const refusal = async ($: EngineInterface, input: Record<string, unknown>) => {
 
 // Card calls run one at a time: a script's concurrent calls would otherwise list the folder
 // together and pick, then write, the same new file. A queued call's wait counts against its
-// hook's time limit, so the body checks what is left before it starts.
+// hook's time limit (the call's own `next.budget.ms`), so the body checks what is left before
+// it starts. HOOK_LIMIT_MS stands in only when the engine gives no budget.
 const HOOK_LIMIT_MS = 10_000
 const QUEUE_MARGIN_MS = 1000
 const QUEUED = 'card: earlier card calls took too long, so this one did not run; no card changed. Call it again.'
@@ -267,7 +268,7 @@ const begun = new Set<string>()
 // Card paths whose write has not settled: a call the bound let past a stuck write must not
 // write the same file, which the late write would then replace.
 const writing = new Set<string>()
-// A later call waits on a run for at most a hook's limit, so one `$.fs` call that never
+// A later call waits on a run for at most that run's hook limit, so one `$.fs` call that never
 // settles cannot hold every later call; a non-interactive session starts no timer.
 let isInteractive = true
 let cardQueue: Promise<unknown> = Promise.resolve()
@@ -275,7 +276,7 @@ let cardQueue: Promise<unknown> = Promise.resolve()
 // for its full limit and never overlaps the next one.
 // `late()` turns true once the bound let the queue past this run: a run that resumes after it
 // must not write, since a later call may already have written the same card.
-const serially = <T,>($: EngineInterface, run: (late: () => boolean) => Promise<T>): Promise<T> => {
+const serially = <T,>($: EngineInterface, limitMs: number, run: (late: () => boolean) => Promise<T>): Promise<T> => {
   let timer: { cancel: () => void } | undefined
   let isLate = false
   let release: () => void = ignore
@@ -283,7 +284,7 @@ const serially = <T,>($: EngineInterface, run: (late: () => boolean) => Promise<
   const turn = cardQueue.then(() => {
     if (isInteractive) {
       try {
-        timer = $.clock.after(HOOK_LIMIT_MS, release)
+        timer = $.clock.after(limitMs, release)
       } catch {
         // No clock: the queue waits on the run alone.
       }
@@ -435,11 +436,12 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: CARD }, async ($, e, next) => {
     const startedAt = await $.clock.now().catch(() => undefined)
-    return serially($, async late => {
+    const hookLimit = next?.budget?.ms ?? HOOK_LIMIT_MS
+    return serially($, hookLimit, async late => {
       // Timed out (or about to) while queued: the engine answers such a call with `failed`, so
       // nothing may be written now. The clock check also covers an engine with no budget.
       const waited = startedAt === undefined ? 0 : (await $.clock.now()) - startedAt
-      const limit = (next?.budget?.ms ?? HOOK_LIMIT_MS) - QUEUE_MARGIN_MS
+      const limit = hookLimit - QUEUE_MARGIN_MS
       if (next?.signal?.aborted === true || (next?.budget?.remainingMs ?? 1) <= 0 || waited >= limit) {
         return { deny: QUEUED }
       }

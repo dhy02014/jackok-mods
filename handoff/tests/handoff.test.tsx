@@ -1364,12 +1364,13 @@ test('two creates at once whose titles slug alike write two cards, neither over 
 test('a card call that waited out its time limit behind an earlier one writes nothing', async ($, on) => {
   const { files, clock, holdNextList } = stub(on)
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
-  // The first call's folder listing answers only after 11 s, past the second call's 10 s limit.
-  holdNextList(11_000)
+  // The first call's folder listing answers only after 39.5 s: past the second call's queue
+  // limit (its 40 s budget less the margin), short of the 40 s bound that would make the first late.
+  holdNextList(39_500)
   const first = $.tool.call({ tool: WRITE, title: 'Slow', next: 'n1' })
   const second = $.tool.call({ tool: WRITE, title: 'Queued', next: 'n2' })
   await clock.settle()
-  await clock.advance(11_000)
+  await clock.advance(39_500)
   const [a, b] = await Promise.all([first, second])
   expect(said(a)).toBe(`Created ${CARDS}/2026-10-11-slow.md\nslug: slow`)
   expect(said(b)).toBe('card: earlier card calls took too long, so this one did not run; no card changed. Call it again.')
@@ -1378,9 +1379,9 @@ test('a card call that waited out its time limit behind an earlier one writes no
 
 const QUEUED = 'card: earlier card calls took too long, so this one did not run; no card changed. Call it again.'
 
-// The engine's own 10 s hook limit runs on real time, so this test waits it out. Time the
+// The engine's own 40 s hook limit runs on real time, so this test waits it out. Time the
 // running call spends inside `$` calls does not count, so it alone is not timed out.
-test('calls the engine times out while queued are told to call again and never write later', { timeoutMs: 20_000 }, async ($, on) => {
+test('calls the engine times out while queued are told to call again and never write later', { timeoutMs: 45_000 }, async ($, on) => {
   const { files, clock, holdNextList } = stub(on)
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
   holdNextList(60_000)
@@ -1404,7 +1405,7 @@ test('a card call whose write never settles holds later calls for no longer than
   void $.tool.call({ tool: WRITE, tool_use_id: 's1', title: 'Stuck', next: 'n' } as never)
   await clock.settle()
   expect(afters).toHaveLength(1)
-  await clock.advance(10_000)
+  await clock.advance(40_000)
   writeHang.isOn = false
   expect(said(await $.tool.call({ tool: WRITE, title: 'Later', next: 'n' }))).toBe(`Created ${CARDS}/2026-10-11-later.md\nslug: later`)
   expect(files.has(`${CARDS}/2026-10-11-later.md`)).toBe(true)
@@ -1423,7 +1424,7 @@ test('a call the bound lets past a stuck write never writes the same card file',
   writeHang.isOn = true
   void $.tool.call({ tool: WRITE, tool_use_id: 's1', title: 'Stuck', next: 'n' } as never)
   await clock.settle()
-  await clock.advance(10_000)
+  await clock.advance(40_000)
   writeHang.isOn = false
   // Same title, same day: the stuck write still holds that path, so this one is refused.
   expect(said(await $.tool.call({ tool: WRITE, title: 'Stuck', next: 'm' }))).toMatch(/^card: earlier card calls took too long/)
@@ -1433,10 +1434,10 @@ test('a call the bound lets past a stuck write never writes the same card file',
 test('a call that resumes after the bound let the queue past it writes nothing over a later card', async ($, on) => {
   const { files, clock, existsHang } = stub(on)
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
-  existsHang.ms = 15_000
+  existsHang.ms = 45_000
   const first = $.tool.call({ tool: WRITE, tool_use_id: 's1', title: 'Slow', next: 'first' } as never)
   await clock.settle()
-  await clock.advance(10_000)
+  await clock.advance(40_000)
   expect(said(await $.tool.call({ tool: WRITE, title: 'Slow', next: 'second' }))).toBe(`Created ${CARDS}/2026-10-11-slow.md\nslug: slow`)
   await clock.advance(5_000)
   expect(said(await first)).toMatch(/^card: earlier card calls took too long/)
@@ -1449,7 +1450,7 @@ test('closing a card while a write to it is still pending is refused; the card s
   writeHang.isOn = true
   void $.tool.call({ tool: WRITE, tool_use_id: 's1', slug: 'seen', next: 'm' } as never)
   await clock.settle()
-  await clock.advance(10_000)
+  await clock.advance(40_000)
   writeHang.isOn = false
   expect(said(await $.tool.call({ tool: WRITE, slug: 'seen', status: 'done' }))).toMatch(/^card: earlier card calls took too long/)
   expect(files.has(`${CARDS}/2026-10-10-seen.md`)).toBe(true)
