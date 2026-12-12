@@ -1,7 +1,8 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 import type { PaneTask } from '../types'
 import { planKey, selectMoveOf, stepSelection, visibleIds, wrapCells } from '../hooks/select'
 import { cells } from '../hooks/strings'
+import { PANE_PROPS, START, CREATE, UPDATE, stub, mountPane, mountRows, listOf, selection, inverseTasks } from './helpers'
 
 const task = (id: string, status: PaneTask['status'] = 'pending'): PaneTask => ({ id, subject: `T${id}`, description: '', status, blocks: [], blockedBy: [] })
 
@@ -71,4 +72,124 @@ test('a 60-character subject wraps at the 44-column dock at spaces, every line w
   expect(wrapCells('x'.repeat(50), 42)).toEqual(['x'.repeat(42), 'x'.repeat(8)])
   for (const line of wrapCells('작업 목록을 다시 정리하고 상태를 확인한 뒤 결과를 보고합니다 그리고 다음 단계로', 20)) expect(cells(line)).toBeLessThanOrEqual(20)
   expect(wrapCells('two\nlines  here', 44)).toEqual(['two lines here'])
+})
+
+// ---- the Task tab's selection, as the pane draws and clears it (the keys are planKey's, above) ----
+
+const THREE = [{ subject: 'One' }, { subject: 'Two' }, { subject: 'Three' }]
+
+test('the selected task shows its full subject and its owner and links under its line; its activeForm line follows', async ($, on) => {
+  mock.clock(on, { now: 0 })
+  stub(on)
+  const sel = selection(on)
+  await $.session.start(START)
+  const long = 'Rewrite the parser so that nested blocks keep their own span'
+  await $.tool.call({ tool: CREATE, tasks: [{ subject: 'First' }, { subject: long, status: 'in_progress', activeForm: 'Rewriting' }] })
+  await $.tool.call({ tool: UPDATE, taskId: '2', owner: 'a9', addBlockedBy: ['1'] })
+  sel.pick('2')
+  const ui = await $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Pane', requestId: 'manage-pane', props: { ...PANE_PROPS, bodyColumns: 44 } })
+  const block = await ui.find({ key: 'pane-selected:2' })
+  expect(block).toBeDefined()
+  const texts = (await ui.findAll({ type: 'Text', text: /\S/ })).map(x => x.text)
+  const at = texts.indexOf('  owner: a9; blocked by: #1')
+  expect(at).toBeGreaterThan(1)
+  expect(texts.slice(at - 2, at)).toEqual(['  Rewrite the parser so that nested blocks', '  keep their own span'])
+  expect(texts[at + 1]).toBe('  Rewriting')
+  expect(await inverseTasks(ui)).toEqual(['2'])
+})
+
+test('a selected task hidden by [open] is drawn unselected and cleared, so [all] does not bring it back', async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  const s = stub(on)
+  const sel = selection(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, tasks: THREE })
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
+  sel.pick('1')
+  const ui = await mountPane($)
+  expect(await inverseTasks(ui)).toEqual(['1'])
+  const sets = s.storeSets.length
+  await ui.press({ key: 'filter-open' })
+  expect(await inverseTasks(ui)).toEqual([])
+  await clock.advance(1)
+  expect(sel.id).toBe(null)
+  await ui.press({ key: 'filter-all' })
+  expect(await inverseTasks(ui)).toEqual([])
+  // A view only: the list and the store are as they were.
+  expect(s.storeSets.length).toBe(sets)
+  expect(await listOf($)).toBe('#2 [pending] Two\n#3 [pending] Three\n(1 completed, not listed)')
+})
+
+test('a selected task deleted is no longer selected', async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  stub(on)
+  const sel = selection(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, tasks: THREE })
+  sel.pick('2')
+  await $.tool.call({ tool: UPDATE, taskId: '2', status: 'deleted' })
+  const ui = await mountPane($)
+  expect(await inverseTasks(ui)).toEqual([])
+  expect(await ui.find({ key: 'pane-selected:2' })).toBeUndefined()
+  await clock.advance(1)
+  expect(sel.id).toBe(null)
+})
+
+test('a switch to the Prompt tab, a /clear or a /resume drops the selection', async ($, on) => {
+  mock.clock(on, { now: 0 })
+  stub(on)
+  const sel = selection(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, tasks: THREE })
+  sel.pick('1')
+  const ui = await mountPane($)
+  await ui.press({ key: 'pane-tab:prompt' })
+  expect(sel.id).toBe(null)
+  await ui.press({ key: 'pane-tab:task' })
+  expect(await inverseTasks(ui)).toEqual([])
+  for (const reason of ['clear', 'resume'] as const) {
+    sel.pick('1')
+    await $.session.end({ reason } as never)
+    expect(sel.id).toBe(null)
+  }
+})
+
+test('the window under the header keeps the selected task in view while a follow holds', async ($, on) => {
+  mock.clock(on, { now: 0 })
+  stub(on)
+  const sel = selection(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, tasks: Array.from({ length: 10 }, (_, i) => ({ subject: `Task ${i + 1}` })) })
+  // The model's follow would bring task 9 into view; the selected task 2 wins.
+  await $.tool.call({ tool: UPDATE, taskId: '9', status: 'in_progress' })
+  sel.pick('2')
+  const ui = await mountRows($, 6)
+  expect(await inverseTasks(ui)).toEqual(['2'])
+  expect(await ui.find({ key: 'pane-selected:2' })).toBeDefined()
+  expect(await ui.find({ key: 'pane-task:9' })).toBeUndefined()
+  await ui.unmount()
+  sel.pick('8')
+  const low = await mountRows($, 6)
+  expect(await low.find({ key: 'pane-selected:8' })).toBeDefined()
+  expect(await low.find({ key: 'pane-task:1' })).toBeUndefined()
+})
+
+test('another surface draws no selection: no inverse row and no details block', async ($, on) => {
+  mock.clock(on, { now: 0 })
+  stub(on)
+  const sel = selection(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, tasks: THREE })
+  sel.pick('1')
+  const term = await mountPane($)
+  expect(await inverseTasks(term)).toEqual(['1'])
+  // Padded to the pane's width, so the inverse runs across the row.
+  expect((await term.find({ type: 'Text', text: /^○ #1 One/ }))?.text).toBe('○ #1 One'.padEnd(PANE_PROPS.bodyColumns))
+  for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
+    const ui = await $.ui.mount({ plugin: 'manage-pane', surface, component: 'Pane', requestId: 'manage-pane', props: PANE_PROPS })
+    expect(await inverseTasks(ui)).toEqual([])
+    expect(await ui.find({ key: 'pane-selected:1' })).toBeUndefined()
+    await ui.unmount()
+  }
+  expect(await inverseTasks(term)).toEqual(['1'])
 })

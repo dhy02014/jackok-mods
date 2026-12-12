@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { START, CREATE, UPDATE, LIST, stub, created as createdJson } from './helpers'
+import { agentStub, spawn } from './helpers'
 
 type Ctx = Parameters<Parameters<typeof test>[1]>[0]
 
@@ -181,3 +182,32 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await draw.result(update)).toEqual(update)
   })
 }
+
+test('above a subagent’s permission prompt, one line names the task it works; a main-loop ask draws none', async ($, on) => {
+  agentStub(on)
+  let reached: () => void = () => undefined
+  const isReached = new Promise<void>(resolve => (reached = resolve))
+  let release: () => void = () => undefined
+  const held = new Promise<void>(resolve => (release = resolve))
+  on('tool.call', { tool: 'Write' }, async () => {
+    reached()
+    await held
+    return { result: 'ok' } as never
+  })
+  await $.session.start(START)
+  await spawn($, 'Fix the parser')
+  const call = $.tool.call({ tool: 'Write', file_path: '/x', content: '', agentId: 'a1', tool_use_id: 'tu-1' } as never)
+  await isReached
+  const ask = (id: string) => $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Ask', requestId: `site:ask:${id}`, props: { tool: 'Write', input: {}, tool_use_id: id } } as never)
+  let ui = await ask('tu-1')
+  expect(await ui.find({ type: 'Text', text: 'For task #1 Fix the parser' })).toBeDefined()
+  await ui.unmount()
+  ui = await ask('tu-main')
+  expect(await ui.find({ type: 'Text', text: /^For task/ })).toBeUndefined()
+  await ui.unmount()
+  release()
+  await call
+  // The call is over: its id names no agent any more.
+  ui = await ask('tu-1')
+  expect(await ui.find({ type: 'Text', text: /^For task/ })).toBeUndefined()
+})

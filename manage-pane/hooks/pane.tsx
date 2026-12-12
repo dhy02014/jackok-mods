@@ -1,5 +1,10 @@
+import type { PaneAgent, PaneTask } from '../types'
+import { liveOwners, otherAgentsTree, taskAgentsTree } from './agentsTree'
+import { instructionsTree, type Loads } from './instructions'
+import { selectedBlock } from './select'
 import type { Strings } from './strings'
 import type { Draw } from './tasks'
+import { doneFilter, taskKey, tasksTree } from './tasks'
 
 // The pane's tabs in order, by id (their names are in ./strings): a tab's place is its hotkey
 // (the first `1`, the next `2`, up to `9`), so a new tab is one entry here and takes the next digit.
@@ -186,23 +191,76 @@ const headerRule = ({ Text }: Pick<Draw, 'Text'>, columns: number, hint: { above
   )
 }
 
-// ---- a task call's time: its wait in the mod's queue counts against the hook's limit ----
+// ---- the pane's draw, from the values the render hook reads ----
 
-// The queue bound when the engine gives a call no `budget.ms` (engines before v2.1.339, whose limit was 10 s).
-export const HOOK_LIMIT_MS = 10_000
-export const QUEUE_MARGIN_MS = 1000
+// Where each tab's window under the pinned header starts, and the task a follow keeps in view until the person scrolls.
+export type ScrollTop = { task: number; prompt: number; follow?: string }
 
-export const QUEUED_TOO_LONG = 'manage-pane: earlier task calls took too long, so this one did not run; the list is unchanged. Call it again.'
+// The window as last drawn on the terminal, which a wheel tick moves from.
+export type ShownWindow = { tab: PaneTab; offset: number; listRows: number; win: number }
 
-type Budgeted = { signal?: { aborted?: boolean }; budget?: { ms?: number; remainingMs?: number } } | undefined
+// The whole pane: the header, the active tab's view, and on the terminal the window under the
+// header (`window`: where it stands, undefined while the view fits). `picked` is the selected
+// task the Task tab draws; only the terminal, whose keys move it, draws it.
+export const paneView = (
+  draw: Draw,
+  t: Strings,
+  v: {
+    surface: string
+    columns: number
+    scroll: { offset: number; bodyRows: number }
+    tab: PaneTab
+    list: readonly PaneTask[]
+    agents: Readonly<Record<string, PaneAgent>>
+    loads: Loads
+    isHidden: boolean
+    isLit: boolean
+    picked: PaneTask | undefined
+    top: ScrollTop
+  },
+  cbs: { onTab: (tab: PaneTab) => unknown; onDoneHidden: (isHidden: boolean) => unknown },
+) => {
+  const { list, columns, isHidden } = v
+  const pick = v.surface === 'terminal' && v.picked !== undefined ? { id: v.picked.id, block: selectedBlock(draw, t, v.picked, columns), columns } : undefined
+  const doneCount = list.filter(x => x.status === 'completed').length
+  const counts = {
+    task: list.length === 0 ? '' : `${doneCount}/${list.length}`,
+    prompt: String(Object.keys(v.loads).length),
+  }
+  const view =
+    v.tab === 'prompt' ? (
+      instructionsTree(draw, t, v.loads)
+    ) : (
+      <draw.Box flexDirection="column">
+        {tasksTree(draw, t, list, v.isLit, x => taskAgentsTree(draw, t, x, v.agents, columns, liveOwners(list, isHidden)), isHidden, pick)}
+        {otherAgentsTree(draw, t, list, v.agents, columns, isHidden)}
+      </draw.Box>
+    )
+  // While a follow holds (no wheel tick since), the selected task is the one kept in view.
+  const followKey = v.tab !== 'task' || v.top.follow === undefined ? undefined : pick !== undefined ? taskKey(pick.id) : v.top.follow
+  const w = v.surface === 'terminal' ? windowed(view, v.scroll.bodyRows, v.top[v.tab], followKey) : undefined
+  const placed: ShownWindow | undefined = w !== undefined && w.listRows > w.win ? { tab: v.tab, offset: w.offset, listRows: w.listRows, win: w.win } : undefined
+  // A phone wraps cut lines, so rows cannot be counted there: no count.
+  const hint = w !== undefined ? w : v.surface === 'mobile' ? { above: 0, below: 0 } : { above: 0, below: rowsBelow(HEADER_ROWS + treeRows(view), v.scroll) }
+  const tree = paneTree(
+    draw,
+    t,
+    { tab: v.tab, counts, onSet: cbs.onTab },
+    v.tab === 'task' ? doneFilter(draw, t, list, { isHidden, onSet: cbs.onDoneHidden }) : undefined,
+    w !== undefined ? w.view : view,
+    columns,
+    { above: hint.above, below: hint.below },
+  )
+  return { tree, window: placed }
+}
 
-// Too little left to start a body that would write; an engine with no budget never is.
-export const isOutOfTime = (next: Budgeted) =>
-  next?.signal?.aborted === true || (next?.budget?.remainingMs ?? Infinity) <= QUEUE_MARGIN_MS
-
-// A failed task call's answer: one the engine timed out before its body began did nothing and
-// may be called again; one that began (or carries no id) may already have written.
-export const failureText = (errorKind: unknown, toolUseId: string | undefined, started: ReadonlySet<string>) =>
-  errorKind === 'timeout' && toolUseId !== undefined && !started.has(toolUseId)
-    ? QUEUED_TOO_LONG
-    : 'manage-pane: the task tool failed; the list is unchanged.'
+// The stored offsets after a wheel tick or scroll key of `by` rows over the window `s`: from the
+// stored offset, so ticks landing before the redraw add up; a follow's placement lives only in
+// the last draw. The person's move ends a follow.
+export const scrolledTop = (cur: ScrollTop, s: ShownWindow, by: number): ScrollTop => {
+  const base = s.tab === 'task' && cur.follow !== undefined ? s.offset : clampOffset(cur[s.tab], s.listRows, s.win)
+  const offset = clampOffset(base + by, s.listRows, s.win)
+  if (s.tab !== 'task') return { ...cur, [s.tab]: offset }
+  const { follow: _follow, ...rest } = cur
+  return { ...rest, task: offset }
+}

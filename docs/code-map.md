@@ -27,31 +27,38 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 
 | symbol | file | owning doc section | role |
 |---|---|---|---|
-| `RECENT_KEPT` | manage-pane/hooks/agents.tsx:12 | — | agent history retention limit |
-| `tilde` | manage-pane/hooks/agents.tsx:18 | — | home-directory path shortener |
-| `targetOf` | manage-pane/hooks/agents.tsx:21 | — | agent target extraction |
-| `runOf` | manage-pane/hooks/agents.tsx:73 | — | owner run record builder |
-| `restart` | manage-pane/hooks/agents.tsx:92 | — | agent restart state transition |
-| `frontmatterIn` | manage-pane/hooks/agents.tsx:98 | — | agent frontmatter key reader |
-| `dirLabel` | manage-pane/hooks/agents.tsx:105 | — | directory label formatter |
-| `keepLast` | manage-pane/hooks/agents.tsx:121 | — | agent map retention trimmer |
-| `touch` | manage-pane/hooks/agents.tsx:123 | — | agent map single-entry updater |
-| `agentBlock` | manage-pane/hooks/agents.tsx:130 | — | agent row render block |
-| `ownerTree` | manage-pane/hooks/agents.tsx:165 | — | owner agent tree render |
-| `liveOwners` | manage-pane/hooks/agents.tsx:191 | — | live task owner selector |
-| `taskAgentsTree` | manage-pane/hooks/agents.tsx:199 | — | task-linked agents tree render |
-| `otherAgentsTree` | manage-pane/hooks/agents.tsx:229 | README.md § manage-pane | unlinked agents tree render |
-| `taskMarkOf` | manage-pane/hooks/agents.tsx:272 | README.md § manage-pane | task id marker parser |
-| `busyOwner` | manage-pane/hooks/agents.tsx:278 | README.md § manage-pane | busy task owner lookup |
-| `agentTask` | manage-pane/hooks/agents.tsx:282 | — | agent-to-task lookup |
-| `isLiveRun` | manage-pane/hooks/agents.tsx:289 | — | agent run liveness check |
-| `tasksDone` | manage-pane/hooks/agents.tsx:295 | — | agent completed-tasks check |
-| `newAgent` | manage-pane/hooks/agents.tsx:308 | — | new agent record builder |
+| `RECENT_KEPT` | manage-pane/hooks/agents.tsx:10 | — | agent history retention limit |
+| `short` | manage-pane/hooks/agents.tsx:13 | — | string truncation with ellipsis |
+| `tilde` | manage-pane/hooks/agents.tsx:16 | — | home-directory path shortener |
+| `targetOf` | manage-pane/hooks/agents.tsx:19 | — | agent target extraction |
+| `runOf` | manage-pane/hooks/agents.tsx:30 | — | owner run record builder |
+| `restart` | manage-pane/hooks/agents.tsx:38 | — | agent restart state transition |
+| `frontmatterIn` | manage-pane/hooks/agents.tsx:44 | — | agent frontmatter key reader |
+| `ended` | manage-pane/hooks/agents.tsx:50 | — | ended agent run transition |
+| `keepLast` | manage-pane/hooks/agents.tsx:52 | — | agent map retention trimmer |
+| `touch` | manage-pane/hooks/agents.tsx:54 | — | agent map single-entry updater |
+| `taskMarkOf` | manage-pane/hooks/agents.tsx:62 | README.md § manage-pane | task id marker parser |
+| `busyOwner` | manage-pane/hooks/agents.tsx:68 | README.md § manage-pane | busy task owner lookup |
+| `agentTask` | manage-pane/hooks/agents.tsx:72 | — | agent-to-task lookup |
+| `isLiveRun` | manage-pane/hooks/agents.tsx:79 | — | agent run liveness check |
+| `tasksDone` | manage-pane/hooks/agents.tsx:85 | — | agent completed-tasks check |
+| `newAgent` | manage-pane/hooks/agents.tsx:98 | — | new agent record builder |
+| `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
+| `agentBlock` | manage-pane/hooks/agentsTree.tsx:82 | — | agent row render block |
+| `ownerTree` | manage-pane/hooks/agentsTree.tsx:117 | — | owner agent tree render |
+| `liveOwners` | manage-pane/hooks/agentsTree.tsx:143 | — | live task owner selector |
+| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:151 | — | task-linked agents tree render |
+| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:181 | README.md § manage-pane | unlinked agents tree render |
 | `flag` | manage-pane/hooks/input.ts:9 | — | boolean input coercer |
 | `idOf` | manage-pane/hooks/input.ts:13 | — | task id normaliser |
 | `isToggleKey` | manage-pane/hooks/input.ts:17 | README.md § manage-pane | toggle key matcher |
 | `newTask` | manage-pane/hooks/input.ts:23 | — | new task record builder |
 | `patchOf` | manage-pane/hooks/input.ts:33 | — | task patch builder from input |
+| `NewItem` | manage-pane/hooks/input.ts:42 | — | new task item type |
+| `createItems` | manage-pane/hooks/input.ts:46 | — | task_create input validator |
+| `updatePatches` | manage-pane/hooks/input.ts:64 | — | task_update input validator |
+| `resolveOwners` | manage-pane/hooks/input.ts:81 | — | owner id prefix resolver |
+| `stopTarget` | manage-pane/hooks/input.ts:97 | — | TaskStop target extraction |
 | `Loads` | manage-pane/hooks/instructions.tsx:17 | — | instruction load map type |
 | `Scan` | manage-pane/hooks/instructions.tsx:18 | — | instruction load scan type |
 | `LastScan` | manage-pane/hooks/instructions.tsx:19 | — | last instruction scan type |
@@ -66,29 +73,35 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `shortRel` | manage-pane/hooks/instructions.tsx:142 | — | relative path shortener |
 | `formatBytes` | manage-pane/hooks/instructions.tsx:148 | — | byte size formatter |
 | `instructionsTree` | manage-pane/hooks/instructions.tsx:155 | README.md § manage-pane | instructions tree render |
-| `TABS` | manage-pane/hooks/pane.tsx:6 | — | pane tab list |
-| `PaneTab` | manage-pane/hooks/pane.tsx:8 | — | pane tab type |
-| `tabHotkey` | manage-pane/hooks/pane.tsx:11 | — | tab hotkey mapper |
-| `tabLabel` | manage-pane/hooks/pane.tsx:13 | — | tab label formatter |
-| `paneTree` | manage-pane/hooks/pane.tsx:20 | — | pane tree render |
-| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:58 | — | pane header row count |
-| `treeRows` | manage-pane/hooks/pane.tsx:77 | — | tree row counter |
-| `sliceRows` | manage-pane/hooks/pane.tsx:96 | — | tree row window slicer |
-| `rowOfKey` | manage-pane/hooks/pane.tsx:120 | — | row position lookup by key |
-| `clampOffset` | manage-pane/hooks/pane.tsx:134 | — | scroll offset clamp |
-| `revealOffset` | manage-pane/hooks/pane.tsx:138 | — | scroll offset reveal calculator |
-| `windowed` | manage-pane/hooks/pane.tsx:143 | — | windowed view wrapper |
-| `rowsBelow` | manage-pane/hooks/pane.tsx:154 | — | rows below viewport counter |
-| `ruleLabel` | manage-pane/hooks/pane.tsx:160 | — | scroll rule label formatter |
-| `ruleParts` | manage-pane/hooks/pane.tsx:163 | — | scroll rule parts builder |
-| `HOOK_LIMIT_MS` | manage-pane/hooks/pane.tsx:192 | README.md § manage-pane | hook time limit constant |
-| `QUEUE_MARGIN_MS` | manage-pane/hooks/pane.tsx:193 | — | queue time margin constant |
-| `QUEUED_TOO_LONG` | manage-pane/hooks/pane.tsx:195 | README.md § manage-pane | queued call timeout message |
-| `isOutOfTime` | manage-pane/hooks/pane.tsx:200 | README.md § manage-pane | time budget exhaustion check |
-| `failureText` | manage-pane/hooks/pane.tsx:205 | — | tool failure text builder |
+| `TABS` | manage-pane/hooks/pane.tsx:11 | — | pane tab list |
+| `PaneTab` | manage-pane/hooks/pane.tsx:13 | — | pane tab type |
+| `tabHotkey` | manage-pane/hooks/pane.tsx:16 | — | tab hotkey mapper |
+| `tabLabel` | manage-pane/hooks/pane.tsx:18 | — | tab label formatter |
+| `paneTree` | manage-pane/hooks/pane.tsx:25 | — | pane tree render |
+| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:63 | — | pane header row count |
+| `treeRows` | manage-pane/hooks/pane.tsx:82 | — | tree row counter |
+| `sliceRows` | manage-pane/hooks/pane.tsx:101 | — | tree row window slicer |
+| `rowOfKey` | manage-pane/hooks/pane.tsx:125 | — | row position lookup by key |
+| `clampOffset` | manage-pane/hooks/pane.tsx:139 | — | scroll offset clamp |
+| `revealOffset` | manage-pane/hooks/pane.tsx:143 | — | scroll offset reveal calculator |
+| `windowed` | manage-pane/hooks/pane.tsx:148 | — | windowed view wrapper |
+| `rowsBelow` | manage-pane/hooks/pane.tsx:159 | — | rows below viewport counter |
+| `ruleLabel` | manage-pane/hooks/pane.tsx:165 | — | scroll rule label formatter |
+| `ruleParts` | manage-pane/hooks/pane.tsx:168 | — | scroll rule parts builder |
+| `ScrollTop` | manage-pane/hooks/pane.tsx:197 | — | pane scroll offsets type |
+| `ShownWindow` | manage-pane/hooks/pane.tsx:200 | — | drawn pane window type |
+| `paneView` | manage-pane/hooks/pane.tsx:205 | — | pane render composition |
+| `scrolledTop` | manage-pane/hooks/pane.tsx:260 | — | scroll offset update after a tick |
 | `isWindowsPath` | manage-pane/hooks/platform.ts:6 | — | Windows path detector |
 | `slashed` | manage-pane/hooks/platform.ts:10 | — | path separator normaliser |
-| `register` | manage-pane/hooks/register.tsx:592 | README.md § manage-pane | hook registration entry point |
+| `HOOK_LIMIT_MS` | manage-pane/hooks/queue.ts:5 | README.md § manage-pane | hook time limit constant |
+| `QUEUE_MARGIN_MS` | manage-pane/hooks/queue.ts:6 | — | queue time margin constant |
+| `QUEUED_TOO_LONG` | manage-pane/hooks/queue.ts:8 | README.md § manage-pane | queued call timeout message |
+| `isOutOfTime` | manage-pane/hooks/queue.ts:13 | README.md § manage-pane | time budget exhaustion check |
+| `failureText` | manage-pane/hooks/queue.ts:18 | — | tool failure text builder |
+| `failedOrQueued` | manage-pane/hooks/queue.ts:27 | — | task hook error handler |
+| `taskBody` | manage-pane/hooks/queue.ts:33 | — | queued task call body wrapper |
+| `register` | manage-pane/hooks/register.tsx:511 | README.md § manage-pane | hook registration entry point |
 | `SelectMove` | manage-pane/hooks/select.tsx:9 | — | selection move type |
 | `selectMoveOf` | manage-pane/hooks/select.tsx:15 | — | key to selection move mapper |
 | `visibleIds` | manage-pane/hooks/select.tsx:25 | — | visible task id lister |
@@ -97,34 +110,46 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `wrapCells` | manage-pane/hooks/select.tsx:48 | — | text wrapping helper |
 | `INDENT` | manage-pane/hooks/select.tsx:73 | — | indent string constant |
 | `selectedBlock` | manage-pane/hooks/select.tsx:77 | README.md § manage-pane | selected task block render |
+| `STORE_PREFIX` | manage-pane/hooks/store.ts:7 | — | store key prefix for session lists |
+| `BOARDS_KEPT` | manage-pane/hooks/store.ts:11 | — | stored session list retention limit |
+| `Stored` | manage-pane/hooks/store.ts:14 | — | stored session list type |
+| `decimals` | manage-pane/hooks/store.ts:16 | — | decimal id list parser |
+| `asStored` | manage-pane/hooks/store.ts:18 | — | stored session list parser |
+| `merged` | manage-pane/hooks/store.ts:33 | — | board merge with stored copy |
+| `Write` | manage-pane/hooks/store.ts:43 | — | board write change set type |
+| `MERGE_TRIES` | manage-pane/hooks/store.ts:47 | — | versioned write retry limit |
+| `stamped` | manage-pane/hooks/store.ts:49 | — | stored session list builder |
 | `EN` | manage-pane/hooks/strings.ts:5 | — | English string table |
 | `Strings` | manage-pane/hooks/strings.ts:28 | — | string table type |
 | `cells` | manage-pane/hooks/strings.ts:50 | — | display cell width helper |
 | `tailFit` | manage-pane/hooks/strings.ts:57 | — | tail-fit text truncation helper |
 | `EMPTY` | manage-pane/hooks/tasks.tsx:11 | — | empty task board constant |
 | `MARK` | manage-pane/hooks/tasks.tsx:13 | — | task status marker map |
-| `toolsFor` | manage-pane/hooks/tasks.tsx:37 | README.md § manage-pane | task tool list selector |
-| `TOOLS` | manage-pane/hooks/tasks.tsx:50 | README.md § manage-pane | task tool definitions |
-| `asStatus` | manage-pane/hooks/tasks.tsx:93 | — | task status parser |
-| `str` | manage-pane/hooks/tasks.tsx:96 | — | non-empty string parser |
-| `strings` | manage-pane/hooks/tasks.tsx:98 | — | string array parser |
-| `own` | manage-pane/hooks/tasks.tsx:102 | — | session-owned board filter |
-| `asTask` | manage-pane/hooks/tasks.tsx:118 | — | raw task record parser |
-| `Patch` | manage-pane/hooks/tasks.tsx:138 | — | task patch type |
-| `Applied` | manage-pane/hooks/tasks.tsx:150 | — | single patch result type |
-| `applyPatch` | manage-pane/hooks/tasks.tsx:154 | — | single task patch applier |
-| `AppliedMany` | manage-pane/hooks/tasks.tsx:206 | — | multi patch result type |
-| `applyPatches` | manage-pane/hooks/tasks.tsx:211 | — | multi task patch applier |
-| `listText` | manage-pane/hooks/tasks.tsx:229 | — | task list text formatter |
-| `Draw` | manage-pane/hooks/tasks.tsx:245 | — | render primitives type |
-| `taskKey` | manage-pane/hooks/tasks.tsx:248 | — | task render key builder |
-| `doneFilter` | manage-pane/hooks/tasks.tsx:252 | — | completed task filter |
-| `tasksTree` | manage-pane/hooks/tasks.tsx:269 | — | task list tree render |
-| `summary` | manage-pane/hooks/toolrow.tsx:29 | — | tool call summary builder |
-| `createLines` | manage-pane/hooks/toolrow.tsx:44 | README.md § manage-pane | created task lines formatter |
-| `updateLines` | manage-pane/hooks/toolrow.tsx:48 | — | updated task lines formatter |
-| `withText` | manage-pane/hooks/toolrow.tsx:57 | — | tool output text attacher |
-| `createdLines` | manage-pane/hooks/toolrow.tsx:76 | — | created lines output parser |
+| `asStatus` | manage-pane/hooks/tasks.tsx:16 | — | task status parser |
+| `str` | manage-pane/hooks/tasks.tsx:19 | — | non-empty string parser |
+| `strings` | manage-pane/hooks/tasks.tsx:21 | — | string array parser |
+| `own` | manage-pane/hooks/tasks.tsx:25 | — | session-owned board filter |
+| `asTask` | manage-pane/hooks/tasks.tsx:41 | — | raw task record parser |
+| `Patch` | manage-pane/hooks/tasks.tsx:61 | — | task patch type |
+| `Applied` | manage-pane/hooks/tasks.tsx:73 | — | single patch result type |
+| `applyPatch` | manage-pane/hooks/tasks.tsx:77 | — | single task patch applier |
+| `AppliedMany` | manage-pane/hooks/tasks.tsx:129 | — | multi patch result type |
+| `applyPatches` | manage-pane/hooks/tasks.tsx:134 | — | multi task patch applier |
+| `listText` | manage-pane/hooks/tasks.tsx:152 | — | task list text formatter |
+| `Draw` | manage-pane/hooks/tasks.tsx:168 | — | render primitives type |
+| `taskKey` | manage-pane/hooks/tasks.tsx:171 | — | task render key builder |
+| `doneFilter` | manage-pane/hooks/tasks.tsx:175 | — | completed task filter |
+| `tasksTree` | manage-pane/hooks/tasks.tsx:192 | — | task list tree render |
+| `summary` | manage-pane/hooks/toolrow.tsx:32 | — | tool call summary builder |
+| `createLines` | manage-pane/hooks/toolrow.tsx:47 | README.md § manage-pane | created task lines formatter |
+| `updateLines` | manage-pane/hooks/toolrow.tsx:51 | — | updated task lines formatter |
+| `updatedLines` | manage-pane/hooks/toolrow.tsx:56 | — | updated task row lines builder |
+| `updatedText` | manage-pane/hooks/toolrow.tsx:66 | — | task_update result text |
+| `withText` | manage-pane/hooks/toolrow.tsx:75 | — | tool output text attacher |
+| `createdLines` | manage-pane/hooks/toolrow.tsx:94 | — | created lines output parser |
+| `askLine` | manage-pane/hooks/toolrow.tsx:106 | — | task line above a permission prompt |
+| `toolsFor` | manage-pane/hooks/tools.ts:25 | README.md § manage-pane | task tool list selector |
+| `TOOLS` | manage-pane/hooks/tools.ts:38 | README.md § manage-pane | task tool definitions |
 | `Draw` | state/hooks/band.tsx:13 | — | render-surface subset type for the band |
 | `kTokens` | state/hooks/band.tsx:31 | — | token count label |
 | `short` | state/hooks/band.tsx:38 | — | string truncation with ellipsis |

@@ -1,4 +1,7 @@
+import type { PaneTask } from '../types'
 import { idOf } from './input'
+import type { Strings } from './strings'
+import type { Draw, Patch } from './tasks'
 import { MARK, str } from './tasks'
 
 // What this mod's task_create / task_update rows show in the transcript, from plain values
@@ -48,6 +51,21 @@ export const createLines = (made: { id: string; subject: string }[]) => made.map
 export const updateLines = (rows: { id: string; status?: string; subject: string }[]) =>
   rows.map(r => `#${r.id} ${r.status === undefined ? '·' : (MARKS[r.status] ?? '·')} ${cap(r.subject)}`)
 
+// task_update's kept lines: each patch's id, the status it set and the task's subject — the one
+// it set, else as written, else as it was before the call (a deleted task).
+export const updatedLines = (patches: readonly Patch[], written: readonly PaneTask[], was: ReadonlyMap<string, string>) =>
+  updateLines(
+    patches.map(p => ({
+      id: p.id,
+      status: p.status,
+      subject: p.subject ?? written.find(x => x.id === p.id)?.subject ?? was.get(p.id) ?? '',
+    })),
+  )
+
+// task_update's result to the model: one line per patch applied, naming the fields it changed.
+export const updatedText = (results: readonly { id: string; fields: readonly string[] }[]) =>
+  results.map(r => `Updated task #${r.id} ${r.fields.length > 0 ? r.fields.join(', ') : '(no changes)'}`).join('\n')
+
 const isBlock = (b: unknown): b is { type: string; text: string } =>
   typeof b === 'object' && b !== null && (b as Item).type === 'text' && typeof (b as Item).text === 'string'
 
@@ -83,3 +101,13 @@ export const createdLines = (output: unknown): string[] | undefined => {
     return undefined
   }
 }
+
+// Above a permission prompt for a subagent's call: one dim line naming the task that agent works.
+export const askLine = (draw: Draw, t: Strings, task: PaneTask, below: Parameters<Draw['Box']>[0]['children']) => (
+  <draw.Box flexDirection="column">
+    <draw.Text dimColor wrap="truncate-end">
+      {t.askTask(task.id, task.subject)}
+    </draw.Text>
+    {below}
+  </draw.Box>
+)

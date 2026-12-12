@@ -2,39 +2,26 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { PaneAgent, PaneBoard, PaneCall, PaneTask } from '../types'
-import {
-  agentTask,
-  busyOwner,
-  frontmatterIn,
-  keepLast,
-  newAgent,
-  RECENT_KEPT,
-  restart,
-  runOf,
-  targetOf,
-  liveOwners,
-  otherAgentsTree,
-  taskAgentsTree,
-  taskMarkOf,
-  tasksDone,
-  touch,
-} from './agents'
-import { flag, idOf, isToggleKey, newTask, patchOf } from './input'
-import { bankIfShrunk, diskBody, instructionsTree, mergeLoads, scanLoads } from './instructions'
-import { clampOffset, failureText, HEADER_ROWS, HOOK_LIMIT_MS, isOutOfTime, paneTree, QUEUED_TOO_LONG, rowsBelow, treeRows, windowed } from './pane'
+import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
+import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
+import { bankIfShrunk, diskBody, mergeLoads, scanLoads } from './instructions'
+import { paneView, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
 import { slashed } from './platform'
-import { planKey, selectedBlock, selectMoveOf, visibleIds } from './select'
+import { failedOrQueued, HOOK_LIMIT_MS, taskBody } from './queue'
+import { planKey, selectMoveOf, visibleIds } from './select'
+import { asStored, BOARDS_KEPT, merged, MERGE_TRIES, STORE_PREFIX, type Stored, stamped, type Write } from './store'
 import { EN } from './strings'
 import type { AppliedMany, Patch } from './tasks'
-import { createdLines, createLines, summary, updateLines, withText } from './toolrow'
-import { applyPatches, asStatus, asTask, doneFilter, EMPTY, listText, own, str, taskKey, tasksTree, toolsFor } from './tasks'
+import { applyPatches, EMPTY, listText, own, taskKey } from './tasks'
+import { askLine, createdLines, createLines, summary, updatedLines, updatedText, withText } from './toolrow'
+import { toolsFor } from './tools'
 
 // One pane, open at session start: the session's tasks on top, its subagents pinned
 // under them, and below them the instruction files the context carried with their load
 // counts; /pane opens or closes it. The task tools are served here; each session's list is
 // kept in `$.store` under its session id, so a resumed session picks it back up. Nothing is
 // written outside the store: the CLI's tasks directory is never read or written.
-// The pure halves are ./tasks and ./agents; everything that touches `$` stays in this file,
+// The pure halves are the sibling files; everything that touches `$` stays in this file,
 // the only one the engine follows it into.
 
 type Options = {
@@ -71,10 +58,10 @@ const ROWS_KEPT = 200
 const tab = atom({ plugin: 'manage-pane', key: 'tab' } as const, 'task' as 'task' | 'prompt')
 // Where each tab's window under the pinned header starts, and the task a follow keeps in view
 // until the person scrolls.
-const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { task: 0, prompt: 0 } as { task: number; prompt: number; follow?: string }, { shape: 'v1' })
+const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { task: 0, prompt: 0 } as ScrollTop, { shape: 'v1' })
 // The window as last drawn on the terminal, which a wheel tick moves from; undefined while the
 // view fits, or on a surface that scrolls the whole tree itself.
-let shownWindow: { tab: 'task' | 'prompt'; offset: number; listRows: number; win: number } | undefined
+let shownWindow: ShownWindow | undefined
 const selected = atom({ plugin: 'manage-pane', key: 'selected' } as const, null as string | null)
 // The task ids the terminal last drew on the Task tab, which j/k move over; undefined on the Prompt tab.
 let shownTasks: readonly string[] | undefined
@@ -191,31 +178,7 @@ const sessionId = ($: EngineInterface) => $.session.id().catch(() => undefined)
 
 // ---- persistence: `$.store`, one key per session; never fails a tool call ----
 
-const STORE_PREFIX = 'board:'
-// The store is one file every session on the machine shares, capped at 4 MiB: the
-// lists of the newest BOARDS_KEPT sessions are kept, the older ones dropped after start;
-// a write the store refuses drops down to half that and tries once more.
-const BOARDS_KEPT = 50
-
-// `deleted`: ids this session's processes deleted. Ids are never reused, so a merge drops them for good.
-type Stored = { at: number; lastId: number; tasks: PaneTask[]; deleted?: string[] }
-
-const decimals = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^\d+$/.test(x)) : [])
-
 const storedBoard = async ($: EngineInterface, sid: string) => asStored(await $.store.get(`${STORE_PREFIX}${sid}`).catch(() => undefined))
-
-const asStored = (value: unknown) => {
-  const raw = value as Partial<Stored> | null | undefined
-  if (raw === undefined || raw === null || typeof raw !== 'object') return undefined
-  const tasks = Array.isArray(raw.tasks)
-    ? raw.tasks.flatMap(x => {
-        const task = asTask(x)
-        return task === undefined ? [] : [task]
-      })
-    : []
-  const lastId = typeof raw.lastId === 'number' && Number.isInteger(raw.lastId) ? raw.lastId : 0
-  return { lastId: Math.max(lastId, 0, ...tasks.map(x => Number(x.id))), tasks, deleted: decimals(raw.deleted) }
-}
 
 // Drops the oldest lists past `keep`; `current`'s is never one of them.
 const prune = async ($: EngineInterface, keep: number, current: string | undefined) => {
@@ -247,26 +210,6 @@ const configRoot = async ($: EngineInterface) => {
   const home = await homeOf($)
   return home === undefined ? undefined : `${home}/.claude`
 }
-
-// What another process of the same session stored since this one read it is kept: its
-// tasks, unless deleted here or there; a task this write changed is this process's.
-const merged = (b: PaneBoard, stored: ReturnType<typeof asStored>, o: { write?: readonly PaneTask[]; remove?: readonly string[] }) => {
-  const deleted = new Set([...(stored?.deleted ?? []), ...(o.remove ?? [])])
-  const mine = new Set((o.write ?? []).map(x => x.id))
-  const byId = new Map<string, PaneTask>()
-  for (const x of b.tasks) byId.set(x.id, x)
-  for (const x of stored?.tasks ?? []) if (!mine.has(x.id)) byId.set(x.id, x)
-  const tasks = [...byId.values()].filter(x => !deleted.has(x.id)).sort((x, y) => Number(x.id) - Number(y.id))
-  return { board: { ...b, lastId: Math.max(b.lastId, stored?.lastId ?? 0), tasks }, deleted: [...deleted] }
-}
-
-type Write = { write?: readonly PaneTask[]; remove?: readonly string[] }
-
-// Another process of the session (a second window, a subagent's) may write between this read and
-// write: the write holds only on the version read, and a lost race merges again on the newer copy.
-const MERGE_TRIES = 5
-
-const stamped = (m: ReturnType<typeof merged>) => ({ at: Date.now(), lastId: m.board.lastId, tasks: m.board.tasks, deleted: m.deleted }) satisfies Stored
 
 const writeMerged = async ($: EngineInterface, sid: string, b: PaneBoard, o: Write) => {
   const key = `${STORE_PREFIX}${sid}`
@@ -334,14 +277,6 @@ const restore = async ($: EngineInterface) => {
   await update($, board, (b: PaneBoard) => (b.sessionId === sid ? b : { sessionId: sid, lastId: stored?.lastId ?? 0, tasks: stored?.tasks ?? [] }))
 }
 
-// The tool_use_ids whose task body has begun, for `failureText`.
-const started = new Set<string>()
-
-// A task hook's error handler: a call the engine timed out while it waited in the queue is told to call again.
-const failedOrQueued = (_: unknown, e: { tool_use_id?: string }, next?: { error?: { kind?: unknown } }) => ({
-  deny: failureText(next?.error?.kind, e.tool_use_id, started),
-})
-
 // Task calls and claims run one at a time: calls a script fires side by side would each
 // persist a board read before the other's write and put it back over it. The queue waits on
 // one run for at most its hook's limit (the calling hook's own `next.budget.ms`, else HOOK_LIMIT_MS),
@@ -378,18 +313,6 @@ const serial = <T,>($: EngineInterface, body: () => Promise<T>, limitMs = HOOK_L
     }
   }
   return run
-}
-
-// A task call's body: refused when its time ran out while queued (the engine answers that
-// call with the error handler while a late body would still write), marked begun otherwise.
-const taskBody = <T,>(next: Parameters<typeof isOutOfTime>[0], id: string | undefined, body: () => Promise<T>) => async () => {
-  if (isOutOfTime(next)) return { deny: QUEUED_TOO_LONG }
-  if (id !== undefined) started.add(id)
-  try {
-    return await body()
-  } finally {
-    if (id !== undefined) started.delete(id)
-  }
 }
 
 // ---- instruction files ----
@@ -439,8 +362,6 @@ const scanOnce = async ($: EngineInterface) => {
 // An agent spawned with a name, by that name: SendMessage addresses it so.
 const idByName = new Map<string, string>()
 
-type NewItem = { subject: string; fields: Record<string, unknown> }
-
 // New tasks numbered past every id the session minted, in one board write; `owner` goes on each.
 // Callers hold the task queue (`serial`), so side-by-side creates and spawns each get their own ids.
 const addTasks = async ($: EngineInterface, items: readonly NewItem[], owner?: string) => {
@@ -488,9 +409,6 @@ const patchList = async ($: EngineInterface, plan: (tasks: readonly PaneTask[]) 
 // A run that ended `completed` completes every open task its agent owns, its run frozen on each.
 // A failed or stopped run reports too and leaves them open. A task another agent still works
 // waits for that agent's report (`tasksDone`).
-// A run that ended: no longer running, its last call no longer in flight.
-const ended = (a: PaneAgent, endedAt: number): PaneAgent => ({ ...a, isRunning: false, endedAt, recent: a.recent.map(c => ({ ...c, isCalling: false })) })
-
 const finish = ($: EngineInterface, agentId: string, limitMs?: number) =>
   serial($, async () => {
     const team = await read($, agents)
@@ -759,8 +677,7 @@ export const register: Register = (on, options) => {
       // A stop that went through ends the agent's run here too, for a run whose report never
       // comes (hooks off): the pane would draw it running for good.
       const ran = await next(e)
-      const input = e as unknown as { task_id?: unknown; shell_id?: unknown }
-      const target = typeof input.task_id === 'string' ? input.task_id : typeof input.shell_id === 'string' ? input.shell_id : undefined
+      const target = stopTarget(e)
       const id = target === undefined ? undefined : (idByName.get(target) ?? target)
       if (ran.deny === undefined && id !== undefined && (await read($, agents))[id]?.isRunning === true) {
         const endedAt = await $.clock.now().catch(() => Date.now())
@@ -850,18 +767,8 @@ export const register: Register = (on, options) => {
   // One task by the top-level fields, or several as `tasks`, numbered in order in one
   // board write: the first bad entry denies the call and nothing is created.
   on('tool.call', { tool: CREATE }, async ($, e, next) => serial($, taskBody(next, e.tool_use_id, async () => {
-    const entries: unknown[] = Array.isArray(e.tasks) ? e.tasks : [e]
-    if (entries.length === 0) return { deny: 'task_create needs a subject, or a non-empty tasks list.' }
-    const items: NewItem[] = []
-    for (const raw of entries) {
-      const c = (raw ?? {}) as Record<string, unknown>
-      const subject = str(c.subject)
-      if (subject === undefined) return { deny: 'task_create needs a non-empty subject in every task.' }
-      if (c.status !== undefined && c.status !== 'pending' && c.status !== 'in_progress') {
-        return { deny: `task_create status must be pending or in_progress, not "${String(c.status)}".` }
-      }
-      items.push({ subject, fields: c })
-    }
+    const items = createItems(e)
+    if ('deny' in items) return items
     const made = await addTasks($, items)
     await remember($, e.tool_use_id, createLines(made))
     // JSON, so a REPL script reads the ids it made; the transcript row shows `remember`'s lines.
@@ -871,28 +778,12 @@ export const register: Register = (on, options) => {
   // One task by the top-level fields, or several as `updates`, applied in order in one
   // board write: the first bad entry denies the call and nothing changes.
   on('tool.call', { tool: UPDATE }, async ($, e, next) => serial($, taskBody(next, e.tool_use_id, async () => {
-    const entries: unknown[] = Array.isArray(e.updates) ? e.updates : [e]
-    if (entries.length === 0) return { deny: 'task_update needs a taskId, or a non-empty updates list.' }
-    const patches = []
-    for (const raw of entries) {
-      const u = (raw ?? {}) as Record<string, unknown>
-      const id = idOf(u.taskId)
-      if (id === undefined) return { deny: 'task_update needs a taskId in every update.' }
-      if (u.status !== undefined && u.status !== 'deleted' && asStatus(u.status) === undefined) {
-        return { deny: `Unknown status "${String(u.status)}": use pending, in_progress, completed or deleted.` }
-      }
-      patches.push(patchOf(id, u))
-    }
+    const valid = updatePatches(e)
+    if ('deny' in valid) return valid
     await restore($).catch(ignore)
     const team = await read($, agents)
-    // The id the Agent result shows is cut short: a unique prefix of a known agent's id (4 characters or more) is that agent.
-    for (const p of patches) {
-      const prefix = p.owner
-      if (prefix === undefined || prefix.length < 4 || team[prefix] !== undefined) continue
-      const ids = Object.keys(team).filter(id => id.startsWith(prefix))
-      if (ids.length > 1) return { deny: `owner "${prefix}" matches ${ids.length} agents; give more of the id.` }
-      if (ids.length === 1) p.owner = ids[0]
-    }
+    const patches = resolveOwners(valid, team)
+    if ('deny' in patches) return patches
     // The clock only when a run can be frozen.
     const now = patches.some(p => p.status === 'completed') && Object.keys(team).length > 0 ? await $.clock.now() : 0
     for (const p of patches) p.runOf = owner => (team[owner] !== undefined ? runOf(team[owner], now) : undefined)
@@ -912,16 +803,8 @@ export const register: Register = (on, options) => {
     await syncBlink($).catch(ignore)
     const isLiveTask = (id: string) => written.tasks.find(x => x.id === id)?.status === 'in_progress'
     follow($, done.results.filter(r => r.fields.includes('status') && isLiveTask(r.id)).at(-1)?.id)
-    await remember($, e.tool_use_id, updateLines(patches.map(p => ({
-      id: p.id,
-      status: p.status,
-      subject: p.subject ?? written.tasks.find(x => x.id === p.id)?.subject ?? was.get(p.id) ?? '',
-    }))))
-    return {
-      result: done.results
-        .map(r => `Updated task #${r.id} ${r.fields.length > 0 ? r.fields.join(', ') : '(no changes)'}`)
-        .join('\n'),
-    }
+    await remember($, e.tool_use_id, updatedLines(patches, written.tasks, was))
+    return { result: updatedText(done.results) }
   }), next?.budget?.ms)).catch(failedOrQueued)
 
   on('tool.call', { tool: LIST }, async ($, e, next) => serial($, taskBody(next, e.tool_use_id, async () => {
@@ -945,15 +828,7 @@ export const register: Register = (on, options) => {
     const agentId = callAgent.get(e.props.tool_use_id)
     const task = agentId === undefined ? undefined : agentTask(await read($, agents), (await read($, board)).tasks, agentId)
     if (task === undefined) return below
-    const draw = $.ui.resolve(e)
-    return (
-      <draw.Box flexDirection="column">
-        <draw.Text dimColor wrap="truncate-end">
-          {t.askTask(task.id, task.subject)}
-        </draw.Text>
-        {below}
-      </draw.Box>
-    )
+    return askLine($.ui.resolve(e), t, task, below)
   })
 
   // The result block under those rows lists one task per line, `#N subject`, from the lines the
@@ -987,46 +862,22 @@ export const register: Register = (on, options) => {
     const picked = shown === 'task' && sel !== null && ids.includes(sel) ? list.find(x => x.id === sel) : undefined
     if (sel !== null && picked === undefined) later($, () => update($, selected, cur => (cur === sel ? null : cur)))
     if (e.surface === 'terminal') shownTasks = shown === 'task' ? ids : undefined
-    // Only the terminal, whose keys move it, draws it.
-    const pick = e.surface === 'terminal' && picked !== undefined ? { id: picked.id, block: selectedBlock(draw, t, picked, columns), columns } : undefined
-    const doneCount = list.filter(x => x.status === 'completed').length
-    const counts = {
-      task: list.length === 0 ? '' : `${doneCount}/${list.length}`,
-      prompt: String(Object.keys(loads).length),
-    }
-    const view =
-      shown === 'prompt' ? (
-        instructionsTree(draw, t, loads)
-      ) : (
-        <draw.Box flexDirection="column">
-          {tasksTree(draw, t, list, isLit, x => taskAgentsTree(draw, t, x, all, columns, liveOwners(list, isHidden)), isHidden, pick)}
-          {otherAgentsTree(draw, t, list, all, columns, isHidden)}
-        </draw.Box>
-      )
     const top = await read($, scrollTop)
-    // While a follow holds (no wheel tick since), the selected task is the one kept in view.
-    const followKey = shown !== 'task' || top.follow === undefined ? undefined : pick !== undefined ? taskKey(pick.id) : top.follow
-    const w = e.surface === 'terminal' ? windowed(view, e.props.scroll.bodyRows, top[shown], followKey) : undefined
-    // Only the terminal's draw says where its window stands: another surface draws the whole tree.
-    if (e.surface === 'terminal') shownWindow = w !== undefined && w.listRows > w.win ? { tab: shown, offset: w.offset, listRows: w.listRows, win: w.win } : undefined
-    // A phone wraps cut lines, so rows cannot be counted there: no count.
-    const hint = w !== undefined ? w : e.surface === 'mobile' ? { above: 0, below: 0 } : { above: 0, below: rowsBelow(HEADER_ROWS + treeRows(view), e.props.scroll) }
-    return paneTree(
+    const out = paneView(
       draw,
       t,
+      { surface: e.surface, columns, scroll: e.props.scroll, tab: shown, list, agents: all, loads, isHidden, isLit, picked, top },
       {
-        tab: shown,
-        counts,
-        onSet: async next => {
+        onTab: async next => {
           if (next !== 'task') await update($, selected, () => null)
           return update($, tab, () => next)
         },
+        onDoneHidden: v => update($, isDoneHidden, () => v),
       },
-      shown === 'task' ? doneFilter(draw, t, list, { isHidden, onSet: v => update($, isDoneHidden, () => v) }) : undefined,
-      w !== undefined ? w.view : view,
-      columns,
-      { above: hint.above, below: hint.below },
     )
+    // Only the terminal's draw says where its window stands: another surface draws the whole tree.
+    if (e.surface === 'terminal') shownWindow = out.window
+    return out.tree
   })
 
   // A wheel tick or scroll key over the pane moves the window under the pinned header; the
@@ -1038,15 +889,7 @@ export const register: Register = (on, options) => {
     if (s === undefined || e.origin.kind !== 'person' || e.contentRows > e.bodyRows) return next(e)
     // A page key (or Home/End, which the fitted tree makes a page too) moves one window, not the body's rows.
     const by = e.pointer === undefined && Math.abs(e.by) >= e.bodyRows ? Math.sign(e.by) * s.win : e.by
-    await update($, scrollTop, cur => {
-      // From the stored offset, so ticks landing before the redraw add up; a follow's placement
-      // lives only in the last draw.
-      const base = s.tab === 'task' && cur.follow !== undefined ? s.offset : clampOffset(cur[s.tab], s.listRows, s.win)
-      const offset = clampOffset(base + by, s.listRows, s.win)
-      if (s.tab !== 'task') return { ...cur, [s.tab]: offset }
-      const { follow: _follow, ...rest } = cur
-      return { ...rest, task: offset }
-    })
+    await update($, scrollTop, cur => scrolledTop(cur, s, by))
     return {}
   })
 }

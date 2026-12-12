@@ -1,0 +1,262 @@
+import { expect, test } from 'claude-code/testing'
+import { START, CREATE, UPDATE, LIST, mountPane, said, agentStub, mountRows, done, spawn, step, listOf } from './helpers'
+import { cells } from '../hooks/strings'
+
+test('a running agent shows under its task: only the call it is on, no description row', async ($, on) => {
+  const clock = agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Some task', description: 'd' })
+  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: '#1 Fix the parser', cwd: `${START.cwd}/.claude/worktrees/fix-parser` })
+  await step($, 'a1', 'medium')
+  await $.tool.call({ tool: 'Bash', command: 'rg -n "x" /home/u/repo/src\nsecond line', agentId: 'a1' })
+  await $.tool.call({ tool: 'Read', file_path: '/repo/src/parse.ts', agentId: 'a1' })
+  await clock.advance(72_000)
+
+  const ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: 'Some task' })).toBeDefined()
+  expect(await ui.find({ key: 'pane-owned:a1' })).toBeDefined()
+  // Two cells in under its task, the directory gives way from its start.
+  expect(await ui.find({ type: 'Text', text: '◐ explorer Sonnet 5.5:medium  …ktrees/fix-parser' })).toBeDefined()
+  // No running clock: the CLI's footer already counts it.
+  expect(await ui.find({ type: 'Text', text: '1m12s' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /calls/ })).toBeUndefined()
+  // No description row: the CLI's footer already shows it.
+  expect(await ui.find({ type: 'Text', text: /Fix the parser/ })).toBeUndefined()
+  // Only the latest call, a file by its name; no history, no per-tool counts.
+  const calls = await ui.findAll({ type: 'Text', text: /^  · \S/ })
+  expect(calls.map(c => c.text)).toEqual(['  · Read parse.ts'])
+})
+
+test('a command shows by its first line with ~ for home', async ($, on) => {
+  agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Look', description: 'd' })
+  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: '#1 Search' })
+  await $.tool.call({ tool: 'Bash', command: 'rg -n "x" /home/u/repo/src\nsecond line', agentId: 'a1' })
+  const ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: '  · Bash rg -n "x" ~/repo/src' })).toBeDefined()
+})
+
+test('a call in flight is marked, and the next call replaces it', async ($, on) => {
+  agentStub(on)
+  let midCall: unknown
+  on('tool.call', { tool: 'Grep' }, async () => {
+    const ui = await mountPane($)
+    midCall = await ui.find({ type: 'Text', text: '  ▸ Grep TODO' })
+    await ui.unmount()
+    return { result: { mode: 'files_with_matches', filenames: [], numFiles: 0 } }
+  })
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Look', description: 'd' })
+  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: '#1 Find' })
+  for (const c of ['a', 'b', 'c']) await $.tool.call({ tool: 'Bash', command: c, agentId: 'a1' })
+  await $.tool.call({ tool: 'Grep', pattern: 'TODO', agentId: 'a1' })
+  expect(midCall).toBeDefined()
+
+  const ui = await mountPane($)
+  const calls = await ui.findAll({ type: 'Text', text: /^  · \S/ })
+  expect(calls.map(c => c.text)).toEqual(['  · Grep TODO'])
+})
+
+// `#9` names no task: the spawn neither claims one nor gets its own, so its agent is unclaimed.
+test('an agent no task claims is drawn under Other: running as a block, finished as one dim line', async ($, on) => {
+  const clock = agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Some task', description: 'd' })
+  await $.agent.spawn({ prompt: 'p', subagentType: 'checker', description: '#9 Review the diff' })
+  let ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: 'Some task' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
+  expect(await ui.find({ key: 'pane-agent:a1' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Review the diff/ })).toBeUndefined()
+  await ui.unmount()
+
+  await clock.advance(5_000)
+  await $.turn.complete(done('a1'))
+  ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
+  expect(await ui.find({ key: 'pane-agent:a1' })).toBeUndefined()
+  expect((await ui.find({ type: 'Text', text: /^  └ ✓ checker/ }))?.props.dimColor).toBe(true)
+})
+
+test('only the 3 newest finished unclaimed agents are drawn, running ones first; [open] keeps only the running', async ($, on) => {
+  const clock = agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Done', description: 'd' })
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
+  for (const type of ['t1', 't2', 't3', 't4']) {
+    await $.agent.spawn({ prompt: 'p', subagentType: type, description: `#9 ${type}` })
+    await clock.advance(1_000)
+    await $.turn.complete(done(`a${['t1', 't2', 't3', 't4'].indexOf(type) + 1}`))
+  }
+  await $.agent.spawn({ prompt: 'p', subagentType: 'live', description: '#9 Still going' })
+  const ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: /^  └ ✓ t1/ })).toBeUndefined()
+  for (const type of ['t2', 't3', 't4']) expect(await ui.find({ type: 'Text', text: new RegExp(`^  └ ✓ ${type}`) })).toBeDefined()
+  expect(await ui.find({ key: 'pane-agent:a5' })).toBeDefined()
+  await ui.press({ key: 'filter-open' })
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
+  expect(await ui.find({ key: 'pane-agent:a5' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^  └ ✓/ })).toBeUndefined()
+  await ui.press({ key: 'filter-all' })
+  expect(await ui.find({ type: 'Text', text: /^  └ ✓ t4/ })).toBeDefined()
+})
+
+test('[open] with only finished unclaimed agents drops the Other heading', async ($, on) => {
+  const clock = agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Done', description: 'd' })
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
+  await $.agent.spawn({ prompt: 'p', subagentType: 'checker', description: '#9 Review' })
+  await clock.advance(1_000)
+  await $.turn.complete(done('a1'))
+  const ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
+  await ui.press({ key: 'filter-open' })
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^  └ ✓ checker/ })).toBeUndefined()
+})
+
+test('with every agent claimed there is no Other heading', async ($, on) => {
+  agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Build', description: 'd' })
+  await spawn($, '#1 Build it')
+  const ui = await mountPane($)
+  expect(await ui.find({ key: 'pane-owned:a1' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeUndefined()
+})
+
+test('an owned running agent is drawn under its task once; an unowned one under Other', async ($, on) => {
+  agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Owned work', description: 'd' })
+  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: '#9 Does the owned work' })
+  await $.agent.spawn({ prompt: 'p', subagentType: 'checker', description: '#9 Free agent' })
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'in_progress', owner: 'a1' })
+  await $.tool.call({ tool: 'Bash', command: 'make', agentId: 'a1' })
+
+  const ui = await mountPane($)
+  expect(await ui.find({ key: 'pane-owned:a1' })).toBeDefined()
+  expect(await ui.findAll({ key: 'pane-agent:a1' })).toHaveLength(1)
+  expect(await ui.find({ type: 'Text', text: '  · Bash make' })).toBeDefined()
+  expect(await ui.find({ key: 'pane-agent:a2' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /── agents/ })).toBeUndefined()
+})
+
+test('an owned agent whose turn ended is one dim line under its task, and its task is left as it was', async ($, on) => {
+  const clock = agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Owned work', description: 'd' })
+  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: '#1 Does the owned work' })
+  await step($, 'a1', 'medium')
+  await clock.advance(192_000)
+  await $.turn.complete(done('a1'))
+
+  // Only the run's report completes a task: a turn's end changes neither status nor owner.
+  expect(said(await $.tool.call({ tool: LIST }))).toBe('#1 [in_progress] Owned work (owner: a1)')
+  const ui = await mountPane($)
+  // Who ran, on what model and effort, for how long.
+  const line = await ui.find({ type: 'Text', text: '  └ ✓ explorer Sonnet 5.5:medium 3m12s' })
+  expect(line?.props.dimColor).toBe(true)
+  expect(await ui.find({ key: 'pane-agent:a1' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '✓ explorer Does the owned work' })).toBeUndefined()
+})
+
+test('an agent’s directory follows its effort: the last two segments, cut before the name is', async ($, on) => {
+  agentStub(on)
+  on('tool.call', { tool: 'Agent' }, () => ({ result: { status: 'async_launched', agentId: 'a4', description: 'Call', prompt: 'p', outputFile: '/o' } }) as never)
+  const heads = async (ui: { findAll: (q: { type: 'Text'; text: RegExp }) => Promise<{ text: string }[]> }) =>
+    (await ui.findAll({ type: 'Text', text: /^◐ / })).map(t => t.text)
+  await $.session.start(START)
+  for (const s of ['One', 'Two', 'Three', 'Four']) await $.tool.call({ tool: CREATE, subject: s, description: 'd' })
+  // The session's directory is shown too, home as `~`.
+  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: '#1 Here' } as never)
+  await step($, 'a1', 'medium')
+  let ui = await mountPane($)
+  expect(await heads(ui)).toContain('◐ explorer Sonnet 5.5:medium  ~/proj')
+  await ui.unmount()
+
+  await $.agent.spawn({ prompt: 'p', subagentType: 'checker', description: '#2 Far', cwd: '/a/b/c/dddddddddddd' } as never)
+  await step($, 'a2', 'high')
+  ui = await mountPane($)
+  expect(await heads(ui)).toContain('◐ checker Sonnet 5.5:high  c/dddddddddddd')
+  await ui.unmount()
+  // Under its task the block is 2 cells in: 42 columns leave the directory 13 cells, cut
+  // from its start; 30 leave it none.
+  ui = await mountRows($, 30, 42)
+  expect(await heads(ui)).toContain('◐ checker Sonnet 5.5:high  …dddddddddddd')
+  await ui.unmount()
+  ui = await mountRows($, 30, 30)
+  expect(await heads(ui)).toContain('◐ checker Sonnet 5.5:high')
+  await ui.unmount()
+
+  // An isolated agent, by its definition or by the call: its worktree is on no event.
+  await $.agent.spawn({ prompt: 'p', subagentType: 'isolated', description: '#3 Def' } as never)
+  await $.tool.call({ tool: 'Agent', prompt: 'p', description: '#4 Call', subagent_type: 'explorer', isolation: 'worktree', tool_use_id: 'tu-4' } as never)
+  // In a session the spawn runs inside that call; here it follows it, under the same tool_use_id.
+  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: '#4 Call', tool_use_id: 'tu-4' } as never)
+  await step($, 'a4', 'medium')
+  ui = await mountRows($, 40)
+  expect(await heads(ui)).toContain('◐ isolated Sonnet 5.5  worktree')
+  expect(await heads(ui)).toContain('◐ explorer Sonnet 5.5:medium  worktree')
+})
+
+test('a running agent whose only task is completed with its frozen run is drawn under Other', async ($, on) => {
+  agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Build', description: 'd' })
+  await spawn($, '#1 Build it')
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
+  // a1 still runs (a resume by SendMessage looks the same) and holds only the frozen run.
+  const ui = await mountPane($)
+  expect(await ui.find({ key: 'pane-agent:a1' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
+})
+
+test('an agent whose claimed task was deleted is drawn under Other', async ($, on) => {
+  agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Build', description: 'd' })
+  await spawn($, '#1 Build it')
+  expect(await listOf($)).toContain('(owner: a1)')
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'deleted' })
+  const ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
+  expect(await ui.find({ key: 'pane-agent:a1' })).toBeDefined()
+})
+
+test('Other at the 44-column dock: a long type and a directory leave no row wider than 44 cells', async ($, on) => {
+  agentStub(on)
+  await $.session.start(START)
+  await $.agent.spawn({ prompt: 'p', subagentType: 'a-very-long-subagent-type-name', description: `#9 ${'x'.repeat(80)}`, cwd: '/a/b/c/dddddddddddd' } as never)
+  const ui = await mountRows($, 40, 44)
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
+  // The head row is what this layout cuts to fit; the description row is truncated by the renderer.
+  const heads = (await ui.findAll({ type: 'Text', text: /^◐ a-very/ })).map(t => String(t.text))
+  expect(heads).toHaveLength(1)
+  expect(cells(heads[0]!)).toBeLessThanOrEqual(44)
+})
+
+test('an agent that claimed task N by #N and still runs when N completes is drawn once, under Other', async ($, on) => {
+  agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Build', description: 'd' })
+  await spawn($, '#1 Build it')
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
+  const ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
+  expect(await ui.findAll({ key: 'pane-agent:a1' })).toHaveLength(1)
+})
+
+test('the same under the [open] filter, which hides the completed task', async ($, on) => {
+  agentStub(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Build', description: 'd' })
+  await spawn($, '#1 Build it')
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
+  const ui = await mountPane($)
+  await ui.press({ key: 'filter-open' })
+  expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
+  expect(await ui.findAll({ key: 'pane-agent:a1' })).toHaveLength(1)
+})

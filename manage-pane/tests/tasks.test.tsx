@@ -1,30 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { START, CREATE, UPDATE, LIST, stub, mountPane, said, created, agentStub, mountRows, done, spawn, opening, prompt, rows } from './helpers'
 
-test('task_create’s description says Agent dispatches track themselves and tells of the `#N` claim; task_update’s of reassigning', async ($, on) => {
-  const { specText } = stub(on)
-  await $.session.start(START)
-  expect(specText[0]).toMatch(/^Agent dispatches are tracked automatically; use these only for an optional up-front list/)
-  expect(specText[0]).toContain('An Agent description starting `#3 ` claims task 3.')
-  expect(specText[1]).toContain('`owner` reassigns ("" clears).')
-  // The auto-tracking sentence costs ~90 characters once and saves a task call per dispatch.
-  expect(specText.join('').length).toBeLessThan(1170)
-})
-
-test('with a language set, task_create and task_update ask for subject and activeForm in it; task_list does not',async ($, on) => {
-  const { specText } = stub(on, { language: 'Korean' })
-  await $.session.start(START)
-  const asked = ' Write subject and activeForm in Korean.'
-  expect([specText[0]!.includes(asked), specText[1]!.includes(asked), specText[2]!.includes(asked)]).toEqual([true, true, false])
-  expect(specText.join('').length).toBeLessThan(1270)
-})
-
-test('with no language set, no tool spec names a language', async ($, on) => {
-  const { specText } = stub(on)
-  await $.session.start(START)
-  expect(specText.join('')).not.toContain('Write subject and activeForm')
-})
-
 test('task_create takes several tasks as `tasks`: numbered in order, all or nothing', async ($, on) => {
   const { json } = stub(on)
   await $.session.start(START)
@@ -71,24 +47,6 @@ test('an unknown id is a tool error that changes nothing', async ($, on) => {
   expect(said(await $.tool.call({ tool: LIST }))).toBe('#1 [pending] Only')
   expect(writes.length).toBe(before)
   expect(said(await $.tool.call({ tool: LIST }))).toBe('#1 [pending] Only')
-})
-
-test('a stored task whose id is not decimal is not read back', async ($, on) => {
-  stub(on, {
-    store: {
-      'board:sid-1': {
-        at: 1,
-        lastId: 0,
-        tasks: [
-          { id: 'abc', subject: 'Bad', description: '', status: 'pending', blocks: [], blockedBy: [] },
-          { id: '2', subject: 'Good', description: '', status: 'pending', blocks: [], blockedBy: [] },
-        ],
-      },
-    },
-  })
-  await $.session.start(START)
-  expect(said(await $.tool.call({ tool: LIST }))).toBe('#2 [pending] Good')
-  expect(said(await $.tool.call({ tool: CREATE, subject: 'Next', description: '' }))).toBe(created(['3', 'Next']))
 })
 
 test('an in-progress mark blinks while a task is in progress and rests once none is', async ($, on) => {

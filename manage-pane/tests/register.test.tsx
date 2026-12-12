@@ -1,9 +1,9 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { START, HOME, CREATE, UPDATE, LIST, stub, mountPane, said, created, SID2_BOARD, done, instructionStub, reminder, rows, agentStub, spawn, step, report, listOf, AGENT_DONE } from './helpers'
 import { PANE_PROPS, inverseTasks, mountRows, selection } from './helpers'
+import type { StoredBoard } from './helpers'
 // The test host's timer; the only way to let a held store write go while a swap waits on it.
 declare const setTimeout: (f: () => void, ms: number) => unknown
-import type { StoredBoard } from './helpers'
 
 // ---- a subagent's task, driven by the engine's events alone ----
 
@@ -204,16 +204,6 @@ test('a SendMessage to a named agent reopens its task; after /clear the name res
   expect(await listOf($)).toBe('No open tasks (1 completed).')
 })
 
-test('built-in tool descriptions stay as they are; task_create teaches the `#N` claim and replaces the built-in task tools', async ($, on) => {
-  const { specText } = stub(on)
-  on('tool.describe', ($, e) => ({ description: e.description }))
-  await $.session.start(START)
-  expect((await $.tool.describe({ tool: 'Agent', description: 'Launch an agent.' })).description).toBe('Launch an agent.')
-  expect((await $.tool.describe({ tool: 'Bash', description: 'Run a command.' })).description).toBe('Run a command.')
-  expect(specText[0]).toContain('An Agent description starting `#3 ` claims task 3.')
-  expect(specText[0]).toContain('not TaskCreate/TaskUpdate/TodoWrite')
-})
-
 test('create, update and delete keep the list in the store alone: no file write, no tasks-directory read, no process', async ($, on) => {
   const cli = `${HOME}/.claude/tasks/sid-1`
   const { files, writes, reads, argvs, json, storeSets } = stub(on, { files: { [`${cli}/5.json`]: '{}', [`${cli}/.highwatermark`]: '7' } })
@@ -239,35 +229,6 @@ test('on a Windows home with no HOME, a list runs no process and leaves no file,
   expect(argvs).toEqual([])
   expect(writes).toEqual([])
   expect([...files.keys()].filter(p => p.endsWith('.tmp'))).toEqual([])
-})
-
-test('the three tools are registered in front with the built-ins’ required fields, kept small', async ($, on) => {
-  const { registered, specText } = stub(on)
-  await $.session.start(START)
-  expect(registered.map(({ traits: _, ...r }) => r)).toEqual([
-    // subject is required per entry: at the top level or in each of `tasks`.
-    { name: 'task_create', isDeferred: false, required: undefined },
-    // taskId is required per entry: a call carries it at the top level or in each of `updates`.
-    { name: 'task_update', isDeferred: false, required: undefined },
-    // Deferred: the pane shows the list; the model needs it only after a compaction.
-    { name: 'task_list', isDeferred: true, required: undefined },
-  ])
-  // Only task_list changes nothing, so it alone may run beside other calls and in plan mode.
-  expect(registered.map(r => [r.traits.isReadOnly, r.traits.isConcurrencySafe])).toEqual([
-    [undefined, undefined],
-    [undefined, undefined],
-    [true, true],
-  ])
-  // The engine keeps a title of 64 characters at most and a whenToUse of 400.
-  expect(registered.map(r => r.traits.title)).toEqual(['Create tasks', 'Update tasks', 'List tasks'])
-  for (const r of registered) expect(String(r.traits.whenToUse).length).toBeLessThan(400)
-  expect(String(registered[2]!.traits.whenToUse)).toContain('compaction')
-  // Descriptions plus schemas stay small: `updates` and `tasks` cost ~100 characters each
-  // once and save a whole tool call per batched update or create; the result's JSON shape ~45;
-  // the line that Agent dispatches are tracked automatically ~90.
-  expect(specText.join('').length).toBeLessThan(1170)
-  // The spec teaches the `#N` claim.
-  expect(specText.join('')).toContain('starting `#3 ` claims task 3')
 })
 
 test('create → update → list: the pane, the tool results and the store agree', async ($, on) => {
@@ -418,76 +379,6 @@ test('with the language set to Korean, /pane and its command description still r
   expect(await $.command.run({ command: 'pane' })).toMatchObject({ text: 'Pane closed.' })
 })
 
-test('a store entry past the newest 50 sessions is dropped after start; the rest stay', async ($, on) => {
-  const clock = mock.clock(on, { now: 0 })
-  const old: Record<string, unknown> = {}
-  for (let i = 0; i < 52; i++) old[`board:s${i}`] = { at: 1000 + i, lastId: 0, tasks: [] }
-  const { store } = stub(on, { store: { ...old, weekly: 1 } })
-  await $.session.start(START)
-  // Off the start's path: nothing is dropped until the clock moves.
-  expect(store.has('board:s0')).toBe(true)
-  await clock.advance(1)
-  expect(store.has('board:s0')).toBe(false)
-  expect(store.has('board:s1')).toBe(false)
-  expect(store.has('board:s2')).toBe(true)
-  expect(store.has('board:s51')).toBe(true)
-  expect(store.has('weekly')).toBe(true)
-})
-
-test('pruning never drops the current session’s list, even the oldest', async ($, on) => {
-  const clock = mock.clock(on, { now: 0 })
-  const old: Record<string, unknown> = {
-    'board:sid-1': { at: 1, lastId: 1, tasks: [{ id: '1', subject: 'Mine', description: '', status: 'pending', blocks: [], blockedBy: [] }] },
-  }
-  for (let i = 0; i < 51; i++) old[`board:s${i}`] = { at: 1000 + i, lastId: 0, tasks: [] }
-  const { store, boards } = stub(on, { store: old })
-  await $.session.start(START)
-  await clock.advance(1)
-  expect(store.has('board:sid-1')).toBe(true)
-  // 52 lists keep 50: the two oldest others go in its place.
-  expect(store.has('board:s0')).toBe(false)
-  expect(store.has('board:s1')).toBe(false)
-  expect(store.has('board:s2')).toBe(true)
-  expect(boards()).toHaveLength(50)
-  expect(said(await $.tool.call({ tool: LIST }))).toBe('#1 [pending] Mine')
-})
-
-test('a store that refuses a write is pruned to 25 lists and written once more', async ($, on) => {
-  const old: Record<string, unknown> = {}
-  for (let i = 0; i < 40; i++) old[`board:s${i}`] = { at: 1000 + i, lastId: 0, tasks: [] }
-  const { store, boards, json, toasts } = stub(on, { store: old, boardCap: 30 })
-  await $.session.start(START)
-  expect(said(await $.tool.call({ tool: CREATE, subject: 'Saved', description: '' }))).toBe(created(['1', 'Saved']))
-  expect(json('sid-1', '1')).toMatchObject({ subject: 'Saved' })
-  expect(boards()).toHaveLength(26)
-  expect(store.has('board:s14')).toBe(false)
-  expect(store.has('board:s15')).toBe(true)
-  // The person hears of the dropped lists on one keyed bar line.
-  expect(toasts).toEqual([{ text: "Task store full: older sessions' lists dropped", key: 'store-full', place: 'bar' }])
-})
-
-test('a store that still refuses after pruning says the list was not saved; a -p run says nothing', async ($, on) => {
-  const { toasts } = stub(on, { boardCap: -1 })
-  await $.session.start(START)
-  await $.tool.call({ tool: CREATE, subject: 'Lost', description: '' })
-  expect(toasts.map(x => x.text)).toEqual(['Task store full: this list was not saved'])
-  await $.session.start({ ...START, isInteractive: false })
-  await $.tool.call({ tool: CREATE, subject: 'Lost too', description: '' })
-  expect(toasts).toHaveLength(1)
-})
-
-test('a write another process lands between this one’s read and write is merged in, not written over', async ($, on) => {
-  const { store, landAfterRead } = stub(on)
-  await $.session.start(START)
-  await $.tool.call({ tool: CREATE, subject: 'One', description: '' })
-  const theirs = { at: 2, lastId: 1, tasks: [{ id: '1', subject: 'One renamed', description: '', status: 'pending', blocks: [], blockedBy: [] }] }
-  // The create reads the store twice: the ids minted so far, then the copy it merges into.
-  landAfterRead('board:sid-1', 2, theirs)
-  expect(said(await $.tool.call({ tool: CREATE, subject: 'Two', description: '' }))).toBe(created(['2', 'Two']))
-  expect((store.get('board:sid-1') as StoredBoard).tasks.map(x => x.subject)).toEqual(['One renamed', 'Two'])
-  expect(said(await $.tool.call({ tool: LIST }))).toBe('#1 [pending] One renamed\n#2 [pending] Two')
-})
-
 test('a /resume, which runs no session.start, gets its list back on the next main-loop turn', async ($, on) => {
   const { session } = stub(on, { store: SID2_BOARD })
   instructionStub(on)
@@ -500,27 +391,6 @@ test('a /resume, which runs no session.start, gets its list back on the next mai
   ui = await mountPane($)
   expect(await ui.find({ type: 'Text', text: 'Resumed work' })).toBeDefined()
   expect(said(await $.tool.call({ tool: CREATE, subject: 'Next', description: '' }))).toBe(created(['4', 'Next']))
-})
-
-test('a write keeps the tasks another process of the session stored, and drops what it deleted', async ($, on) => {
-  const { store } = stub(on)
-  await $.session.start(START)
-  await $.tool.call({ tool: CREATE, tasks: [{ subject: 'One' }, { subject: 'Two' }] })
-  // The other process created #3, renamed #2 and deleted #1 since this one last wrote.
-  store.set('board:sid-1', {
-    at: 2,
-    lastId: 3,
-    deleted: ['1'],
-    tasks: [
-      { id: '2', subject: 'Two renamed', description: '', status: 'pending', blocks: [], blockedBy: [] },
-      { id: '3', subject: 'Theirs', description: '', status: 'pending', blocks: [], blockedBy: [] },
-    ],
-  })
-  expect(said(await $.tool.call({ tool: CREATE, subject: 'Mine', description: '' }))).toBe(created(['4', 'Mine']))
-  expect(said(await $.tool.call({ tool: LIST }))).toBe('#2 [pending] Two renamed\n#3 [pending] Theirs\n#4 [pending] Mine')
-  // A task this process changes is its own version.
-  await $.tool.call({ tool: UPDATE, taskId: '3', status: 'completed' })
-  expect((store.get('board:sid-1') as StoredBoard).tasks.find(x => x.id === '3')).toMatchObject({ status: 'completed' })
 })
 
 test('a non-interactive session opens no pane, at start or at a list’s first task; a subagent’s call shares the one list', async ($, on) => {
@@ -640,153 +510,4 @@ test('a /resume or /clear swaps the conversation only once the queued task write
   await $.session.load({ messages: [] }).catch(() => undefined)
   expect(json('sid-1', '1')).toMatchObject({ subject: 'In flight' })
   await call
-})
-
-test('above a subagent’s permission prompt, one line names the task it works; a main-loop ask draws none', async ($, on) => {
-  agentStub(on)
-  let reached: () => void = () => undefined
-  const isReached = new Promise<void>(resolve => (reached = resolve))
-  let release: () => void = () => undefined
-  const held = new Promise<void>(resolve => (release = resolve))
-  on('tool.call', { tool: 'Write' }, async () => {
-    reached()
-    await held
-    return { result: 'ok' } as never
-  })
-  await $.session.start(START)
-  await spawn($, 'Fix the parser')
-  const call = $.tool.call({ tool: 'Write', file_path: '/x', content: '', agentId: 'a1', tool_use_id: 'tu-1' } as never)
-  await isReached
-  const ask = (id: string) => $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Ask', requestId: `site:ask:${id}`, props: { tool: 'Write', input: {}, tool_use_id: id } } as never)
-  let ui = await ask('tu-1')
-  expect(await ui.find({ type: 'Text', text: 'For task #1 Fix the parser' })).toBeDefined()
-  await ui.unmount()
-  ui = await ask('tu-main')
-  expect(await ui.find({ type: 'Text', text: /^For task/ })).toBeUndefined()
-  await ui.unmount()
-  release()
-  await call
-  // The call is over: its id names no agent any more.
-  ui = await ask('tu-1')
-  expect(await ui.find({ type: 'Text', text: /^For task/ })).toBeUndefined()
-})
-
-// ---- the Task tab's selection, as the pane draws and clears it (the keys are tests/select's planKey) ----
-
-const THREE = [{ subject: 'One' }, { subject: 'Two' }, { subject: 'Three' }]
-
-test('the selected task shows its full subject and its owner and links under its line; its activeForm line follows', async ($, on) => {
-  mock.clock(on, { now: 0 })
-  stub(on)
-  const sel = selection(on)
-  await $.session.start(START)
-  const long = 'Rewrite the parser so that nested blocks keep their own span'
-  await $.tool.call({ tool: CREATE, tasks: [{ subject: 'First' }, { subject: long, status: 'in_progress', activeForm: 'Rewriting' }] })
-  await $.tool.call({ tool: UPDATE, taskId: '2', owner: 'a9', addBlockedBy: ['1'] })
-  sel.pick('2')
-  const ui = await $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Pane', requestId: 'manage-pane', props: { ...PANE_PROPS, bodyColumns: 44 } })
-  const block = await ui.find({ key: 'pane-selected:2' })
-  expect(block).toBeDefined()
-  const texts = (await ui.findAll({ type: 'Text', text: /\S/ })).map(x => x.text)
-  const at = texts.indexOf('  owner: a9; blocked by: #1')
-  expect(at).toBeGreaterThan(1)
-  expect(texts.slice(at - 2, at)).toEqual(['  Rewrite the parser so that nested blocks', '  keep their own span'])
-  expect(texts[at + 1]).toBe('  Rewriting')
-  expect(await inverseTasks(ui)).toEqual(['2'])
-})
-
-test('a selected task hidden by [open] is drawn unselected and cleared, so [all] does not bring it back', async ($, on) => {
-  const clock = mock.clock(on, { now: 0 })
-  const s = stub(on)
-  const sel = selection(on)
-  await $.session.start(START)
-  await $.tool.call({ tool: CREATE, tasks: THREE })
-  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
-  sel.pick('1')
-  const ui = await mountPane($)
-  expect(await inverseTasks(ui)).toEqual(['1'])
-  const sets = s.storeSets.length
-  await ui.press({ key: 'filter-open' })
-  expect(await inverseTasks(ui)).toEqual([])
-  await clock.advance(1)
-  expect(sel.id).toBe(null)
-  await ui.press({ key: 'filter-all' })
-  expect(await inverseTasks(ui)).toEqual([])
-  // A view only: the list and the store are as they were.
-  expect(s.storeSets.length).toBe(sets)
-  expect(await listOf($)).toBe('#2 [pending] Two\n#3 [pending] Three\n(1 completed, not listed)')
-})
-
-test('a selected task deleted is no longer selected', async ($, on) => {
-  const clock = mock.clock(on, { now: 0 })
-  stub(on)
-  const sel = selection(on)
-  await $.session.start(START)
-  await $.tool.call({ tool: CREATE, tasks: THREE })
-  sel.pick('2')
-  await $.tool.call({ tool: UPDATE, taskId: '2', status: 'deleted' })
-  const ui = await mountPane($)
-  expect(await inverseTasks(ui)).toEqual([])
-  expect(await ui.find({ key: 'pane-selected:2' })).toBeUndefined()
-  await clock.advance(1)
-  expect(sel.id).toBe(null)
-})
-
-test('a switch to the Prompt tab, a /clear or a /resume drops the selection', async ($, on) => {
-  mock.clock(on, { now: 0 })
-  stub(on)
-  const sel = selection(on)
-  await $.session.start(START)
-  await $.tool.call({ tool: CREATE, tasks: THREE })
-  sel.pick('1')
-  const ui = await mountPane($)
-  await ui.press({ key: 'pane-tab:prompt' })
-  expect(sel.id).toBe(null)
-  await ui.press({ key: 'pane-tab:task' })
-  expect(await inverseTasks(ui)).toEqual([])
-  for (const reason of ['clear', 'resume'] as const) {
-    sel.pick('1')
-    await $.session.end({ reason } as never)
-    expect(sel.id).toBe(null)
-  }
-})
-
-test('the window under the header keeps the selected task in view while a follow holds', async ($, on) => {
-  mock.clock(on, { now: 0 })
-  stub(on)
-  const sel = selection(on)
-  await $.session.start(START)
-  await $.tool.call({ tool: CREATE, tasks: Array.from({ length: 10 }, (_, i) => ({ subject: `Task ${i + 1}` })) })
-  // The model's follow would bring task 9 into view; the selected task 2 wins.
-  await $.tool.call({ tool: UPDATE, taskId: '9', status: 'in_progress' })
-  sel.pick('2')
-  const ui = await mountRows($, 6)
-  expect(await inverseTasks(ui)).toEqual(['2'])
-  expect(await ui.find({ key: 'pane-selected:2' })).toBeDefined()
-  expect(await ui.find({ key: 'pane-task:9' })).toBeUndefined()
-  await ui.unmount()
-  sel.pick('8')
-  const low = await mountRows($, 6)
-  expect(await low.find({ key: 'pane-selected:8' })).toBeDefined()
-  expect(await low.find({ key: 'pane-task:1' })).toBeUndefined()
-})
-
-test('another surface draws no selection: no inverse row and no details block', async ($, on) => {
-  mock.clock(on, { now: 0 })
-  stub(on)
-  const sel = selection(on)
-  await $.session.start(START)
-  await $.tool.call({ tool: CREATE, tasks: THREE })
-  sel.pick('1')
-  const term = await mountPane($)
-  expect(await inverseTasks(term)).toEqual(['1'])
-  // Padded to the pane's width, so the inverse runs across the row.
-  expect((await term.find({ type: 'Text', text: /^○ #1 One/ }))?.text).toBe('○ #1 One'.padEnd(PANE_PROPS.bodyColumns))
-  for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
-    const ui = await $.ui.mount({ plugin: 'manage-pane', surface, component: 'Pane', requestId: 'manage-pane', props: PANE_PROPS })
-    expect(await inverseTasks(ui)).toEqual([])
-    expect(await ui.find({ key: 'pane-selected:1' })).toBeUndefined()
-    await ui.unmount()
-  }
-  expect(await inverseTasks(term)).toEqual(['1'])
 })
