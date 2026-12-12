@@ -1,11 +1,11 @@
 # jackok-mods — locating the code to change
 
-Each mod's code is in `<mod>/hooks/` (`manage-pane`, `state`, `handoff`); `<mod>/tests/` holds one test file per module. The largest files are `manage-pane/hooks/register.tsx` (895 lines), `state/hooks/register.tsx` (661) and `handoff/hooks/register.tsx` (631).
+Each mod's code is in `<mod>/hooks/` (`manage-pane`, `state`, `handoff`); `<mod>/tests/` holds one test file per module. The largest files are `manage-pane/hooks/register.tsx` (895 lines), `state/hooks/register.tsx` (661), `state/hooks/band.tsx` (465) and `handoff/hooks/register.tsx` (443).
 
 ## Search first, then read the range
 
 1. **Search for the symbol; do not browse the mod.** `rg -n '<symbol>' <mod>/hooks`.
-2. **Open the file at the hit** with `offset`/`limit` — a `register.tsx` is 600–1050 lines.
+2. **Open the file at the hit** with `offset`/`limit` — a `register.tsx` is 440–900 lines.
 3. **Then ask which document governs it.** `docs/code-map.md` maps each exported symbol to its ONE owning doc section. Search finds the code; only the map finds the document a change to that code must keep true.
 
 The map's `path:line` drifts with every edit: a hint, never an anchor. Non-exported helpers, the `on()` hooks, `types/` and `tests/` are outside the map by design.

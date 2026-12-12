@@ -1,5 +1,5 @@
 // Every string the person reads. English whatever Claude Code's `language` setting says;
-// only a card's own text follows that setting (toolsFor in ./cards). What the model reads
+// only a card's own text follows that setting (toolsFor in ./spec). What the model reads
 // (tool specs and results) is English too.
 
 export const t = {

@@ -191,45 +191,62 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `parseGitStatus` | state/hooks/derive.ts:30 | README.md § state | parses git status output into HUD git state |
 | `cells` | handoff/hooks/cells.ts:22 | — | splits text into terminal cell widths |
 | `headFit` | handoff/hooks/cells.ts:29 | — | fits a prefix of text into a cell budget |
-| `DIR` | handoff/hooks/cards.tsx:11 | — | handoff card directory name |
-| `CLOSED_DIR` | handoff/hooks/cards.tsx:12 | — | closed handoff card directory name |
-| `STALE_DAYS` | handoff/hooks/cards.tsx:13 | — | staleness threshold in days |
-| `BAND_MAX` | handoff/hooks/cards.tsx:14 | — | maximum cards shown in band |
-| `BAND_WINDOW` | handoff/hooks/cards.tsx:16 | — | visible window size of band list |
-| `MARK` | handoff/hooks/cards.tsx:19 | — | status marker glyph map |
-| `CLOSED_MARK` | handoff/hooks/cards.tsx:20 | — | closed-card marker glyph |
-| `windowStart` | handoff/hooks/cards.tsx:23 | — | clamps band scroll offset |
-| `TITLE_CELLS` | handoff/hooks/cards.tsx:27 | README.md § handoff | title width budget |
-| `NEXT_CELLS` | handoff/hooks/cards.tsx:28 | README.md § handoff | next-step width budget |
-| `tooWide` | handoff/hooks/cards.tsx:31 | README.md § handoff | checks a title or next field against its width budget |
-| `TOOLS` | handoff/hooks/cards.tsx:40 | README.md § handoff | tool definitions table |
-| `toolsFor` | handoff/hooks/cards.tsx:81 | README.md § handoff | selects tool definitions for a language |
-| `str` | handoff/hooks/cards.tsx:88 | — | trims unknown input to a non-empty string |
-| `asStatus` | handoff/hooks/cards.tsx:90 | — | narrows unknown value to a card status |
-| `oneLine` | handoff/hooks/cards.tsx:93 | — | collapses text to a single line |
-| `expandHome` | handoff/hooks/cards.tsx:99 | — | expands home-relative path |
-| `tildify` | handoff/hooks/cards.tsx:102 | — | shortens home path to tilde form |
-| `isAbsolute` | handoff/hooks/cards.tsx:107 | — | tests whether path is absolute |
-| `rootOf` | handoff/hooks/cards.tsx:114 | — | extracts project root from command output |
-| `isNoProject` | handoff/hooks/cards.tsx:128 | README.md § handoff | tests whether root is home or filesystem root |
-| `docPlan` | handoff/hooks/cards.tsx:138 | README.md § handoff | plans where a handoff document is written |
-| `freeName` | handoff/hooks/cards.tsx:164 | README.md § handoff | picks a file name not already taken |
-| `parseCard` | handoff/hooks/cards.tsx:191 | — | parses a handoff card from file text |
-| `cardText` | handoff/hooks/cards.tsx:229 | — | serializes a handoff card to text |
-| `slugify` | handoff/hooks/cards.tsx:244 | README.md § handoff | turns a title into a file slug |
-| `isSlug` | handoff/hooks/cards.tsx:252 | — | tests a string is a valid slug |
-| `slugOf` | handoff/hooks/cards.tsx:254 | — | derives slug from card file name |
-| `findCard` | handoff/hooks/cards.tsx:257 | — | finds a card by key |
-| `freshFile` | handoff/hooks/cards.tsx:262 | — | builds a new card file name |
-| `withDocLine` | handoff/hooks/cards.tsx:273 | — | inserts or replaces the document line in card text |
-| `today` | handoff/hooks/cards.tsx:285 | — | formats the current date |
-| `cardAge` | handoff/hooks/cards.tsx:306 | — | computes card age in days |
-| `isStale` | handoff/hooks/cards.tsx:308 | — | tests whether a card is stale |
-| `ordered` | handoff/hooks/cards.tsx:311 | — | orders cards for display |
-| `cardPath` | handoff/hooks/cards.tsx:319 | — | joins directory and card file name |
-| `contextText` | handoff/hooks/cards.tsx:329 | README.md § handoff | renders cards as context text |
-| `listText` | handoff/hooks/cards.tsx:339 | — | renders the card list text |
-| `register` | handoff/hooks/register.tsx:369 | README.md § handoff | registers hook handlers with the host |
+| `DIR` | handoff/hooks/cards.tsx:9 | — | handoff card directory name |
+| `CLOSED_DIR` | handoff/hooks/cards.tsx:10 | — | closed handoff card directory name |
+| `STALE_DAYS` | handoff/hooks/cards.tsx:11 | — | staleness threshold in days |
+| `BAND_MAX` | handoff/hooks/cards.tsx:12 | — | maximum cards shown in band |
+| `BAND_WINDOW` | handoff/hooks/cards.tsx:14 | — | visible window size of band list |
+| `MARK` | handoff/hooks/cards.tsx:17 | — | status marker glyph map |
+| `CLOSED_MARK` | handoff/hooks/cards.tsx:18 | — | closed-card marker glyph |
+| `windowStart` | handoff/hooks/cards.tsx:21 | — | clamps band scroll offset |
+| `TITLE_CELLS` | handoff/hooks/spec.ts:8 | README.md § handoff | title width budget |
+| `NEXT_CELLS` | handoff/hooks/spec.ts:9 | README.md § handoff | next-step width budget |
+| `tooWide` | handoff/hooks/spec.ts:12 | README.md § handoff | checks a title or next field against its width budget |
+| `TOOLS` | handoff/hooks/spec.ts:21 | README.md § handoff | tool definitions table |
+| `toolsFor` | handoff/hooks/spec.ts:62 | README.md § handoff | selects tool definitions for a language |
+| `str` | handoff/hooks/cards.tsx:23 | — | trims unknown input to a non-empty string |
+| `asStatus` | handoff/hooks/cards.tsx:25 | — | narrows unknown value to a card status |
+| `oneLine` | handoff/hooks/cards.tsx:28 | — | collapses text to a single line |
+| `expandHome` | handoff/hooks/cards.tsx:34 | — | expands home-relative path |
+| `tildify` | handoff/hooks/cards.tsx:37 | — | shortens home path to tilde form |
+| `isAbsolute` | handoff/hooks/cards.tsx:42 | — | tests whether path is absolute |
+| `rootOf` | handoff/hooks/cards.tsx:49 | — | extracts project root from command output |
+| `isNoProject` | handoff/hooks/cards.tsx:63 | README.md § handoff | tests whether root is home or filesystem root |
+| `docPlan` | handoff/hooks/cards.tsx:73 | README.md § handoff | plans where a handoff document is written |
+| `freeName` | handoff/hooks/cards.tsx:99 | README.md § handoff | picks a file name not already taken |
+| `parseCard` | handoff/hooks/cards.tsx:126 | — | parses a handoff card from file text |
+| `cardText` | handoff/hooks/cards.tsx:164 | — | serializes a handoff card to text |
+| `slugify` | handoff/hooks/cards.tsx:179 | README.md § handoff | turns a title into a file slug |
+| `isSlug` | handoff/hooks/cards.tsx:187 | — | tests a string is a valid slug |
+| `slugOf` | handoff/hooks/cards.tsx:189 | — | derives slug from card file name |
+| `findCard` | handoff/hooks/cards.tsx:192 | — | finds a card by key |
+| `freshFile` | handoff/hooks/cards.tsx:197 | — | builds a new card file name |
+| `withDocLine` | handoff/hooks/cards.tsx:208 | — | inserts or replaces the document line in card text |
+| `today` | handoff/hooks/cards.tsx:220 | — | formats the current date |
+| `cardAge` | handoff/hooks/cards.tsx:241 | — | computes card age in days |
+| `isStale` | handoff/hooks/cards.tsx:243 | — | tests whether a card is stale |
+| `ordered` | handoff/hooks/cards.tsx:246 | — | orders cards for display |
+| `cardPath` | handoff/hooks/cards.tsx:254 | — | joins directory and card file name |
+| `contextText` | handoff/hooks/cards.tsx:264 | README.md § handoff | renders cards as context text |
+| `listText` | handoff/hooks/cards.tsx:274 | — | renders the card list text |
+| `register` | handoff/hooks/register.tsx:181 | README.md § handoff | registers hook handlers with the host |
+| `homeOf` | handoff/hooks/workspace.ts:11 | — | reads the home folder from HOME or USERPROFILE |
+| `RUN_LIMIT` | handoff/hooks/workspace.ts:17 | — | time limit for one git run |
+| `where` | handoff/hooks/workspace.ts:25 | README.md § handoff | resolves the workspace root from git or the session directory |
+| `GIT_SLOW` | handoff/hooks/workspace.ts:47 | — | deny text when git timed out |
+| `baseName` | handoff/hooks/workspace.ts:49 | — | last path segment |
+| `loadAll` | handoff/hooks/workspace.ts:54 | — | reads every card in the workspace card folder |
+| `reread` | handoff/hooks/workspace.ts:72 | — | reads one card again with its file version |
+| `exists` | handoff/hooks/workspace.ts:79 | — | tests a path exists, false on error |
+| `dirtyCount` | handoff/hooks/workspace.ts:85 | README.md § handoff | counts uncommitted changes outside the card folder |
+| `unignoredNote` | handoff/hooks/workspace.ts:94 | README.md § handoff | note for a card folder git does not ignore |
+| `moveInto` | handoff/hooks/closing.ts:20 | README.md § handoff | moves a file into a folder under a free name, never overwriting |
+| `retireDoc` | handoff/hooks/closing.ts:39 | README.md § handoff | moves a closed card's doc into the closed folder |
+| `HOOK_LIMIT_MS` | handoff/hooks/queue.ts:9 | — | hook time limit when the engine gives no budget |
+| `QUEUE_MARGIN_MS` | handoff/hooks/queue.ts:10 | — | margin kept before the hook limit |
+| `QUEUED` | handoff/hooks/queue.ts:11 | — | deny text for a card call that waited too long |
+| `setInteractive` | handoff/hooks/queue.ts:17 | — | sets whether the queue may start timers |
+| `serially` | handoff/hooks/queue.ts:25 | — | runs card calls one at a time with a time bound |
 | `isWindowsPath` | handoff/hooks/platform.ts:5 | — | tests for Windows-style path |
 | `slashed` | handoff/hooks/platform.ts:9 | — | normalizes path separators to forward slash |
 | `isUnder` | handoff/hooks/platform.ts:15 | — | tests whether path lies under a root |
