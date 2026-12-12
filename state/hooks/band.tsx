@@ -3,7 +3,7 @@ import type { Elements, RenderSurface } from 'claude-code'
 import type { HudAdvisor, HudGit, HudSnap, HudTool, HudWeekly } from '../types'
 import { cells, fitParts, truncateEnd, truncateStart } from './fit'
 import { displayModel } from './format'
-import { gitRow } from './gitrow'
+import { BREAKDOWN_FORMS, cutBranch, gitParts, gitStatus, statusCells } from './gitrow'
 import { isUnder } from './platform'
 import type { BandLabels } from './strings'
 
@@ -186,11 +186,16 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
   // can be a long ARN) truncates at the end. A short part keeps its width; long ones are cut
   // to a share divided by weight: cwd 2, model 1; one cut below MIN_PART cells is dropped, the
   // cwd first. Too narrow even for the context alone, its optional figures go, the compaction
-  // drop first. The branch sits on the git row above this line.
+  // drop first. The branch follows the cwd, and what changed under it ends the line: its
+  // breakdown is spelled out, then abbreviated, then dropped before the cwd is cut; the
+  // branch is cut last (weights cwd 3, model 2, branch 1). The count never gives way.
   const idText = o.columns < NARROW_COLUMNS ? s.sessionId.slice(0, SHORT_ID) : s.sessionId
   // The id ends the usage row; with no usage row it ends this line instead.
   const hasUsage = usage.length > 0 || wk?.error !== undefined || s.usd !== undefined
-  const room = o.columns - CONTENT_INDENT - (hasUsage ? 0 : ID_GAP + cells(idText))
+  const gp = g === null ? null : gitParts(g, o.labels.git)
+  const base = o.columns - CONTENT_INDENT - (hasUsage ? 0 : ID_GAP + cells(idText))
+  const statusAt = (form: (typeof BREAKDOWN_FORMS)[number]) => (gp === null ? 0 : statusCells(gp, form, o.labels.git))
+  const room = base - statusAt('none')
   const ctxTotal = total !== undefined ? ` (${kPrecise(total)})` : ''
   const ctxAdded = added !== undefined && added > 0 ? ` ▲+${kPrecise(added)}` : ''
   const ctxDrop = delta !== undefined && delta < 0 ? ` ▼${kTokens(delta)}` : ''
@@ -201,13 +206,25 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
   const modelName = displayModel(s.model)
   const modelFull = modelName + (eff !== null ? `:${eff}` : '')
   const cwdFull = cwdLabel(s.cwd, o.home)
-  const [modelW, cwdW] = fitParts(
+  const branchFull = gp === null ? '' : gp.branch + gp.marks
+  const ctxCells = cells(ctxHead + ctxShown.join(''))
+  const natural = ctxCells + SEP_CELLS * (gp === null ? 2 : 3) + cells(modelFull) + cells(cwdFull) + cells(branchFull)
+  const form = BREAKDOWN_FORMS.find(f => natural + statusAt(f) <= base) ?? 'none'
+  const [modelW, cwdW, branchW] = fitParts(
     [
-      { width: cells(modelFull), weight: 1 },
-      { width: cells(cwdFull), weight: 2 },
+      { width: cells(modelFull), weight: 2 },
+      { width: cells(cwdFull), weight: 3 },
+      ...(gp === null ? [] : [{ width: cells(branchFull), weight: 1 }]),
     ],
-    room - cells(ctxHead + ctxShown.join('')),
+    base - statusAt(form) - ctxCells,
     SEP_CELLS,
+  )
+  const BRANCH = gp !== null && branchW !== undefined && branchW >= 0 && (
+    <Box flexShrink={1}>
+      <Text color="magenta" wrap="truncate-end">
+        {cutBranch(gp, branchW)}
+      </Text>
+    </Box>
   )
   const CWD = cwdW !== undefined && cwdW >= 0 && (
     <Box flexShrink={2}>
@@ -226,7 +243,7 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
       </Text>
     </Box>
   )
-  const shrinking = new Set<unknown>([CWD, MODEL])
+  const shrinking = new Set<unknown>([CWD, MODEL, BRANCH])
   type Piece = JSX.Element | false | null | undefined
   const present = (p: Piece): p is JSX.Element => p !== null && p !== false && p !== undefined
   // `a | b | c` from whichever parts are present.
@@ -240,6 +257,13 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
       <Button key="copy-id" plain onPress={p => o.onCopyId(p.surface)}>
         <Text color="cyan">{idText}</Text>
       </Button>
+    </Box>
+  )
+  // The top line's right end: what changed under the branch, then the id when no usage row takes it.
+  const RIGHT = (gp !== null || !hasUsage) && (
+    <Box flexShrink={0}>
+      {gp !== null && gitStatus({ Box, Text }, gp, form, o.labels.git)}
+      {!hasUsage && ID}
     </Box>
   )
 
@@ -321,8 +345,6 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
       {head}
       {/* Rows sit indented under the rule. */}
       <Box flexDirection="column" paddingLeft={CONTENT_INDENT}>
-      {/* The branch and what changed under it lead the rows: ./gitrow.tsx. */}
-      {g !== null && gitRow({ Box, Text }, g, o.columns - CONTENT_INDENT, o.labels.git)}
       <Box justifyContent="space-between">
         <Box flexShrink={1}>
           {joinedFixed([
@@ -336,9 +358,10 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
             </Text>,
             MODEL,
             CWD,
+            BRANCH,
           ])}
         </Box>
-        {!hasUsage && ID}
+        {RIGHT}
       </Box>
       {/* Limits and cost, the id at the right end; the limits give way, never the id. */}
       {hasUsage && (

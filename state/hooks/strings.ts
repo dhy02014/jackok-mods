@@ -25,8 +25,14 @@ export const t = {
     usage: 'usage',
     sub: 'sub',
     subagent: 'subagent',
-    // The git row's right end.
-    git: { clean: 'clean', files: (n: number) => (n === 1 ? '1 file' : `${n} files`) },
+    // The top line's right end: the count, then what kind of change.
+    git: {
+      clean: 'clean',
+      files: (n: number) => (n === 1 ? '1 file' : `${n} files`),
+      staged: 'staged',
+      modified: 'modified',
+      untracked: 'new',
+    },
     // The usage line's labels, by rate-limit kind.
     limits: { five_hour: 'Session', seven_day: 'Weekly', spend_limit: 'Spend' } as Record<string, string>,
   },

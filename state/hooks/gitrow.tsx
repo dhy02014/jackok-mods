@@ -4,72 +4,91 @@ import type { HudGit } from '../types'
 import { MIN_PART, cells, truncateEnd } from './fit'
 import type { BandLabels } from './strings'
 
-// The band's git row: the branch on the left, what changed under it on the right. Pure: no `$`.
+// The git part of the band's top line: the branch rides after the cwd, and what changed
+// under it sits at the line's right end. Pure: no `$`.
 
 type Draw = Pick<Elements[RenderSurface], 'Box' | 'Text'>
 
-// Cells kept between the branch and the count.
-const GAP = 1
+// Cells kept before the count.
+export const GAP = 1
 // Cells between the count and its breakdown.
 const BREAKDOWN_GAP = 2
-// A branch cut below this many cells gives the breakdown's cells back instead.
-const MIN_BRANCH = 8
 
-export type GitRowText = {
-  /** The branch and its ahead/behind marks, already cut to fit. */
-  left: string
+/** How the breakdown is spelled, widest first: `staged 2 · modified 4 · new 1`, `S2 M4 ?1`, or left out. */
+export type BreakdownForm = 'words' | 'short' | 'none'
+export const BREAKDOWN_FORMS: readonly BreakdownForm[] = ['words', 'short', 'none']
+
+export type GitParts = {
+  branch: string
+  /** ` ↑2 ↓1`, empty when in sync. */
+  marks: string
   /** `7 files`, or `clean`. */
   count: string
-  /** `S2`, `M4`, `?1`: staged, unstaged, untracked. A file can be both staged and unstaged. */
-  breakdown: readonly [string, string, string] | null
+  isClean: boolean
+  /** Staged, unstaged and untracked counts; null when clean or stored by a version without them. */
+  counts: readonly [number, number, number] | null
 }
 
-// What the row says in `room` cells. The count never gives way: the branch is cut first, and
-// once it would fall under MIN_BRANCH cells the breakdown goes and the branch gets its cells.
-export const fitGitRow = (g: HudGit, room: number, labels: BandLabels['git']): GitRowText => {
+export const gitParts = (g: HudGit, labels: BandLabels['git']): GitParts => {
   const marks = (g.ahead > 0 ? ' ↑' + g.ahead : '') + (g.behind > 0 ? ' ↓' + g.behind : '')
-  const full = g.branch + marks
   const changed = typeof g.changed === 'number' ? g.changed : 0
   const isClean = changed === 0
-  const count = isClean ? labels.clean : labels.files(changed)
-  // A value stored by a version that counted only `changed` has no breakdown to show.
-  const breakdown: GitRowText['breakdown'] =
+  const counts =
     isClean || g.staged === undefined || g.unstaged === undefined || g.untracked === undefined
       ? null
-      : ['S' + g.staged, 'M' + g.unstaged, '?' + g.untracked]
-  const breakdownCells = breakdown === null ? 0 : BREAKDOWN_GAP + cells(breakdown.join(' '))
-  const cut = (width: number) => {
-    if (cells(full) <= width) return full
-    const name = width - cells(marks)
-    if (name >= MIN_PART) return truncateEnd(g.branch, name) + marks
-    // No room for the marks: a name that fits still ends in `…`, so a hidden mark never reads as in sync.
-    return truncateEnd(g.branch + '…', width)
-  }
-  const withAll = room - GAP - cells(count) - breakdownCells
-  if (breakdown === null || withAll >= Math.min(cells(full), MIN_BRANCH)) return { left: cut(withAll), count, breakdown }
-  return { left: cut(room - GAP - cells(count)), count, breakdown: null }
+      : ([g.staged, g.unstaged, g.untracked] as const)
+  return { branch: g.branch, marks, count: isClean ? labels.clean : labels.files(changed), isClean, counts }
 }
 
-/** One row of exactly `columns` cells at most: the caller passes the band's width less its indent. */
-export const gitRow = ({ Box, Text }: Draw, g: HudGit, columns: number, labels: BandLabels['git']) => {
-  const f = fitGitRow(g, columns, labels)
+/** The branch and its marks in at most `width` cells: the name is cut first, the marks kept while it has room. */
+export const cutBranch = (p: GitParts, width: number) => {
+  const full = p.branch + p.marks
+  if (cells(full) <= width) return full
+  const name = width - cells(p.marks)
+  if (name >= MIN_PART) return truncateEnd(p.branch, name) + p.marks
+  // No room for the marks: a name that fits still ends in `…`, so a hidden mark never reads as in sync.
+  return truncateEnd(p.branch + '…', width)
+}
+
+// Each kind with its count, zero counts left out, in the colors the breakdown draws with.
+const entries = (p: GitParts, form: BreakdownForm, labels: BandLabels['git']) => {
+  if (p.counts === null || form === 'none') return []
+  const kinds = [
+    { n: p.counts[0], word: labels.staged, mark: 'S', color: 'green' as const },
+    { n: p.counts[1], word: labels.modified, mark: 'M', color: 'yellow' as const },
+    { n: p.counts[2], word: labels.untracked, mark: '?', color: undefined },
+  ]
+  return kinds.filter(k => k.n > 0).map(k => ({ text: form === 'words' ? `${k.word} ${k.n}` : k.mark + k.n, color: k.color }))
+}
+
+const separator = (form: BreakdownForm) => (form === 'words' ? ' · ' : ' ')
+
+/** The status text as drawn, for tests and width checks. */
+export const statusText = (p: GitParts, form: BreakdownForm, labels: BandLabels['git']) => {
+  const e = entries(p, form, labels)
+  return p.count + (e.length > 0 ? ' '.repeat(BREAKDOWN_GAP) + e.map(x => x.text).join(separator(form)) : '')
+}
+
+/** Cells the status takes at the line's right end, its leading gap included. */
+export const statusCells = (p: GitParts, form: BreakdownForm, labels: BandLabels['git']) => GAP + cells(statusText(p, form, labels))
+
+/** The right-end status: the count, then its breakdown. Never shrinks; the caller picks a form that fits. */
+export const gitStatus = ({ Box, Text }: Draw, p: GitParts, form: BreakdownForm, labels: BandLabels['git']) => {
+  const e = entries(p, form, labels)
   return (
-    <Box justifyContent="space-between">
-      <Box flexShrink={1}>
-        <Text color="magenta" wrap="truncate-end">
-          {f.left}
+    <Box flexShrink={0} paddingLeft={GAP}>
+      <Text dimColor={p.isClean}>{p.count}</Text>
+      {e.length > 0 && (
+        <Text>
+          {' '.repeat(BREAKDOWN_GAP)}
+          {e.flatMap((x, i) => [
+            ...(i === 0 ? [] : [<Text dimColor>{separator(form)}</Text>]),
+            <Text color={x.color} dimColor={x.color === undefined}>
+              {x.text}
+            </Text>,
+          ])}
         </Text>
-      </Box>
-      <Box flexShrink={0} paddingLeft={GAP}>
-        <Text dimColor={f.count === labels.clean}>{f.count}</Text>
-        {f.breakdown !== null && (
-          <Text>
-            {' '.repeat(BREAKDOWN_GAP)}
-            <Text color="green">{f.breakdown[0]}</Text> <Text color="yellow">{f.breakdown[1]}</Text>{' '}
-            <Text dimColor>{f.breakdown[2]}</Text>
-          </Text>
-        )}
-      </Box>
+      )}
     </Box>
   )
 }

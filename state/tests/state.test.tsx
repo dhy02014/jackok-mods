@@ -37,10 +37,8 @@ const textOf = (n: unknown): string =>
         : ''
 
 // The row under the top line when the cwd is a repo: the branch and what changed.
-const gitLine = (root: unknown) => {
-  const rows = ownPart(root)?.children?.[1]
-  return (isNode(rows) ? rows.children?.[0] : undefined) as Node | undefined
-}
+// The rows under the rule, as text: the top line first.
+const rowTexts = (root: unknown) => ((ownPart(root)?.children?.[1] as Node | undefined)?.children ?? []).map(textOf)
 
 const START = { cwd: '/home/u/proj', surface: 'terminal', isInteractive: true } as const
 
@@ -200,7 +198,6 @@ test('band shows context, model, cwd, git, limits and cost, and leaves tasks to 
     // The git row: the branch and its marks, then the changed files and their breakdown.
     expect(await ui.find({ type: 'Text', text: 'main ↑2' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '1 file' })).toBeDefined()
-    expect(textOf(gitLine(await ui.drawn()))).toBe('main ↑21 file  S0 M1 ?0')
     expect(await ui.find({ type: 'Text', text: 'sid-1' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Session ' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '41%' })).toBeDefined()
@@ -219,12 +216,11 @@ test('band shows context, model, cwd, git, limits and cost, and leaves tasks to 
     // Document order: the rule's title, the cwd, the id ending the usage row, the toggle opening the tools row.
     expect((await ui.findAll({ type: 'Button' })).map(b => b.key)).toEqual(['fold', 'copy-cwd', 'copy-id', 'toggle'])
     expect(await ui.find({ type: 'Text', text: 'id ' })).toBeUndefined()
-    // Row order: git, then context/model/cwd, then limits and cost ending in the id.
-    const rowTexts = ((ownPart(await ui.drawn())?.children?.[1] as Node | undefined)?.children ?? []).map(textOf)
-    expect(rowTexts[0]).toBe('main ↑21 file  S0 M1 ?0')
-    expect(rowTexts[1]?.startsWith('Context 42%')).toBe(true)
-    expect(rowTexts[2]?.startsWith('Session ')).toBe(true)
-    expect(rowTexts[2]?.endsWith('sid-1')).toBe(true)
+    // The top line ends with the branch and, at its right end, what changed; the usage row ends in the id.
+    const rows = rowTexts(await ui.drawn())
+    expect(rows[0]).toBe('Context 42% (84.00k) | Opus 5.5 | ~/proj | main ↑21 file  modified 1')
+    expect(rows[1]?.startsWith('Session ')).toBe(true)
+    expect(rows[1]?.endsWith('sid-1')).toBe(true)
 
     await ui.press({ key: 'toggle' })
     expect(await ui.find({ type: 'Text', text: /Write the HUD/ })).toBeUndefined()
@@ -709,20 +705,21 @@ const SID = '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d'
 const ARN = 'arn:aws:bedrock:us-east-2:123456789012:application-inference-profile/opus-prod'
 
 // The test kit lays nothing out, so shrinking is checked by its parts: what cannot give way
-// (the indent and every flexShrink-0 part) fits the row, and what can truncates. The git row
-// comes first, then this line; the id ends the usage row under it.
+// (the indent, every flexShrink-0 part and the git status at the right end) fits the row, and
+// what can truncates. The id ends the usage row under it.
 const topLine = async (ui: { drawn: () => Promise<unknown> }) => {
   const rows = ownPart(await ui.drawn())?.children?.[1]
   const kids = (isNode(rows) ? rows.children : undefined) ?? []
-  const line = kids[1] as Node | undefined
-  const [parts] = (line?.children ?? []) as Node[]
-  const [, id] = ((kids[2] as Node | undefined)?.children ?? []) as Node[]
+  const line = kids[0] as Node | undefined
+  const [parts, right] = (line?.children ?? []) as Node[]
+  const [, id] = ((kids[1] as Node | undefined)?.children ?? []) as Node[]
   const pieces = (parts?.children ?? []) as Node[]
   const fixed = pieces.filter(p => p.props?.flexShrink === 0)
   const shrinking = pieces.filter(p => typeof p.props?.flexShrink === 'number' && p.props.flexShrink > 0)
-  // The indent and every part: the row's whole width.
-  const lineCells = 2 + cells(textOf(parts))
-  return { fixedCells: 2 + fixed.reduce((n, p) => n + cells(textOf(p)), 0), shrinking, id, lineCells, pieces }
+  // The indent, every part, and the status with its gap: the row's whole width.
+  const lineCells = 2 + cells(textOf(parts)) + cells(textOf(right)) + (right === undefined ? 0 : 1)
+  const fixedCells = 2 + fixed.reduce((n, p) => n + cells(textOf(p)), 0) + cells(textOf(right)) + (right === undefined ? 0 : 1)
+  return { fixedCells, shrinking, id, lineCells, pieces, right }
 }
 
 for (const model of ['claude-opus-5-5', ARN]) {
@@ -744,10 +741,10 @@ for (const model of ['claude-opus-5-5', ARN]) {
     const { fixedCells, shrinking, lineCells } = await topLine(ui)
     expect(fixedCells).toBeLessThanOrEqual(80)
     expect(lineCells).toBeLessThanOrEqual(80)
-    // Model and cwd, each one truncating Text in a shrinking Box. An id the band
-    // cannot parse (`Arn:aws:...`, first letter raised) is cut; the short cwd is not.
+    // Model, cwd and branch, each one truncating Text in a shrinking Box. An id the band
+    // cannot parse (`Arn:aws:...`, first letter raised) is cut; the short cwd and branch are not.
     const [modelText = '', ...rest] = shrinking.map(p => textOf(p))
-    expect(rest).toEqual(['~/proj'])
+    expect(rest).toEqual(['~/proj', 'main ↑2'])
     if (model === ARN) {
       expect(modelText.startsWith('Arn:aws:bedrock:')).toBe(true)
       expect(modelText.endsWith('…')).toBe(true)
@@ -757,9 +754,8 @@ for (const model of ['claude-opus-5-5', ARN]) {
       const text = isNode(kid) && kid.type === 'Button' ? kid.children?.[0] : kid
       return isNode(text) ? text.props?.wrap : undefined
     })
-    expect(wraps).toEqual(['truncate-end', 'truncate-start'])
-    // The less informative gives way first: the cwd, then the model.
-    expect(shrinking.map(p => p.props?.flexShrink)).toEqual([1, 2])
+    expect(wraps).toEqual(['truncate-end', 'truncate-start', 'truncate-end'])
+    expect(shrinking.map(p => p.props?.flexShrink)).toEqual([1, 2, 1])
   })
 }
 
@@ -772,7 +768,7 @@ for (const columns of [120, 100, 80, 60, 44]) {
     stub(on, { cwd: LONG_CWD, gitStdout: LONG_BRANCH, sessionId: SID })
     await $.session.start(START)
     const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND, props: { ...BAND.props, bodyColumns: columns } })
-    const { lineCells, shrinking, pieces } = await topLine(ui)
+    const { lineCells, shrinking, pieces, right } = await topLine(ui)
     expect(lineCells).toBeLessThanOrEqual(columns)
     expect(textOf(pieces[0]).startsWith('Context 42%')).toBe(true)
     const texts = shrinking.map(p => textOf(p))
@@ -780,15 +776,14 @@ for (const columns of [120, 100, 80, 60, 44]) {
     for (const t of texts) expect(t.length).toBeGreaterThanOrEqual(4)
     const cwd = texts.find(t => t.endsWith('cards') || t.startsWith('…/'))
     if (cwd !== undefined) expect('…/worktrees/handoff-close-sandbox-cards'.endsWith(cwd.replace(/^…/, ''))).toBe(true)
-    if (columns >= 100) {
-      expect(texts).toHaveLength(2)
-      expect(texts[0]).toBe('Opus 5.5')
-      expect(cwd?.endsWith('cards')).toBe(true)
-    }
-    // The git row: the indent, the branch, a gap and `clean` fit the band.
-    const row = textOf(gitLine(await ui.drawn()))
-    expect(row).toBe('worktree-handoff-close-sandbox-cardsclean')
-    expect(2 + cells(row) + 1).toBeLessThanOrEqual(columns)
+    // The branch shows its head; the cwd gives way before it.
+    const branch = texts.find(t => t.startsWith('worktree-'))
+    expect(branch).toBeDefined()
+    if (columns >= 120) expect(texts).toEqual(['Opus 5.5', '…/worktrees/handoff-close-sandbox-cards', 'worktree-handoff-close-sandbox-cards'])
+    else if (columns >= 100) expect(texts[0]).toBe('Opus 5.5')
+    if (cwd !== undefined && branch !== undefined) expect(cells(branch)).toBeGreaterThanOrEqual(Math.min(cells(cwd), cells('worktree-handoff-close-sandbox-cards')))
+    // `clean` ends the line.
+    expect(textOf(right)).toBe('clean')
   })
 }
 
@@ -797,24 +792,25 @@ const BUSY_BRANCH =
   '1 .M N... 100644 100644 100644 a b f.ts\n'.repeat(9) +
   '? new.ts\n'.repeat(3)
 
-test('at 44 columns the git row cuts the branch and keeps the count and its breakdown', async ($, on) => {
-  stub(on, { gitStdout: BUSY_BRANCH })
-  await $.session.start(START)
-  const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND, props: { ...BAND.props, bodyColumns: 44 } })
-  expect(await ui.find({ type: 'Text', text: 'feature/JIRA-1234-very…' })).toBeDefined()
-  const row = textOf(gitLine(await ui.drawn()))
-  expect(row).toBe('feature/JIRA-1234-very…12 files  S0 M9 ?3')
-  expect(2 + cells(row) + 1).toBe(44)
-})
-
-test('at 24 columns the git row drops the breakdown before the count', async ($, on) => {
-  stub(on, { gitStdout: BUSY_BRANCH })
-  await $.session.start(START)
-  const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND, props: { ...BAND.props, bodyColumns: 24 } })
-  const row = textOf(gitLine(await ui.drawn()))
-  expect(row).toBe('feature/JIRA…12 files')
-  expect(2 + cells(row) + 1).toBeLessThanOrEqual(24)
-})
+// The breakdown is spelled out while it fits, abbreviated next, and dropped before the cwd
+// or the branch is cut; the count stays at every width.
+for (const [columns, status] of [
+  [120, '12 files  modified 9 · new 3'],
+  [110, '12 files  M9 ?3'],
+  [100, '12 files'],
+  [60, '12 files'],
+  [24, '12 files'],
+] as const) {
+  test(`at ${columns} columns the status reads ${status}`, async ($, on) => {
+    stub(on, { gitStdout: BUSY_BRANCH })
+    await $.session.start(START)
+    const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND, props: { ...BAND.props, bodyColumns: columns } })
+    const { lineCells, right, shrinking } = await topLine(ui)
+    expect(textOf(right)).toBe(status)
+    if (columns >= 44) expect(lineCells).toBeLessThanOrEqual(columns)
+    if (columns >= 100) expect(shrinking.map(textOf)).toContain('feature/JIRA-1234-very-long-branch-name-here')
+  })
+}
 
 test('at 100 columns and up the whole id shows', async ($, on) => {
   stub(on, { sessionId: SID })
