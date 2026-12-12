@@ -1,5 +1,5 @@
-// A task call's time: its wait in the mod's queue counts against the hook's limit. Plain
-// values only; the queue itself (`serial`) uses `$` and is in ./register.tsx.
+// A task call's time: its wait in the mod's queue counts against the hook's limit. Takes no `$`
+// and holds only the set of begun call ids; the queue itself (`serial`) uses `$` and is in ./register.tsx.
 
 // The queue bound when the engine gives a call no `budget.ms` (engines before v2.1.339, whose limit was 10 s).
 export const HOOK_LIMIT_MS = 10_000

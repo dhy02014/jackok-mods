@@ -18,6 +18,11 @@ export function setInteractive(value: boolean) {
   isInteractive = value
 }
 
+// Also read by register.tsx: a non-interactive session runs no git on start or on a state change.
+export function interactive() {
+  return isInteractive
+}
+
 // The bound starts when a call's turn comes, so a slow call that is not stuck keeps the queue
 // for its full limit and never overlaps the next one.
 // `late()` turns true once the bound let the queue past this run: a run that resumes after it

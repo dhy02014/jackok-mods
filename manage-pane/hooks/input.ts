@@ -3,7 +3,7 @@ import type { Patch } from './tasks'
 import { asStatus, str, strings } from './tasks'
 
 // What a task tool's input and the plugin's options become: the new task, the patch, a flag,
-// or the refusal the call gets. Plain values in, no `.
+// or the refusal the call gets. Plain values in, no `$`.
 
 // An option may arrive as a boolean or as its string; anything else is the manifest's default.
 export const flag = (v: unknown, fallback: boolean) =>

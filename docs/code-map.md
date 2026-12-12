@@ -228,9 +228,12 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `isStale` | handoff/hooks/cards.tsx:243 | — | tests whether a card is stale |
 | `ordered` | handoff/hooks/cards.tsx:246 | — | orders cards for display |
 | `cardPath` | handoff/hooks/cards.tsx:254 | — | joins directory and card file name |
-| `contextText` | handoff/hooks/cards.tsx:264 | README.md § handoff | renders cards as context text |
-| `listText` | handoff/hooks/cards.tsx:274 | — | renders the card list text |
-| `register` | handoff/hooks/register.tsx:181 | README.md § handoff | registers hook handlers with the host |
+| `shownDir` | handoff/hooks/cards.tsx:257 | — | card folder path, ~-prefixed under home |
+| `absDir` | handoff/hooks/cards.tsx:263 | — | absolute card folder path for tool results |
+| `isPath` | handoff/hooks/cards.tsx:266 | — | tests a doc field is a ~-prefixed or absolute path |
+| `contextText` | handoff/hooks/cards.tsx:276 | README.md § handoff | renders cards as context text |
+| `listText` | handoff/hooks/cards.tsx:286 | — | renders the card list text |
+| `register` | handoff/hooks/register.tsx:173 | README.md § handoff | registers hook handlers with the host |
 | `homeOf` | handoff/hooks/workspace.ts:11 | — | reads the home folder from HOME or USERPROFILE |
 | `RUN_LIMIT` | handoff/hooks/workspace.ts:17 | — | time limit for one git run |
 | `where` | handoff/hooks/workspace.ts:25 | README.md § handoff | resolves the workspace root from git or the session directory |
@@ -246,8 +249,9 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `HOOK_LIMIT_MS` | handoff/hooks/queue.ts:9 | — | hook time limit when the engine gives no budget |
 | `QUEUE_MARGIN_MS` | handoff/hooks/queue.ts:10 | — | margin kept before the hook limit |
 | `QUEUED` | handoff/hooks/queue.ts:11 | — | deny text for a card call that waited too long |
-| `setInteractive` | handoff/hooks/queue.ts:17 | — | sets whether the queue may start timers |
-| `serially` | handoff/hooks/queue.ts:25 | — | runs card calls one at a time with a time bound |
+| `setInteractive` | handoff/hooks/queue.ts:17 | — | sets whether the session is interactive |
+| `interactive` | handoff/hooks/queue.ts:22 | — | reads whether the session is interactive |
+| `serially` | handoff/hooks/queue.ts:30 | — | runs card calls one at a time with a time bound |
 | `isWindowsPath` | handoff/hooks/platform.ts:5 | — | tests for Windows-style path |
 | `slashed` | handoff/hooks/platform.ts:9 | — | normalizes path separators to forward slash |
 | `isUnder` | handoff/hooks/platform.ts:15 | — | tests whether path lies under a root |

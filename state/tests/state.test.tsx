@@ -78,13 +78,28 @@ type StubOptions = {
   store?: Map<string, unknown>
   /** `$.session.model()`; `claude-opus-5-5` by default. */
   model?: string
+  /** In place of the mock clock: every timer the mod asks for, each refused, which the mod outlives. */
+  timers?: string[]
 }
 
 // A Windows host hands `fs.*` hooks native paths (`C:\home\u\...`); key the stubs by the POSIX form.
 const norm = (path: string) => path.replace(/\\/g, '/').replace(/^[A-Za-z]:(?=\/)/, '')
 
 const stub = (on: On, o: StubOptions = {}) => {
-  const clock = mock.clock(on, { now: 0 })
+  let clock!: ReturnType<typeof mock.clock>
+  const asked = o.timers
+  if (asked === undefined) clock = mock.clock(on, { now: 0 })
+  else {
+    on('clock.now', () => ({ value: 0 }))
+    on('clock.after', ($, e) => {
+      asked.push(`after ${e.ms}`)
+      throw new Error('recorded')
+    })
+    on('clock.every', ($, e) => {
+      asked.push(`every ${e.ms}`)
+      throw new Error('recorded')
+    })
+  }
   // Read live, so a test can switch the environment between sessions.
   on('env.get', ($, e) => ({ value: (o.env ?? { HOME: '/home/u' })[e.name] }))
   if (o.store === undefined) mock.store(on)
@@ -394,6 +409,22 @@ test('with per_model_limits on, per-model weekly limits come from the OAuth usag
   expect(await ui.find({ type: 'Text', text: '100%' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '23%' })).toBeUndefined()
   expect(fetches).toEqual(['https://api.anthropic.com/api/oauth/usage'])
+})
+
+test('a non-interactive session starts no timer, runs no git, fetches nothing and draws nothing', { options: { per_model_limits: true } }, async ($, on) => {
+  const runs: string[][] = []
+  const fetches: string[] = []
+  const asked: string[] = []
+  stub(on, { authorized: true, runs, fetches, timers: asked })
+  await $.session.start({ ...START, isInteractive: false })
+  await $.turn.start({ text: 'go', turnId: 't' })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' })
+  const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
+  expect(ownPart(await ui.drawn())).toBeUndefined()
+  expect(asked).toEqual([])
+  expect(runs.filter(a => a[0] === 'git')).toEqual([])
+  expect(fetches).toEqual([])
 })
 
 test('git-touching tool calls return without waiting on git, and a burst runs it once', async ($, on) => {

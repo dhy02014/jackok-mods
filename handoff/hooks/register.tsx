@@ -4,6 +4,7 @@ import type { CommandRunInput, CommandRunResult, EngineInterface, Register, Rend
 import type { HandoffCard, HandoffFilter, HandoffView } from '../types'
 import { asFilter, bandTree } from './band'
 import {
+  absDir,
   asStatus,
   cardPath,
   cardText,
@@ -14,9 +15,11 @@ import {
   findCard,
   freshFile,
   isNoProject,
+  isPath,
   isSlug,
   listText,
   oneLine,
+  shownDir,
   slugify,
   slugOf,
   str,
@@ -24,8 +27,8 @@ import {
   today,
 } from './cards'
 import { moveInto, retireDoc } from './closing'
-import { isWindowsPath, slashed } from './platform'
-import { HOOK_LIMIT_MS, QUEUE_MARGIN_MS, QUEUED, serially, setInteractive } from './queue'
+import { slashed } from './platform'
+import { HOOK_LIMIT_MS, interactive, QUEUE_MARGIN_MS, QUEUED, serially, setInteractive } from './queue'
 import { toolsFor, tooWide } from './spec'
 import { t } from './strings'
 import { cardLines, closedLines, listLines, withText } from './toolrow'
@@ -73,15 +76,6 @@ const remember = ($: EngineInterface, id: string | undefined, lines: string[]) =
   id === undefined
     ? undefined
     : update($, toolRows, all => Object.fromEntries(Object.entries({ ...all, [id]: lines }).slice(-ROWS_KEPT))).catch(ignore)
-
-// The card folder as the model and the person read it: `~`-prefixed under home.
-const shownDir = (root: string, home: string | undefined) => {
-  const dir = `${root}/${DIR}`
-  return home === undefined ? dir : tildify(dir, home)
-}
-
-// The card folder in a tool result: absolute, as `list` gives it, so the model can Read it as given.
-const absDir = (root: string) => slashed(`${root}/${DIR}`)
 
 // Only the newest refresh writes the view: an unawaited one (session.state) that ends after a
 // later one would put older cards back. Each caller still gets the cards it read.
@@ -176,8 +170,6 @@ const toggleExpand = async ($: EngineInterface) => {
   return update($, isExpanded, v => !v)
 }
 
-const isPath = (s: string) => s === '~' || s.startsWith('~/') || s.startsWith('/') || isWindowsPath(s)
-
 export const register: Register = (on, options) => {
   const holdOnExit = (options as Options | undefined)?.hold_on_exit === true
 
@@ -187,14 +179,15 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: 'handoff', description: t.commandDescription }).catch(ignore)
     for (const tool of toolsFor(language)) await $.tool.register(tool).catch(ignore)
     const started = await next(e)
-    await refresh($, e.cwd).catch(ignore)
+    // A non-interactive session runs no git here; the tools find the root on their own call.
+    if (interactive()) await refresh($, e.cwd).catch(ignore)
     return started
   })
 
   // EnterWorktree, ExitWorktree and a `cd` the session follows all land here.
   on('classic.CwdChanged', async ($, e, next) => {
     const done = await next(e)
-    await refresh($, e.new_cwd).catch(ignore)
+    if (interactive()) await refresh($, e.new_cwd).catch(ignore)
     return done
   }).catch(($, e, next) => next(e))
 
@@ -205,7 +198,7 @@ export const register: Register = (on, options) => {
     const done = await next(e)
     const was = lastStatus
     lastStatus = e.status
-    if (e.status !== was && e.status !== 'busy') void refresh($).catch(ignore)
+    if (interactive() && e.status !== was && e.status !== 'busy') void refresh($).catch(ignore)
     return done
   })
 

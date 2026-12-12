@@ -103,3 +103,15 @@ test('git that answers only after its 5 s limit writes no card in the session di
   gitHang.ms = 0
   expect(said(await $.tool.call({ tool: WRITE, title: 'New', next: 'n' }))).toBe(`Created ${CARDS}/2026-10-11-new.md\nslug: new`)
 })
+
+test('a non-interactive session runs no git on start or on a state change, and the card tool still finds the root', async ($, on) => {
+  const { runs, clock } = stub(on)
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: false })
+  await $.session.state({ status: 'idle' })
+  await $.session.state({ status: 'waiting' })
+  await $.classic.CwdChanged({ old_cwd: MAIN, new_cwd: `${MAIN}/sub` })
+  await clock.settle()
+  expect(runs).toEqual([])
+  expect(said(await $.tool.call({ tool: WRITE, title: 'Quiet', next: 'n' }))).toBe(`Created ${CARDS}/2026-10-11-quiet.md\nslug: quiet`)
+  expect(runs.some(argv => argv.includes('rev-parse'))).toBe(true)
+})

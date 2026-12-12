@@ -1,11 +1,27 @@
 import { expect, test } from 'claude-code/testing'
 
-import { cardAge, cardText, freeName, isNoProject, isStale, parseCard, rootOf } from '../hooks/cards'
+import { absDir, cardAge, cardText, freeName, isNoProject, isPath, isStale, parseCard, rootOf, shownDir } from '../hooks/cards'
 import { cells } from '../hooks/cells'
 import { NEXT_CELLS, TITLE_CELLS, TOOLS, toolsFor } from '../hooks/spec'
 import { BAND, card, CARDS, CLOSED, HELD_LOAD, HOME, LIST, MAIN, NOW, onlyGit, OTHER, said, stub, WENT_THROUGH, WORKTREE, WRITE } from './fixture'
 
 // ---- the card format ----
+
+test('shownDir puts ~ in front of a card folder under home and leaves the rest as given', () => {
+  expect(shownDir(MAIN, HOME)).toBe('~/repo/handoff')
+  expect(shownDir('/srv/repo', HOME)).toBe('/srv/repo/handoff')
+  expect(shownDir(MAIN, undefined)).toBe(`${MAIN}/handoff`)
+})
+
+test('absDir gives the card folder absolute with / separators, a Windows root included', () => {
+  expect(absDir(MAIN)).toBe(CARDS)
+  expect(absDir('C:\\Users\\u\\repo')).toBe('C:/Users/u/repo/handoff')
+})
+
+test('isPath takes a ~-prefixed, POSIX or Windows absolute path and nothing relative', () => {
+  for (const p of ['~', '~/plans/x.md', '/srv/x.md', 'C:\\x.md', 'c:/x.md', '\\\\host\\share\\x.md']) expect(isPath(p)).toBe(true)
+  for (const p of ['plans/x.md', './x.md', '~other/x.md', 'x.md', '']) expect(isPath(p)).toBe(false)
+})
 
 test('a valid card parses, comments and quotes stripped, and writes back the same', () => {
   const text =

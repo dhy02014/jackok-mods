@@ -1,6 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import { START, CREATE, UPDATE, LIST, stub, created as createdJson } from './helpers'
 import { agentStub, spawn } from './helpers'
+import { askLine, updatedLines, updatedText } from '../hooks/toolrow'
+import { EN } from '../hooks/strings'
 
 type Ctx = Parameters<Parameters<typeof test>[1]>[0]
 
@@ -210,4 +212,22 @@ test('above a subagent’s permission prompt, one line names the task it works; 
   // The call is over: its id names no agent any more.
   ui = await ask('tu-1')
   expect(await ui.find({ type: 'Text', text: /^For task/ })).toBeUndefined()
+})
+
+test('updatedLines takes the subject the patch set, else the written task, else the one from before the call', () => {
+  const written = [{ id: '1', subject: 'Written' }, { id: '2', subject: 'Other' }] as never
+  const was = new Map([['1', 'Was'], ['3', 'Gone']])
+  const p = (id: string, subject?: string) => ({ id, subject, status: 'completed' as const, addBlockedBy: [] })
+  expect(updatedLines([p('1', 'Set'), p('1'), p('3'), p('9')], written, was)).toEqual(['#1 ✓ Set', '#1 ✓ Written', '#3 ✓ Gone', '#9 ✓ '])
+})
+
+test('updatedText names the fields changed, or (no changes)', () => {
+  expect(updatedText([{ id: '1', fields: ['status', 'owner'] }, { id: '2', fields: [] }])).toBe('Updated task #1 status, owner\nUpdated task #2 (no changes)')
+})
+
+test('askLine draws the task line above what it is given', () => {
+  const draw = { Box: 'Box', Text: 'Text', Button: 'Button' } as never
+  const line = JSON.stringify(askLine(draw, EN, { id: '4', subject: 'Fix it' } as never, 'below-text' as never))
+  expect(line).toContain(EN.askTask('4', 'Fix it'))
+  expect(line).toContain('below-text')
 })

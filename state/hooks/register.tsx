@@ -145,6 +145,7 @@ let gitCwd: string | undefined
 let gitRun = 0
 
 const scheduleGit = ($: EngineInterface, cwd?: string) => {
+  if (!isInteractive) return
   if (cwd) gitCwd = cwd
   if (gitPending) {
     gitAgain = true
@@ -185,6 +186,9 @@ type WeeklyCache = { at: number; data: HudWeekly | null }
 // band shows only the limits the engine reports.
 let perModelLimits = false
 
+// From `session.start`: a non-interactive (`-p`) session starts no timer, git run or fetch.
+let isInteractive = true
+
 // `$.store` is shared by every session on the machine; each config dir is its own login.
 // The dir is CLAUDE_CONFIG_DIR, else `<home>/.claude`; a drive letter folds to lower case.
 const weeklyKey = async ($: EngineInterface) => {
@@ -195,7 +199,7 @@ const weeklyKey = async ($: EngineInterface) => {
 }
 
 const refreshWeekly = async ($: EngineInterface) => {
-  if (!perModelLimits) return
+  if (!isInteractive || !perModelLimits) return
   const now = await $.clock.now()
   const key = await weeklyKey($)
   const cached = (await $.store.get(key)) as WeeklyCache | undefined
@@ -272,6 +276,7 @@ const START_RETRY_MS = 1_000
 const START_RETRIES = 10
 
 const startRetry = ($: EngineInterface) => {
+  if (!isInteractive) return
   let left = START_RETRIES
   const timer = $.clock.every(START_RETRY_MS, () =>
     void (async () => {
@@ -290,6 +295,7 @@ let healedFor: string | null | undefined
 let isHealing = false
 
 const heal = ($: EngineInterface, sessionId: string | undefined) => {
+  if (!isInteractive) return
   const key = sessionId ?? null
   if (isHealing || key === healedFor) return
   isHealing = true
@@ -321,7 +327,7 @@ const blinkTick = async ($: EngineInterface) => {
 
 const syncBlink = async ($: EngineInterface) => {
   const live = (await read($, advisor)).inFlight !== undefined
-  if (live && blinkTimer === undefined) {
+  if (live && blinkTimer === undefined && isInteractive) {
     await update($, advisorBlink, () => true)
     blinkTimer = $.clock.every(BLINK_MS, () => void blinkTick($).catch(ignore))
   } else if (!live && blinkTimer !== undefined) {
@@ -333,9 +339,11 @@ const syncBlink = async ($: EngineInterface) => {
 
 export const register: Register = (on, options) => {
   perModelLimits = (options as Options | undefined)?.per_model_limits === true
+  isInteractive = true
 
   // Awaited before the first prompt: register and arm first, never block on the network.
   on('session.start', async ($, e, next) => {
+    isInteractive = e.isInteractive !== false
     // A timer from before a reload may never fire, and would hold the guard shut.
     gitPending = false
     gitAgain = false
@@ -345,6 +353,7 @@ export const register: Register = (on, options) => {
     // The cache was once one unkeyed entry for every login; drop it.
     void $.store.delete('weekly').catch(ignore)
     await $.command.register({ name: 'state', description: t.commandDescription }).catch(ignore)
+    if (!isInteractive) return next(e)
     $.clock.every(MINUTE_MS, () => void tick($).catch(ignore))
     await Promise.allSettled([refreshSnap($), refreshGit($)])
     const started = await next(e)
@@ -377,7 +386,7 @@ export const register: Register = (on, options) => {
         update($, advisor, () => ({ calls: 0, agentCalls: 0 })),
       ])
       // On the clock, not in flight: this hook's `$` calls abort when its budget ends.
-      $.clock.after(1, () => void refreshSnap($).catch(ignore))
+      if (isInteractive) $.clock.after(1, () => void refreshSnap($).catch(ignore))
     }
     // The next login in this config dir may be another account: its cached figures go.
     if (e.reason === 'logout') {
@@ -594,7 +603,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // Keep what other mods draw in the band below the state band.
     const below = await next(e)
-    if (e.props.hasSurvey || (await read($, isHidden))) return below
+    if (!isInteractive || e.props.hasSurvey || (await read($, isHidden))) return below
 
     const s = await read($, snap)
     heal($, s?.sessionId)

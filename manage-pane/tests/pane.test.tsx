@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { clampOffset, revealOffset, rowOfKey, rowsBelow, ruleParts, sliceRows, treeRows, windowed } from '../hooks/pane'
+import { clampOffset, paneView, revealOffset, rowOfKey, rowsBelow, ruleParts, scrolledTop, sliceRows, treeRows, windowed } from '../hooks/pane'
+import { EN } from '../hooks/strings'
 import { START, CREATE, UPDATE, LIST, PANE_PROPS, stub, mountPane, contextOf, AGENT_DONE, instructionStub, opening, rows, said } from './helpers'
 
 test('no task call, Agent result or report prompt carries a task reminder: the pane is the list', async ($, on) => {
@@ -144,4 +145,31 @@ test('a subject or activeForm holding a newline is drawn on one row', async ($, 
   const ui = await mountPane($)
   expect(await ui.find({ type: 'Text', text: 'Two lines' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'Doing it' })).toBeDefined()
+})
+
+test('a wheel tick ends a follow on the Task tab and leaves the Prompt tab without one', () => {
+  const cur = { task: 0, prompt: 2, follow: 'k1' }
+  const task = scrolledTop(cur, { tab: 'task', offset: 3, listRows: 20, win: 5 }, 2)
+  expect(task).toEqual({ task: 5, prompt: 2 })
+  expect('follow' in task).toBe(false)
+  expect(scrolledTop(cur, { tab: 'prompt', offset: 2, listRows: 20, win: 5 }, 1)).toEqual({ task: 0, prompt: 3, follow: 'k1' })
+})
+
+test('paneView gives no window on a surface that is not the terminal', () => {
+  const draw = { Box: 'Box', Text: 'Text', Button: 'Button' } as never
+  const v = {
+    columns: 44,
+    scroll: { offset: 0, bodyRows: 5 },
+    tab: 'task' as const,
+    list: [],
+    agents: {},
+    loads: {},
+    isHidden: false,
+    isLit: false,
+    picked: undefined,
+    top: { task: 0, prompt: 0 },
+  }
+  const cbs = { onTab: () => undefined, onDoneHidden: () => undefined }
+  expect(paneView(draw, EN, { ...v, surface: 'mobile' }, cbs).window).toBeUndefined()
+  expect(paneView(draw, EN, { ...v, surface: 'desktop' }, cbs).window).toBeUndefined()
 })

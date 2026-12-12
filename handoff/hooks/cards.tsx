@@ -1,5 +1,5 @@
 import type { HandoffCard, HandoffStatus } from '../types'
-import { isUnder, slashed } from './platform'
+import { isUnder, isWindowsPath, slashed } from './platform'
 
 // The cards' pure half: the card format, workspace matching and ages; the tool specs are in
 // ./spec and the band's tree in ./band. Every hook is in ./register.tsx; nothing here takes `$`.
@@ -252,6 +252,18 @@ export const ordered = (cards: readonly HandoffCard[]) =>
 
 // `dir` is the workspace's card folder as the model reads it: absolute, `~`-prefixed under home.
 export const cardPath = (dir: string, c: HandoffCard) => `${dir}/${c.file}`
+
+// The card folder as the model and the person read it: `~`-prefixed under home.
+export const shownDir = (root: string, home: string | undefined) => {
+  const dir = `${root}/${DIR}`
+  return home === undefined ? dir : tildify(dir, home)
+}
+
+// The card folder in a tool result: absolute, as `list` gives it, so the model can Read it as given.
+export const absDir = (root: string) => slashed(`${root}/${DIR}`)
+
+// A card's doc field: `~`-prefixed or absolute, POSIX or Windows.
+export const isPath = (s: string) => s === '~' || s.startsWith('~/') || s.startsWith('/') || isWindowsPath(s)
 
 const pointer = (dir: string, c: HandoffCard, now: number) => {
   const age = cardAge(c, now)
