@@ -47,9 +47,9 @@ The git row sits directly under the band's top line, which shows context, model 
 On the left it shows the branch name, then `↑N` or `↓N` when the branch is ahead or behind. A detached HEAD reads `(detached a1b2c3d)`, with the 7-character commit.
 On the right it shows `N files` (`1 file`), then `S2 M4 ?1` for the staged, unstaged and untracked counts. A clean tree reads `clean` with no counts.
 `N files` counts each changed file once. A file with both staged and unstaged changes counts in both S and M, so S+M+? can exceed N. Unmerged (conflict) files count under M. An untracked directory counts as one, whatever it holds.
-When the row is too narrow, the branch name is cut with `…` first. Once fewer than 8 cells would remain for it, the S, M and ? counts are dropped. The `N files` count always stays.
+When the row is too narrow, the branch name is cut with `…` first. Once the branch would be cut to fewer than 8 cells, the S, M and ? counts are dropped. The `N files` count always stays.
 Without git, or outside a repository, the row is absent.
-The row refreshes at session start, after Bash, Edit, Write, NotebookEdit, EnterWorktree and ExitWorktree calls, and at turn end. Changes made outside the session show at the next such event.
+The row refreshes at session start, after the main session's Bash, Edit, Write, NotebookEdit, EnterWorktree and ExitWorktree calls, and at the end of each turn, a subagent's included. Changes made outside the session show at the next such event.
 
 Below 100 band columns the session id shows only its first 8 characters; pressing it still copies the full id. A long model id on the top line and a long branch name on the git row are each cut off with `…` instead of wrapping the line.
 

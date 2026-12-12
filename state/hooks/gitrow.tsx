@@ -43,7 +43,7 @@ export const fitGitRow = (g: HudGit, room: number, labels: BandLabels['git']): G
     const name = width - cells(marks)
     if (name >= MIN_PART) return truncateEnd(g.branch, name) + marks
     // No room for the marks: a name that fits still ends in `…`, so a hidden mark never reads as in sync.
-    return cells(g.branch) < width ? g.branch + '…' : truncateEnd(g.branch, width)
+    return truncateEnd(g.branch + '…', width)
   }
   const withAll = room - GAP - cells(count) - breakdownCells
   if (breakdown === null || withAll >= Math.min(cells(full), MIN_BRANCH)) return { left: cut(withAll), count, breakdown }
@@ -61,7 +61,7 @@ export const gitRow = ({ Box, Text }: Draw, g: HudGit, columns: number, labels: 
         </Text>
       </Box>
       <Box flexShrink={0} paddingLeft={GAP}>
-        <Text dimColor={g.changed === 0}>{f.count}</Text>
+        <Text dimColor={f.count === labels.clean}>{f.count}</Text>
         {f.breakdown !== null && (
           <Text>
             {' '.repeat(BREAKDOWN_GAP)}

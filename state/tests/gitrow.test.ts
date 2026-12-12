@@ -47,6 +47,7 @@ test('a cut branch keeps its ahead and behind marks while the name has room', ()
   expect(fitGitRow(g, 12, L).left).toBe('featu…')
   // The name fits and the marks do not: the cut mark says something is hidden.
   expect(fitGitRow({ branch: 'main', ahead: 12, behind: 3, changed: 0 }, 12, L).left).toBe('main…')
+  expect(fitGitRow({ branch: 'main', ahead: 1, behind: 0, changed: 0 }, 10, L).left).toBe('mai…')
 })
 
 test('a value stored without the three counts shows the count alone', () => {
