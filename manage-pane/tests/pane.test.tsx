@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { clampOffset, paneView, revealOffset, rowOfKey, rowsBelow, ruleParts, scrolledTop, sliceRows, treeRows, windowed } from '../hooks/pane'
+import { clampOffset, paneView, regionAt, revealOffset, rowOfKey, rowsBelow, ruleParts, scrolledTop, sectionRows, sliceRows, treeRows, windowed } from '../hooks/pane'
 import { EN } from '../hooks/strings'
-import { START, CREATE, UPDATE, LIST, PANE_PROPS, stub, mountPane, contextOf, AGENT_DONE, instructionStub, opening, rows, said } from './helpers'
+import { START, CREATE, UPDATE, LIST, PANE_PROPS, stub, mountPane, mountRows, contextOf, AGENT_DONE, instructionStub, opening, afterRead, rows, said, MEASURE, promptTitle } from './helpers'
 
 test('no task call, Agent result or report prompt carries a task reminder: the pane is the list', async ($, on) => {
   stub(on)
@@ -22,28 +22,57 @@ test('no task call, Agent result or report prompt carries a task reminder: the p
   expect(seen).toEqual([undefined, undefined])
 })
 
-test('the top row switches between the Task and Prompt tabs; task changes keep the picked tab', async ($, on) => {
+test('the pane shows the tasks under the Task title and the Prompt section under its own rule, no tabs', async ($, on) => {
   stub(on)
   const convo = instructionStub(on)
   convo.messages = [opening('/home/u/.claude/CLAUDE.md')]
   await $.session.start(START)
   await $.tool.call({ tool: CREATE, subject: 'Only task', description: 'd' })
   const ui = await mountPane($)
-  expect((await ui.find({ key: 'pane-tab:task' }))?.props.dimColor).toBe(false)
-  expect((await ui.find({ key: 'pane-tab:prompt' }))?.props.dimColor).toBe(true)
+  expect(await ui.find({ key: 'pane-tab:task' })).toBeUndefined()
+  expect((await ui.find({ key: 'pane-title' }))?.text).toBe('Task 0/1')
+  expect(await promptTitle(ui)).toBe('Prompt 1 (4B)')
   expect(await ui.find({ type: 'Text', text: 'Only task' })).toBeDefined()
-  expect(await rows(ui)).toEqual([])
-  await ui.press({ key: 'pane-tab:prompt' })
-  expect((await ui.find({ key: 'pane-tab:prompt' }))?.props.dimColor).toBe(false)
-  expect(await ui.find({ type: 'Text', text: 'Only task' })).toBeUndefined()
   expect(await rows(ui)).toEqual(['~/.claude', 'CLAUDE.md'])
-  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
-  await $.tool.call({ tool: CREATE, subject: 'Next list', description: 'd' })
-  expect((await ui.find({ key: 'pane-tab:prompt' }))?.props.dimColor).toBe(false)
-  expect(await ui.find({ type: 'Text', text: 'Next list' })).toBeUndefined()
-  expect((await ui.find({ key: 'pane-tab:task' }))?.props.label).toBe('Task 1/2')
-  await ui.press({ key: 'pane-tab:task' })
-  expect(await ui.find({ type: 'Text', text: 'Next list' })).toBeDefined()
+  // Every section line is the pane's width; the label is ASCII.
+  const rule = await ui.find({ key: 'pane-section-rule:prompt' })
+  expect(rule?.text.length).toBe(PANE_PROPS.bodyColumns)
+  expect(rule?.text.startsWith('── Prompt 1 (4B) ─')).toBe(true)
+})
+
+test('the Prompt section sits at the foot, a quarter of the pane at most, its rule counting the rows past it', async ($, on) => {
+  stub(on)
+  const convo = instructionStub(on)
+  await $.session.start(START)
+  convo.messages = [opening('/home/u/.claude/CLAUDE.md'), ...['a', 'b', 'c', 'd', 'e', 'f'].map(n => afterRead(`/home/u/.claude/rules/${n}.md`))]
+  await $.session.measure(MEASURE)
+  await $.tool.call({ tool: CREATE, subject: 'Only task', description: 'd' })
+  // 20 rows: the header 2, the Prompt section 5 (its rule and 4 of its 8 rows), the tasks the 13 left.
+  const ui = await mountRows($, 20)
+  expect(await rows(ui)).toEqual(['~/.claude', 'CLAUDE.md', 'rules/a.md', 'rules/b.md'])
+  expect(await ui.find({ type: 'Text', text: ' 4 more below ' })).toBeDefined()
+  const tree = (await ui.drawn()) as never
+  expect(treeRows(tree)).toBe(20)
+  expect(rowOfKey(tree, 'pane-section-rule:prompt')).toEqual({ top: 15, rows: 1 })
+})
+
+test('each later section takes what it holds up to a quarter; the first fills the rest', () => {
+  expect(sectionRows(30, [3, 2])).toEqual([{ top: 2, win: 25 }, { top: 28, win: 2 }])
+  expect(sectionRows(30, [3, 20])).toEqual([{ top: 2, win: 21 }, { top: 24, win: 6 }])
+  // Never under the rule and one row, however short the pane.
+  expect(sectionRows(5, [10, 4])).toEqual([{ top: 2, win: 1 }, { top: 4, win: 1 }])
+  // Generalised: a third section stacks under the second.
+  expect(sectionRows(40, [3, 2, 30])).toEqual([{ top: 2, win: 25 }, { top: 28, win: 2 }, { top: 31, win: 9 }])
+})
+
+test('a wheel tick moves the section under the pointer, its rule included; a key moves the first', () => {
+  const s = { regions: [{ id: 'task' as const, top: 2, offset: 0, listRows: 30, win: 13 }, { id: 'prompt' as const, top: 16, offset: 0, listRows: 8, win: 4 }] }
+  expect(regionAt(s, undefined)?.id).toBe('task')
+  expect(regionAt(s, 0)?.id).toBe('task')
+  expect(regionAt(s, 14)?.id).toBe('task')
+  expect(regionAt(s, 15)?.id).toBe('prompt')
+  expect(regionAt(s, 19)?.id).toBe('prompt')
+  expect(regionAt(s, 40)?.id).toBe('prompt')
 })
 
 const txt = (key?: string) => ({ type: 'Text', props: key === undefined ? {} : { key }, children: ['a'] })
@@ -84,11 +113,11 @@ test('the window clamps, follows a key the least distance, and counts what lies 
   expect(revealOffset(5, { top: 2, rows: 1 }, 4)).toBe(2)
   expect(revealOffset(3, { top: 4, rows: 1 }, 4)).toBe(3)
   const tree = col(...Array.from({ length: 10 }, (_, i) => txt(`k${i}`))) as never
-  // Five body rows: two for the header, three for the window.
-  expect(windowed(tree, 5, 0)).toMatchObject({ offset: 0, win: 3, listRows: 10, above: 0, below: 7 })
-  expect(windowed(tree, 5, 4)).toMatchObject({ offset: 4, above: 4, below: 3 })
-  expect(windowed(tree, 5, 0, 'k9')).toMatchObject({ offset: 7, above: 7, below: 0 })
-  expect(windowed(tree, 30, 4)).toMatchObject({ offset: 0, above: 0, below: 0, view: tree })
+  // A three-row window.
+  expect(windowed(tree, 3, 0)).toMatchObject({ offset: 0, win: 3, listRows: 10, above: 0, below: 7 })
+  expect(windowed(tree, 3, 4)).toMatchObject({ offset: 4, above: 4, below: 3 })
+  expect(windowed(tree, 3, 0, 'k9')).toMatchObject({ offset: 7, above: 7, below: 0 })
+  expect(windowed(tree, 28, 4)).toMatchObject({ offset: 0, above: 0, below: 0, view: tree })
 })
 
 test('the header rule stays its full width with or without the count, and drops the count when too narrow', () => {
@@ -108,9 +137,9 @@ test('a task list taller than the pane keeps the header and shows a window under
   await $.tool.call({ tool: CREATE, tasks: Array.from({ length: 10 }, (_, i) => ({ subject: `Task ${i + 1}` })) })
   const mount = (bodyRows: number) =>
     $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Pane', requestId: 'manage-pane', props: { ...PANE_PROPS, scroll: { offset: 0, bodyRows } } })
-  // Two header rows, then a window of three of the ten task rows.
-  const short = await mount(5)
-  expect(await short.find({ key: 'pane-tab:task' })).toBeDefined()
+  // Two header rows, a window of three of the ten task rows, and the Prompt section's two.
+  const short = await mount(7)
+  expect(await short.find({ key: 'pane-title' })).toBeDefined()
   expect(await short.find({ type: 'Text', text: ' 7 more below ' })).toBeDefined()
   expect(await short.find({ key: 'pane-task:3' })).toBeDefined()
   expect(await short.find({ key: 'pane-task:4' })).toBeUndefined()
@@ -121,7 +150,7 @@ test('a task list taller than the pane keeps the header and shows a window under
   await tall.unmount()
   // A task going in progress is brought into the window.
   await $.tool.call({ tool: UPDATE, taskId: '9', status: 'in_progress' })
-  const followed = await mount(5)
+  const followed = await mount(7)
   expect(await followed.find({ key: 'pane-task:9' })).toBeDefined()
   expect(await followed.find({ key: 'pane-task:1' })).toBeUndefined()
 })
@@ -147,12 +176,12 @@ test('a subject or activeForm holding a newline is drawn on one row', async ($, 
   expect(await ui.find({ type: 'Text', text: 'Doing it' })).toBeDefined()
 })
 
-test('a wheel tick ends a follow on the Task tab and leaves the Prompt tab without one', () => {
+test('a wheel tick ends a follow in the Task section and leaves the Prompt section without one', () => {
   const cur = { task: 0, prompt: 2, follow: 'k1' }
-  const task = scrolledTop(cur, { tab: 'task', offset: 3, listRows: 20, win: 5 }, 2)
+  const task = scrolledTop(cur, { id: 'task', top: 2, offset: 3, listRows: 20, win: 5 }, 2)
   expect(task).toEqual({ task: 5, prompt: 2 })
   expect('follow' in task).toBe(false)
-  expect(scrolledTop(cur, { tab: 'prompt', offset: 2, listRows: 20, win: 5 }, 1)).toEqual({ task: 0, prompt: 3, follow: 'k1' })
+  expect(scrolledTop(cur, { id: 'prompt', top: 9, offset: 2, listRows: 20, win: 5 }, 1)).toEqual({ task: 0, prompt: 3, follow: 'k1' })
 })
 
 test('paneView gives no window on a surface that is not the terminal', () => {
@@ -160,7 +189,6 @@ test('paneView gives no window on a surface that is not the terminal', () => {
   const v = {
     columns: 44,
     scroll: { offset: 0, bodyRows: 5 },
-    tab: 'task' as const,
     list: [],
     agents: {},
     loads: {},
@@ -169,7 +197,7 @@ test('paneView gives no window on a surface that is not the terminal', () => {
     picked: undefined,
     top: { task: 0, prompt: 0 },
   }
-  const cbs = { onTab: () => undefined, onDoneHidden: () => undefined }
+  const cbs = { onDoneHidden: () => undefined }
   expect(paneView(draw, EN, { ...v, surface: 'mobile' }, cbs).window).toBeUndefined()
   expect(paneView(draw, EN, { ...v, surface: 'desktop' }, cbs).window).toBeUndefined()
 })

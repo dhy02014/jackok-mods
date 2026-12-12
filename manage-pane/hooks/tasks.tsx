@@ -170,7 +170,7 @@ export type Draw = Pick<Elements[RenderSurface], 'Box' | 'Text' | 'Button'>
 // A task's rows (its line, activeForm and owner) as one element, so `$.ui.scroll` can bring it into view.
 export const taskKey = (id: string) => `pane-task:${id}`
 
-// The Task tab's `[all] [open]` filter, drawn on the pane's header row: shown only while a
+// The Task section's `[all] [open]` filter, drawn on the pane's header row: shown only while a
 // task is completed, the active one at full strength.
 export const doneFilter = (
   { Box, Text, Button }: Draw,
@@ -186,7 +186,7 @@ export const doneFilter = (
     </Box>
   ) : undefined
 
-// The Task tab's body: one row per task (two while in progress), and under each task
+// The Task section's body: one row per task (two while in progress), and under each task
 // what `below` draws for it (its agents, if any); with the filter on `[open]` the completed ones are left out.
 // The `selected` task's line is inverse to `columns` cells (padded: inverse covers only text) with `block` under it.
 export const tasksTree = (

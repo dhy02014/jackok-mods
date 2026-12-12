@@ -135,7 +135,7 @@ test('a selected task deleted is no longer selected', async ($, on) => {
   expect(sel.id).toBe(null)
 })
 
-test('a switch to the Prompt tab, a /clear or a /resume drops the selection', async ($, on) => {
+test('a /clear or a /resume drops the selection', async ($, on) => {
   mock.clock(on, { now: 0 })
   stub(on)
   const sel = selection(on)
@@ -143,10 +143,7 @@ test('a switch to the Prompt tab, a /clear or a /resume drops the selection', as
   await $.tool.call({ tool: CREATE, tasks: THREE })
   sel.pick('1')
   const ui = await mountPane($)
-  await ui.press({ key: 'pane-tab:prompt' })
-  expect(sel.id).toBe(null)
-  await ui.press({ key: 'pane-tab:task' })
-  expect(await inverseTasks(ui)).toEqual([])
+  expect(await inverseTasks(ui)).toEqual(['1'])
   for (const reason of ['clear', 'resume'] as const) {
     sel.pick('1')
     await $.session.end({ reason } as never)

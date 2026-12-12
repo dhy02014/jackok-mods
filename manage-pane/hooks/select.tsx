@@ -3,7 +3,7 @@ import type { Strings } from './strings'
 import { cells } from './strings'
 import type { Draw } from './tasks'
 
-// The Task tab's selection, a view only: which task the person looks at, never a change to it.
+// The Task section's selection, a view only: which task the person looks at, never a change to it.
 // Plain values in, no `$`.
 
 export type SelectMove = 'down' | 'up' | 'clear'
@@ -11,7 +11,7 @@ export type SelectMove = 'down' | 'up' | 'clear'
 type Key = { key: string; ctrl?: true; shift?: true; meta?: true; action?: string }
 
 // j/k and Down/Up move, Esc clears. A j or k the person bound to an action stays theirs; an arrow
-// carries the pane's own scroll action, which the selection takes over on the Task tab.
+// carries the pane's own scroll action, which the selection takes over.
 export const selectMoveOf = (e: Key): SelectMove | undefined => {
   if (e.ctrl === true || e.meta === true || e.shift === true) return undefined
   const isScroll = e.action === undefined || e.action.startsWith('pane:scroll')
@@ -21,7 +21,7 @@ export const selectMoveOf = (e: Key): SelectMove | undefined => {
   return undefined
 }
 
-// The task ids the Task tab draws, in its order: the completed ones left out under `[open]`.
+// The task ids the Task section draws, in its order: the completed ones left out under `[open]`.
 export const visibleIds = (list: readonly PaneTask[], isDoneHidden: boolean) =>
   list.filter(x => !isDoneHidden || x.status !== 'completed').map(x => x.id)
 
@@ -35,7 +35,7 @@ export const stepSelection = (ids: readonly string[], cur: string | null | undef
 }
 
 // What the pane's key hook does with `e`: undefined passes it on; otherwise it is taken and the
-// selection becomes `selected`. `ids` is what the Task tab draws, undefined while another tab shows.
+// selection becomes `selected`. `ids` is what the Task section draws, undefined before the terminal drew it.
 export const planKey = (e: Key, ids: readonly string[] | undefined, cur: string | null): { selected: string | null } | undefined => {
   const move = selectMoveOf(e)
   if (move === undefined || ids === undefined) return undefined

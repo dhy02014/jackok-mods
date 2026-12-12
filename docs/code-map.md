@@ -72,26 +72,29 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `groupLoads` | manage-pane/hooks/instructions.tsx:127 | — | instruction load grouper |
 | `shortRel` | manage-pane/hooks/instructions.tsx:142 | — | relative path shortener |
 | `formatBytes` | manage-pane/hooks/instructions.tsx:148 | — | byte size formatter |
-| `instructionsTree` | manage-pane/hooks/instructions.tsx:155 | README.md § manage-pane | instructions tree render |
-| `TABS` | manage-pane/hooks/pane.tsx:11 | — | pane tab list |
-| `PaneTab` | manage-pane/hooks/pane.tsx:13 | — | pane tab type |
-| `tabHotkey` | manage-pane/hooks/pane.tsx:16 | — | tab hotkey mapper |
-| `tabLabel` | manage-pane/hooks/pane.tsx:18 | — | tab label formatter |
-| `paneTree` | manage-pane/hooks/pane.tsx:25 | — | pane tree render |
-| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:63 | — | pane header row count |
-| `treeRows` | manage-pane/hooks/pane.tsx:82 | — | tree row counter |
-| `sliceRows` | manage-pane/hooks/pane.tsx:101 | — | tree row window slicer |
-| `rowOfKey` | manage-pane/hooks/pane.tsx:125 | — | row position lookup by key |
-| `clampOffset` | manage-pane/hooks/pane.tsx:139 | — | scroll offset clamp |
-| `revealOffset` | manage-pane/hooks/pane.tsx:143 | — | scroll offset reveal calculator |
-| `windowed` | manage-pane/hooks/pane.tsx:148 | — | windowed view wrapper |
-| `rowsBelow` | manage-pane/hooks/pane.tsx:159 | — | rows below viewport counter |
-| `ruleLabel` | manage-pane/hooks/pane.tsx:165 | — | scroll rule label formatter |
-| `ruleParts` | manage-pane/hooks/pane.tsx:168 | — | scroll rule parts builder |
-| `ScrollTop` | manage-pane/hooks/pane.tsx:197 | — | pane scroll offsets type |
-| `ShownWindow` | manage-pane/hooks/pane.tsx:200 | — | drawn pane window type |
-| `paneView` | manage-pane/hooks/pane.tsx:205 | — | pane render composition |
-| `scrolledTop` | manage-pane/hooks/pane.tsx:260 | — | scroll offset update after a tick |
+| `loadsTotal` | manage-pane/hooks/instructions.tsx:152 | — | instruction size total |
+| `instructionsTree` | manage-pane/hooks/instructions.tsx:161 | README.md § manage-pane | instructions tree render |
+| `RegionId` | manage-pane/hooks/pane.tsx:12 | README.md § manage-pane | pane section id type |
+| `paneTree` | manage-pane/hooks/pane.tsx:16 | — | pane tree render |
+| `sectionTitle` | manage-pane/hooks/pane.tsx:38 | — | section title formatter |
+| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:43 | — | pane header row count |
+| `treeRows` | manage-pane/hooks/pane.tsx:62 | — | tree row counter |
+| `sliceRows` | manage-pane/hooks/pane.tsx:81 | — | tree row window slicer |
+| `rowOfKey` | manage-pane/hooks/pane.tsx:105 | — | row position lookup by key |
+| `clampOffset` | manage-pane/hooks/pane.tsx:119 | — | scroll offset clamp |
+| `revealOffset` | manage-pane/hooks/pane.tsx:123 | — | scroll offset reveal calculator |
+| `windowed` | manage-pane/hooks/pane.tsx:128 | — | windowed view wrapper |
+| `sectionRows` | manage-pane/hooks/pane.tsx:140 | README.md § manage-pane | pane section height split |
+| `rowsBelow` | manage-pane/hooks/pane.tsx:155 | — | rows below viewport counter |
+| `ruleLabel` | manage-pane/hooks/pane.tsx:161 | — | scroll rule label formatter |
+| `ruleParts` | manage-pane/hooks/pane.tsx:164 | — | scroll rule parts builder |
+| `sectionRule` | manage-pane/hooks/pane.tsx:192 | — | section rule render |
+| `ScrollTop` | manage-pane/hooks/pane.tsx:212 | — | pane scroll offsets type |
+| `RegionWindow` | manage-pane/hooks/pane.tsx:216 | — | drawn section window type |
+| `ShownWindow` | manage-pane/hooks/pane.tsx:219 | — | drawn pane windows type |
+| `regionAt` | manage-pane/hooks/pane.tsx:223 | README.md § manage-pane | scroll target section picker |
+| `paneView` | manage-pane/hooks/pane.tsx:233 | README.md § manage-pane | pane render composition |
+| `scrolledTop` | manage-pane/hooks/pane.tsx:312 | — | scroll offset update after a tick |
 | `isWindowsPath` | manage-pane/hooks/platform.ts:6 | — | Windows path detector |
 | `slashed` | manage-pane/hooks/platform.ts:10 | — | path separator normaliser |
 | `HOOK_LIMIT_MS` | manage-pane/hooks/queue.ts:5 | README.md § manage-pane | hook time limit constant |

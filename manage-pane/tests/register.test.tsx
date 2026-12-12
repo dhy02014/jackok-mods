@@ -265,7 +265,7 @@ test('create → update → list: the pane, the tool results and the store agree
   ).toBe('Updated task #1 status\nUpdated task #1 status\nUpdated task #2 (no changes)')
 
   const ui = await mountPane($)
-  expect((await ui.find({ key: 'pane-tab:task' }))?.props.label).toBe('Task 1/2')
+  expect((await ui.find({ key: 'pane-title' }))?.text).toBe('Task 1/2')
   // A dim rule parts the header from the rows.
   expect((await ui.find({ type: 'Text', text: /^─+$/ }))?.text).toBe('─'.repeat(50))
   expect(await ui.find({ type: 'Text', text: 'Read the types' })).toBeDefined()
@@ -277,7 +277,7 @@ test('create → update → list: the pane, the tool results and the store agree
   expect((await ui.find({ key: 'filter-open' }))?.props.dimColor).toBe(true)
   await ui.press({ key: 'filter-open' })
   expect(await ui.find({ type: 'Text', text: 'Read the types' })).toBeUndefined()
-  expect((await ui.find({ key: 'pane-tab:task' }))?.props.label).toBe('Task 1/2')
+  expect((await ui.find({ key: 'pane-title' }))?.text).toBe('Task 1/2')
   expect((await ui.find({ key: 'filter-open' }))?.props.dimColor).toBe(false)
   // Pressing the active one again changes nothing.
   await ui.press({ key: 'filter-open' })
@@ -404,7 +404,7 @@ test('a non-interactive session opens no pane, at start or at a list’s first t
 
   const ui = await mountPane($)
   expect(await ui.find({ type: 'Text', text: 'Sub task' })).toBeDefined()
-  expect((await ui.find({ key: 'pane-tab:task' }))?.props.label).toBe('Task 1/2')
+  expect((await ui.find({ key: 'pane-title' }))?.text).toBe('Task 1/2')
 })
 
 test('a /resume or /branch clears the old list at once; the new session’s list comes on its next main-loop turn', async ($, on) => {

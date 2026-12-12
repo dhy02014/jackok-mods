@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { START, stub, said, done, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, prompt, rows, sizes } from './helpers'
+import { START, stub, said, done, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, promptTitle, rows, sizes } from './helpers'
 
-test('each file shows its body size at the right, the newest copy counting, and a total under them', async ($, on) => {
+test('each file shows its body size at the right, the newest copy counting, and the section rule their total', async ($, on) => {
   stub(on)
   const convo = instructionStub(on)
   await $.session.start(START)
@@ -23,11 +23,13 @@ test('each file shows its body size at the right, the newest copy counting, and 
   await $.session.measure(MEASURE)
   const ui = await mountPrompt($)
   expect(await rows(ui)).toEqual(['~/.claude', 'CLAUDE.md', 'rules/k.md', 'rules/style.md'])
-  expect(await sizes(ui)).toEqual(['2.0K', '9B', '4B', 'total  2.0K'])
+  expect(await sizes(ui)).toEqual(['2.0K', '9B', '4B'])
+  expect(await promptTitle(ui)).toBe('Prompt 3 (2.0K)')
   // A compaction drops the copies; the banked size stays.
   convo.messages = [opening('/home/u/.claude/CLAUDE.md')]
   await $.session.measure(MEASURE)
-  expect(await sizes(ui)).toEqual(['4B', '9B', '4B', 'total  17B'])
+  expect(await sizes(ui)).toEqual(['4B', '9B', '4B'])
+  expect(await promptTitle(ui)).toBe('Prompt 3 (17B)')
 })
 
 test('a rule whose reminder runs on past it is sized to its file on disk, frontmatter left out', async ($, on) => {
@@ -49,7 +51,8 @@ test('a rule whose reminder runs on past it is sized to its file on disk, frontm
   await $.session.measure(MEASURE)
   const ui = await mountPrompt($)
   // `body` (no file to read), `# K\n\nkeep`, `# E\n\nold`.
-  expect(await sizes(ui)).toEqual(['4B', '9B', '8B', 'total  21B'])
+  expect(await sizes(ui)).toEqual(['4B', '9B', '8B'])
+  expect(await promptTitle(ui)).toBe('Prompt 3 (21B)')
 })
 
 test('each instruction file the model was sent shows under its root, by its path', async ($, on) => {
@@ -70,7 +73,7 @@ test('each instruction file the model was sent shows under its root, by its path
   ]
   await $.session.measure(MEASURE)
   const ui = await mountPrompt($)
-  expect((await ui.find({ key: 'pane-tab:prompt' }))?.props.label).toBe('Prompt 6')
+  expect(await promptTitle(ui)).toBe('Prompt 6 (24B)')
   expect(await rows(ui)).toEqual([
     '~/.claude', 'CLAUDE.md', 'rules/style.md',
     '~/proj', 'CLAUDE.md', 'a/b/CLAUDE.md', '…/c/d/CLAUDE.md',
@@ -103,10 +106,6 @@ test('a compaction shortens the conversation: what it dropped stays listed', asy
   await $.session.measure(MEASURE)
   const ui = await mountPrompt($)
   expect(await rows(ui)).toEqual(['~/.claude', 'CLAUDE.md', 'memory/c/MEMORY.md', 'rules/style.md'])
-  // Each tab's digit is its place in order; the Task tab's filter belongs to it alone.
-  expect((await ui.find({ key: 'pane-tab:task' }))?.props.hotkey).toBe('1')
-  expect((await ui.find({ key: 'pane-tab:prompt' }))?.props.hotkey).toBe('2')
-  expect(await ui.find({ key: 'filter-all' })).toBeUndefined()
 })
 
 test('a load mid-conversation counts what the conversation holds, once however often it loads', async ($, on) => {

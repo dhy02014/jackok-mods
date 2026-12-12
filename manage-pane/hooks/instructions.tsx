@@ -147,14 +147,19 @@ export const shortRel = (rel: string) => {
 // A size in the pane's column: bytes under 1 KiB, else KiB with one decimal, whole from 100K.
 export const formatBytes = (n: number) => (n < 1024 ? `${n}B` : n < 100 * 1024 ? `${(n / 1024).toFixed(1)}K` : `${Math.round(n / 1024)}K`)
 
-// The Prompt tab's body: per directory a dim header, then its files indented, each with its
-// body's size dim at the right edge, and under them all the sizes' total. No load count: a
-// file goes in once and rides every request after, so the count says nothing. A path too
-// wide gives way from its start, so the file name and its size stay. A file loaded before
-// sizes were kept has none and adds nothing to the total.
+// The sizes' total, or undefined while no file has one (a file loaded before sizes were kept
+// has none and adds nothing). The Prompt section's rule carries it.
+export const loadsTotal = (all: Loads) => {
+  const sizes = Object.values(all).flatMap(f => (f.bytes === undefined ? [] : [f.bytes]))
+  return sizes.length === 0 ? undefined : sizes.reduce((a, b) => a + b, 0)
+}
+
+// The Prompt section's body: per directory a dim header, then its files indented, each with its
+// body's size dim at the right edge. No load count: a file goes in once and rides every request
+// after, so the count says nothing. A path too wide gives way from its start, so the file name
+// and its size stay.
 export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) => {
   const groups = groupLoads(all)
-  const sizes = Object.values(all).flatMap(f => (f.bytes === undefined ? [] : [f.bytes]))
   return (
     <Box key="pane-instructions" flexDirection="column">
       {groups.length === 0 && <Text dimColor>{t.noInstructions}</Text>}
@@ -179,14 +184,6 @@ export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) =>
           ))}
         </Box>
       ))}
-      {sizes.length > 0 && (
-        <Text key="pane-instruction-gap"> </Text>
-      )}
-      {sizes.length > 0 && (
-        <Box key="pane-instruction-total" justifyContent="flex-end">
-          <Text dimColor>{`${t.instructionsTotal}  ${formatBytes(sizes.reduce((a, b) => a + b, 0))}`}</Text>
-        </Box>
-      )}
     </Box>
   )
 }

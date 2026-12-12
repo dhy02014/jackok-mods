@@ -5,7 +5,7 @@ import type { PaneAgent, PaneBoard, PaneCall, PaneTask } from '../types'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
 import { bankIfShrunk, diskBody, mergeLoads, scanLoads } from './instructions'
-import { paneView, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
+import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
 import { slashed } from './platform'
 import { failedOrQueued, HOOK_LIMIT_MS, taskBody } from './queue'
 import { planKey, selectMoveOf, visibleIds } from './select'
@@ -55,15 +55,13 @@ const instructionsLast = atom({ plugin: 'manage-pane', key: 'instructionsLast' }
 // shows what that call did. The newest ROWS_KEPT calls; a session that lost them draws the engine's own.
 const toolRows = atom({ plugin: 'manage-pane', key: 'toolRows' } as const, {}, { shape: 'v1' })
 const ROWS_KEPT = 200
-const tab = atom({ plugin: 'manage-pane', key: 'tab' } as const, 'task' as 'task' | 'prompt')
-// Where each tab's window under the pinned header starts, and the task a follow keeps in view
-// until the person scrolls.
+// Where each section's window starts, and the task a follow keeps in view until the person scrolls.
 const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { task: 0, prompt: 0 } as ScrollTop, { shape: 'v1' })
-// The window as last drawn on the terminal, which a wheel tick moves from; undefined while the
-// view fits, or on a surface that scrolls the whole tree itself.
+// The section windows as last drawn on the terminal, which a wheel tick moves from; undefined
+// while every section fits, or on a surface that scrolls the whole tree itself.
 let shownWindow: ShownWindow | undefined
 const selected = atom({ plugin: 'manage-pane', key: 'selected' } as const, null as string | null)
-// The task ids the terminal last drew on the Task tab, which j/k move over; undefined on the Prompt tab.
+// The task ids the terminal last drew, which j/k move over.
 let shownTasks: readonly string[] | undefined
 
 const ignore = () => undefined
@@ -156,8 +154,8 @@ const later = ($: EngineInterface, work: () => Promise<unknown>) => {
   }
 }
 
-// In the focused pane on the Task tab: j/k and Down/Up move the selection (the window follows it),
-// Esc clears it; Esc with none, and any key on the Prompt tab, pass on.
+// In the focused pane: j/k and Down/Up move the selection (the Task window follows it), Esc
+// clears it; Esc with none passes on.
 const onPaneKey = async ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: () => Promise<object>) => {
   if (isToggleKey(e)) return onKey($, e, next, true)
   const ids = shownTasks
@@ -380,8 +378,7 @@ const addTasks = async ($: EngineInterface, items: readonly NewItem[], owner?: s
   const made = local.tasks.slice(-items.length)
   await persist($, local, { write: made })
   // The first task of a list reopens the pane; one the person closed mid-list stays
-  // closed until the next list. /pane toggles it any time. The tab the person picked
-  // stays put: the Task tab redraws from the board whether it is shown or not.
+  // closed until the next list. /pane toggles it any time.
   if (seen.wasIdle && isInteractive) await openPane($).catch(ignore)
   await syncBlink($).catch(ignore)
   follow($, made.filter(x => x.status === 'in_progress').at(-1)?.id)
@@ -841,55 +838,51 @@ export const register: Register = (on, options) => {
     return next(output === undefined ? e : { ...e, props: { ...e.props, output } })
   })
 
-  // The pane's one render hook: the header row (tabs with their counts, the Task tab's
-  // filter), then the active tab's view — the tasks with each owner and each agent its `#N`
-  // named under its task, with any unclaimed agent under Other, or the instruction files by directory.
-  // On the terminal the header stays and the view under it is drawn as a window the wheel
-  // moves (the ui.scroll hook below); the header's rule counts the rows above and below it.
+  // The pane's one render hook: the header row (the Task section's title and filter), the tasks
+  // with each owner and each agent its `#N` named under its task, any unclaimed agent under
+  // Other, and at the pane's foot the Prompt section: the instruction files by directory under a
+  // rule of their own. On the terminal the header stays and each section is a window the wheel
+  // over it moves (the ui.scroll hook below); each rule counts its section's rows above and below.
   // Another surface gets the tree whole and scrolls it itself.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const draw = $.ui.resolve(e)
     const columns = e.props.bodyColumns
-    const shown = await read($, tab)
     const all = await read($, agents)
     const list = (await read($, board)).tasks
     const loads = await read($, instructions)
     const isHidden = await read($, isDoneHidden)
     const isLit = await read($, blink)
-    // The selection holds only while its task is drawn on the Task tab; one deleted or filtered out is cleared.
+    // The selection holds only while its task is drawn; one deleted or filtered out is cleared.
     const sel = await read($, selected)
     const ids = visibleIds(list, isHidden)
-    const picked = shown === 'task' && sel !== null && ids.includes(sel) ? list.find(x => x.id === sel) : undefined
+    const picked = sel !== null && ids.includes(sel) ? list.find(x => x.id === sel) : undefined
     if (sel !== null && picked === undefined) later($, () => update($, selected, cur => (cur === sel ? null : cur)))
-    if (e.surface === 'terminal') shownTasks = shown === 'task' ? ids : undefined
+    if (e.surface === 'terminal') shownTasks = ids
     const top = await read($, scrollTop)
     const out = paneView(
       draw,
       t,
-      { surface: e.surface, columns, scroll: e.props.scroll, tab: shown, list, agents: all, loads, isHidden, isLit, picked, top },
-      {
-        onTab: async next => {
-          if (next !== 'task') await update($, selected, () => null)
-          return update($, tab, () => next)
-        },
-        onDoneHidden: v => update($, isDoneHidden, () => v),
-      },
+      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, loads, isHidden, isLit, picked, top },
+      { onDoneHidden: v => update($, isDoneHidden, () => v) },
     )
-    // Only the terminal's draw says where its window stands: another surface draws the whole tree.
+    // Only the terminal's draw says where its windows stand: another surface draws the whole tree.
     if (e.surface === 'terminal') shownWindow = out.window
     return out.tree
   })
 
-  // A wheel tick or scroll key over the pane moves the window under the pinned header; the
-  // engine's own window stays put (the tree drawn fits it). The person's move ends a follow.
+  // A wheel tick over the pane moves the window of the section under the pointer, a scroll key
+  // the Task section's; the engine's own window stays put (the tree drawn fits it). The person's
+  // move in the Task section ends a follow.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     const s = shownWindow
     // A plugin's move (a follow on another surface) and a surface that draws the whole tree,
     // which has rows of its own to move, are the engine's.
     if (s === undefined || e.origin.kind !== 'person' || e.contentRows > e.bodyRows) return next(e)
     // A page key (or Home/End, which the fitted tree makes a page too) moves one window, not the body's rows.
-    const by = e.pointer === undefined && Math.abs(e.by) >= e.bodyRows ? Math.sign(e.by) * s.win : e.by
-    await update($, scrollTop, cur => scrolledTop(cur, s, by))
+    const r = regionAt(s, e.pointer?.row)
+    if (r === undefined) return next(e)
+    const by = e.pointer === undefined && Math.abs(e.by) >= e.bodyRows ? Math.sign(e.by) * r.win : e.by
+    await update($, scrollTop, cur => scrolledTop(cur, r, by))
     return {}
   })
 }

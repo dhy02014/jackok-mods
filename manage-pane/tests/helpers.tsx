@@ -314,21 +314,22 @@ export const reply = { role: 'assistant', content: [{ type: 'text', text: 'ok' }
 
 export const MEASURE = { context: { window: 1 }, rateLimits: [], changed: ['context'] } as never
 
-export const mountPrompt = async ($: Parameters<typeof mountPane>[0]) => {
-  const ui = await mountPane($)
-  await ui.press({ key: 'pane-tab:prompt' })
-  return ui
-}
+// A pane tall enough that its Prompt section (a quarter of it at most) shows every file.
+export const mountPrompt = ($: Parameters<typeof mountPane>[0]) => mountRows($, 120)
 
-// The Prompt tab's body in reading order: a directory header, then each file (sizes and the
-// total left out; `sizes` reads those).
-export const SIZE = /^\d+(\.\d)?[BK]$|^total /
+// The Prompt section's body in reading order: a directory header, then each file (sizes left
+// out; `sizes` reads those). The total rides the section's rule: `promptTitle` reads it.
+export const SIZE = /^\d+(\.\d)?[BK]$/
 
 export const prompt = async (ui: Awaited<ReturnType<typeof mountPane>>) => {
   if ((await ui.find({ key: 'pane-instructions' })) === undefined) return []
   const texts = (await ui.findAll({ type: 'Text', text: /\S/ })).map(t => t.text)
-  return texts.slice(texts.findIndex(t => /^─+$/.test(t)) + 1).filter(t => t !== 'None loaded yet.')
+  const from = texts.findIndex(t => /^(── )?Prompt \d/.test(t))
+  return texts.slice(from + 1).filter(t => t !== 'None loaded yet.' && !/^(── )?Prompt \d|^ ?─|^ \d+ (more|above)/.test(t))
 }
+
+// The Prompt section rule's title: `Prompt 6 (12.3K)`.
+export const promptTitle = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await ui.find({ key: 'pane-section-rule:prompt' }))?.text.match(/^── (.+?) ─/)?.[1]
 
 export const rows = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => !SIZE.test(t))
 
