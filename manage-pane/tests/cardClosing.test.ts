@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { freeName, parseCard } from '../hooks/cards'
-import { card, CARDS, CLOSED, HOME, LIST, MAIN, onlyGit, said, stub, WRITE } from './fixture'
+import { card, CARDS, CLOSED, HOME, LIST, MAIN, onlyGit, said, stub, WRITE } from './cardFixture'
 
 test('closing moves the card into handoff/closed/ with the engine’s rename, the folder made by the claim on its name; no process runs but git', async ($, on) => {
   const { files, runs, renames } = stub(on, {

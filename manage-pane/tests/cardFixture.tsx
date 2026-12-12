@@ -1,19 +1,8 @@
 import { mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-// The engine stub and the fixtures every handoff test file shares; not a test file itself.
-
-export const BAND = {
-  component: 'AbovePrompt',
-  props: {
-    hasSurvey: false,
-    isWorking: false,
-    maxRows: 10,
-    bodyColumns: 60,
-    scroll: { offset: 0, bodyRows: 10 },
-    view: {},
-  },
-} as const
+// The engine stub and the fixtures every handoff card test file shares (the task and pane
+// tests use ./helpers); not a test file itself.
 
 export const WENT_THROUGH = 'stub: the load went through'
 
@@ -26,8 +15,8 @@ export const WORKTREE = `${MAIN}/.claude/worktrees/feat`
 // Noon on 2026-10-11, local time: the day every age below is counted to.
 export const NOW = new Date(2026, 9, 11, 12).getTime()
 
-export const WRITE = 'mcp__handoff__card'
-export const LIST = 'mcp__handoff__list'
+export const WRITE = 'mcp__manage-pane__card'
+export const LIST = 'mcp__manage-pane__card_list'
 
 export const card = (o: { title: string; status?: string; next?: string }) =>
   `---\ntitle: ${o.title}\nstatus: ${o.status ?? 'open'}\nnext: ${o.next ?? `next of ${o.title}`}\n---\n`
@@ -128,12 +117,12 @@ export const stub = (
   const specs: Record<string, unknown>[] = []
   on('command.register', ($, e) => {
     registered.push({ name: `/${e.name}`, description: e.description })
-    return { value: { command: 'handoff' } }
+    return { value: { command: e.name } }
   })
   on('tool.register', ($, e) => {
     registered.push({ name: e.name, description: e.description })
     specs.push({ ...e })
-    return { value: { tool: `mcp__handoff__${e.name}` } }
+    return { value: { tool: `mcp__manage-pane__${e.name}` } }
   })
   on('turn.complete', () => ({ text: '' }))
   // A load (/clear, /resume, /branch, /rewind) the mod passed on reaches this stub. The kit lets a
@@ -152,7 +141,7 @@ export const stub = (
   on('tool.check', ($, e) => {
     checks.push(e)
     if (check === 'throw') throw new Error('tool.check unavailable')
-    return { decision: check, reason: 'deny rule mcp__handoff__card' }
+    return { decision: check, reason: 'deny rule mcp__manage-pane__card' }
   })
   // Each file's version: 0 while absent, a new number on every write.
   const versions = new Map<string, number>()
@@ -271,10 +260,6 @@ export const stub = (
       return { value: { ...done(0).value, stdout } }
     }
     return done(1, `${argv[0]}: not stubbed`)
-  })
-  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>below</Text>
   })
   return { files, session, runs, renames, race, put, loads, specs, registered, checks, clock, holdNextList, gitHang, writeHang, existsHang, afters }
 }

@@ -8,7 +8,7 @@ test('task_create’s description says Agent dispatches track themselves and tel
   expect(specText[0]).toContain('An Agent description starting `#3 ` claims task 3.')
   expect(specText[1]).toContain('`owner` reassigns ("" clears).')
   // The auto-tracking sentence costs ~90 characters once and saves a task call per dispatch.
-  expect(specText.join('').length).toBeLessThan(1170)
+  expect(specText.slice(0, 3).join('').length).toBeLessThan(1170)
 })
 
 test('with a language set, task_create and task_update ask for subject and activeForm in it; task_list does not',async ($, on) => {
@@ -16,7 +16,7 @@ test('with a language set, task_create and task_update ask for subject and activ
   await $.session.start(START)
   const asked = ' Write subject and activeForm in Korean.'
   expect([specText[0]!.includes(asked), specText[1]!.includes(asked), specText[2]!.includes(asked)]).toEqual([true, true, false])
-  expect(specText.join('').length).toBeLessThan(1270)
+  expect(specText.slice(0, 3).join('').length).toBeLessThan(1270)
 })
 
 test('with no language set, no tool spec names a language', async ($, on) => {
@@ -35,9 +35,13 @@ test('built-in tool descriptions stay as they are; task_create teaches the `#N` 
   expect(specText[0]).toContain('not TaskCreate/TaskUpdate/TodoWrite')
 })
 
-test('the three tools are registered in front with the built-ins’ required fields, kept small', async ($, on) => {
-  const { registered, specText } = stub(on)
+test('the three task tools are registered in front with the built-ins’ required fields, kept small; the card tools follow', async ($, on) => {
+  const all = stub(on)
   await $.session.start(START)
+  // The card tools' own specs and budget are pinned in cardSpec.test.ts.
+  expect(all.registered.map(r => r.name)).toEqual(['task_create', 'task_update', 'task_list', 'card', 'card_list'])
+  const registered = all.registered.slice(0, 3)
+  const specText = all.specText.slice(0, 3)
   expect(registered.map(({ traits: _, ...r }) => r)).toEqual([
     // subject is required per entry: at the top level or in each of `tasks`.
     { name: 'task_create', isDeferred: false, required: undefined },

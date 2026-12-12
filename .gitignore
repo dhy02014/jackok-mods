@@ -3,6 +3,7 @@
 node_modules/
 .DS_Store
 /.claude/
-# Handoff cards written while working in this repo land in the handoff plugin's own folder.
+# Handoff cards written while working in this repo: local notes, never committed.
 /handoff/*.md
 /handoff/closed/
+_unused/

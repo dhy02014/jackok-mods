@@ -1,0 +1,313 @@
+import { atom, read, update } from 'claude-code'
+import type { CommandRunInput, EngineInterface } from 'claude-code'
+
+import type { HandoffCard } from '../types'
+import { moveInto, retireDoc } from './cardClosing'
+import { QUEUED, serially } from './cardQueue'
+import {
+  absDir,
+  asStatus,
+  cardPath,
+  cardText,
+  CLOSED_DIR,
+  contextText,
+  DIR,
+  expandHome,
+  findCard,
+  freshFile,
+  isNoProject,
+  isPath,
+  isSlug,
+  listText,
+  oneLine,
+  shownDir,
+  slugify,
+  slugOf,
+  str,
+  tildify,
+  today,
+} from './cards'
+import { tooWide } from './cardSpec'
+import { cardLines, closedLines, listLines } from './cardToolrow'
+import { slashed } from './platform'
+import { HOOK_LIMIT_MS, QUEUE_MARGIN_MS } from './queue'
+import { EN } from './strings'
+import { dirtyCount, exists, GIT_SLOW, homeOf, LIST_SLOW, loadAll, reread, unignoredNote, where } from './workspace'
+
+// Work left for a later session is a card in the workspace's handoff/ folder: a local note,
+// not committed by default. The mod never edits .gitignore or .git; creating a card in a
+// folder git does not ignore says so instead. This file is what the card hooks in
+// ./register.tsx run: the `card` and `card_list` calls, the once-per-transcript pointer line and
+// the leave hold. Closing moves a card (and its doc) into handoff/closed/; nothing is ever
+// deleted. The atoms below are read and written here only.
+
+const t = EN
+
+// Each written with `lasts: 'transcript'`: a resume or fork brings it back, a rewind rolls it
+// back, and a /clear starts a transcript without it.
+const isAnnounced = atom({ plugin: 'manage-pane', key: 'isCardAnnounced' } as const, false)
+const isTouched = atom({ plugin: 'manage-pane', key: 'isCardTouched' } as const, false)
+const isWarned = atom({ plugin: 'manage-pane', key: 'isLeaveWarned' } as const, false)
+// Each card and card_list call's result lines, by tool_use_id, as the call left them: a redraw
+// after later edits shows what that call did. The newest ROWS_KEPT calls; a session that lost
+// them draws the engine's own.
+const cardRows = atom({ plugin: 'manage-pane', key: 'cardRows' } as const, {}, { shape: 'v1' })
+const ROWS_KEPT = 200
+
+// The person's own prompts; a notification, a peer or a schedule is not where a session starts.
+const USER_ORIGINS = new Set(['composer', 'bridge', 'sdk'])
+
+const ignore = () => undefined
+
+type Budgeted = { signal?: { aborted?: boolean }; budget?: { ms?: number; remainingMs?: number }; error?: { kind?: unknown } } | undefined
+type CardInput = Record<string, unknown> & { tool_use_id?: string }
+
+function remember($: EngineInterface, id: string | undefined, lines: string[]) {
+  return id === undefined
+    ? undefined
+    : update($, cardRows, all => Object.fromEntries(Object.entries({ ...all, [id]: lines }).slice(-ROWS_KEPT))).catch(ignore)
+}
+
+// The lines a card or card_list call left for its transcript row; undefined when none are kept.
+export async function cardRowLines($: EngineInterface, id: string): Promise<string[] | undefined> {
+  return (await read($, cardRows))[id]
+}
+
+// A transcript that wrote or closed a card has handled its handoff: no hold on a load or /exit.
+function markTouched($: EngineInterface) {
+  return update($, isTouched, () => true, { lasts: 'transcript' }).catch(ignore)
+}
+
+// A mod tool is answered ahead of the permission check and does not prompt, so `card` asks
+// for the verdict itself: a `deny` from the rules or a tool.check hook refuses a write; an
+// `ask` verdict proceeds. Fails open: a check the engine cannot answer refuses nothing.
+async function refusal($: EngineInterface, tool: string, input: Record<string, unknown>) {
+  const verdict = await $.tool.check({ tool, input }).catch(() => undefined)
+  if (verdict?.decision !== 'deny') return undefined
+  return `card: a permission rule or hook denies this tool${verdict.reason ? ` (${verdict.reason})` : ''}; no card changed.`
+}
+
+// The tool_use_ids whose body has begun: a call the engine timed out before its body began
+// is answered QUEUED, one that began (or carries no id) the generic failure, since it may
+// already have written.
+const begun = new Set<string>()
+// Card paths whose write has not settled: a call the bound let past a stuck write must not
+// write the same file, which the late write would then replace.
+const writing = new Set<string>()
+
+// The card hook's error handler.
+export function cardFailure(e: { tool_use_id?: string }, next: Budgeted) {
+  return next?.error?.kind === 'timeout' && e.tool_use_id !== undefined && !begun.has(e.tool_use_id)
+    ? { deny: QUEUED }
+    : { deny: 'manage-pane: the card tool failed; no card changed.' }
+}
+
+// card with `status: done`: the card moves into handoff/closed/, and its doc beside it when
+// retireDoc allows.
+async function retire($: EngineInterface, slug: unknown, toolUseId: string | undefined, isLate: () => boolean) {
+  const key = str(slug)
+  if (key === undefined) return { deny: 'card: status done needs slug, the card to close.' }
+  const home = await homeOf($)
+  const shown = (p: string) => (home === undefined ? p : tildify(p, home))
+  const at = await where($)
+  if (at.isTimedOut) return { deny: GIT_SLOW }
+  const { root } = at
+  const { cards: all } = await loadAll($, root)
+  const card = findCard(all, key)
+  if (card === undefined) return { deny: `No handoff card "${key}" in ${shownDir(root, home)}/.` }
+  const from = `${root}/${DIR}/${card.file}`
+  // A write to this card still pending would land after the move and bring it back open.
+  if (isLate() || writing.has(from)) return { deny: QUEUED }
+  const moved = await moveInto($, from, `${root}/${CLOSED_DIR}`)
+  if ('left' in moved) return { deny: `card: left ${shown(from)} in place: ${moved.left}` }
+  const docLine = await retireDoc($, at, home, card, all, moved.to).catch(() => 'Left its doc in place: the move could not run.')
+  await markTouched($)
+  await remember($, toolUseId, closedLines(card.title, t.rowClosed))
+  const closed = `Closed ${cardPath(absDir(root), card)} into ${slashed(moved.to)}`
+  return { result: docLine === undefined ? closed : `${closed}\n${docLine}` }
+}
+
+const FIELDS = ['title', 'next', 'summary', 'status', 'body', 'doc', 'slug'] as const
+
+// One card call's body, run in its turn of the queue: `tool` is the card tool's full name,
+// `isLate` turns true once the call may no longer write.
+async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: () => boolean) {
+  for (const k of FIELDS) {
+    if (e[k] !== undefined && typeof e[k] !== 'string') return { deny: `card: ${k} must be a string.` }
+  }
+  const refused = await refusal($, tool, Object.fromEntries(FIELDS.filter(k => e[k] !== undefined).map(k => [k, e[k]])))
+  if (refused !== undefined) return { deny: refused }
+  if (e.status === 'done') return retire($, e.slug, e.tool_use_id, isLate)
+  if (e.status !== undefined && asStatus(e.status) === undefined) {
+    return { deny: `Unknown status "${String(e.status)}": use open, hold or done.` }
+  }
+  if (typeof e.doc === 'string' && e.doc.trim() !== '' && !isPath(e.doc.trim())) {
+    return { deny: 'card: doc must be a ~-prefixed (or absolute) path.' }
+  }
+  const home = await homeOf($)
+  if (home === undefined) return { deny: 'card: HOME/USERPROFILE is unset; no card written.' }
+  const at = await where($)
+  if (at.isTimedOut) return { deny: GIT_SLOW }
+  const { root, isGit } = at
+  const doc = typeof e.doc === 'string' ? (e.doc.trim() === '' ? null : tildify(expandHome(e.doc.trim(), home), home)) : undefined
+  const body = typeof e.body === 'string' ? e.body.trim() : undefined
+  const summary = typeof e.summary === 'string' ? oneLine(e.summary) : undefined
+  const { cards: all, names, unreadable } = await loadAll($, root)
+  const key = str(e.slug)
+  const date = today(await $.clock.now())
+  const listed = key === undefined ? undefined : findCard(all, key)
+  const now = listed === undefined ? undefined : await reread($, `${root}/${DIR}/${listed.file}`)
+  if (listed !== undefined && now === undefined) {
+    return { deny: `card: ${cardPath(shownDir(root, home), listed)} could not be read again; no card written. Call it again.` }
+  }
+  const found = now?.card
+  // What the file must still be when written: 0, absent, for a new card.
+  const version = now?.version ?? 0
+  // Only new text is held to the caps: an update that leaves a field out, or repeats what
+  // the card already says, never fails on a card written before them.
+  for (const k of ['title', 'next'] as const) {
+    const v = str(e[k])
+    const why = v === undefined || v === found?.[k] ? undefined : tooWide(k, v)
+    if (why !== undefined) return { deny: why }
+  }
+  let card: HandoffCard
+  if (found !== undefined) {
+    const { doc: oldDoc, summary: oldSummary, ...rest } = found
+    const keptDoc = doc === undefined ? oldDoc : (doc ?? undefined)
+    const keptSummary = summary === undefined ? oldSummary : summary || undefined
+    card = {
+      ...rest,
+      title: str(e.title) ?? found.title,
+      next: str(e.next) ?? found.next,
+      status: asStatus(e.status) ?? found.status,
+      ...(keptSummary !== undefined ? { summary: keptSummary } : {}),
+      ...(keptDoc !== undefined ? { doc: keptDoc } : {}),
+      body: body ?? found.body,
+    }
+  } else {
+    if (!isGit && isNoProject(root, home)) {
+      return { deny: `card: ${tildify(root, home)} is the home folder or a filesystem root, not a project; start the session in a project folder to write a card.` }
+    }
+    const title = str(e.title)
+    const nextStep = str(e.next)
+    if (title === undefined || nextStep === undefined) {
+      const none = key !== undefined ? `No card "${key}" to update; ` : ''
+      return { deny: `${none}card needs a title and next to create a card.` }
+    }
+    if (key !== undefined && !isSlug(slugOf(key))) {
+      return { deny: `card: "${key}" is no slug (lowercase letters, digits and dashes).` }
+    }
+    const file = key !== undefined ? `${date}-${slugOf(key)}.md` : freshFile(date, slugify(title), all, names)
+    if (key !== undefined) {
+      // The file the key names, or would name, is there but no card reads from it: never written over.
+      const low = (s: string) => s.toLowerCase()
+      const broken = unreadable.find(n => [low(key), low(`${key}.md`), low(file)].includes(low(n)) || slugOf(n) === slugOf(key))
+      if (broken !== undefined) {
+        return { deny: `card: ${shownDir(root, home)}/${broken} exists but is not a readable card; fix or rename it.` }
+      }
+      if (names.some(n => low(n) === low(file))) {
+        return { deny: `card: ${shownDir(root, home)}/${file} already exists; update it by its own slug.` }
+      }
+    }
+    card = {
+      file,
+      title,
+      status: asStatus(e.status) ?? 'open',
+      next: nextStep,
+      ...(summary ? { summary } : {}),
+      ...(doc !== undefined && doc !== null ? { doc } : {}),
+      body: body ?? '',
+    }
+  }
+  // Written in place: `$.fs.write` creates the folder, and a card is small. The write holds
+  // only on the version read above, so across sessions a new card never replaces a file the
+  // listing missed and an update never undoes a write made since its read.
+  const path = `${root}/${DIR}/${card.file}`
+  const taken = `card: ${cardPath(shownDir(root, home), card)} already exists; no card written.`
+  if (found === undefined && (await exists($, path))) return { deny: taken }
+  // Checked and claimed in one synchronous step: no await between the check and the add.
+  if (isLate() || writing.has(path)) return { deny: QUEUED }
+  writing.add(path)
+  let wrote: { isSet: boolean }
+  try {
+    wrote = await $.fs.write(path, cardText(card), { ifVersion: version })
+  } finally {
+    writing.delete(path)
+  }
+  if (!wrote.isSet) {
+    return {
+      deny: found === undefined ? taken : `card: ${cardPath(shownDir(root, home), card)} changed since it was read, likely in another session; no card written. Call it again.`,
+    }
+  }
+  const note = found === undefined && isGit && names.length === 0 ? await unignoredNote($, root, path, shownDir(root, home)) : undefined
+  await markTouched($)
+  await remember($, e.tool_use_id, cardLines(card, found !== undefined ? t.rowUpdated : t.rowCreated))
+  // A slug another card shares would reach whichever card lists first: name this one by its file.
+  const slug = slugOf(card.file)
+  const handle = all.some(c => c.file !== card.file && slugOf(c.file) === slug) ? card.file.replace(/\.md$/, '') : slug
+  const done = `${found !== undefined ? 'Updated' : 'Created'} ${cardPath(absDir(root), card)}\nslug: ${handle}`
+  return { result: note === undefined ? done : `${done}\n${note}` }
+}
+
+// The `card` tool: create, update or close one card, one call at a time (./cardQueue).
+export async function cardCall($: EngineInterface, tool: string, e: CardInput, next: Budgeted) {
+  const startedAt = await $.clock.now().catch(() => undefined)
+  const hookLimit = next?.budget?.ms ?? HOOK_LIMIT_MS
+  const isAborted = () => next?.signal?.aborted === true
+  return serially($, hookLimit, async late => {
+    // Timed out (or about to) while queued: the engine answers such a call with its error
+    // handler, so nothing may be written now. The clock check also covers an engine with no budget.
+    const waited = startedAt === undefined ? 0 : (await $.clock.now()) - startedAt
+    if (isAborted() || (next?.budget?.remainingMs ?? 1) <= 0 || waited >= hookLimit - QUEUE_MARGIN_MS) return { deny: QUEUED }
+    if (e.tool_use_id !== undefined) begun.add(e.tool_use_id)
+    return cardBody($, tool, e, () => late() || isAborted())
+  }).finally(() => {
+    if (e.tool_use_id !== undefined) begun.delete(e.tool_use_id)
+  })
+}
+
+// The `card_list` tool. A git run past its limit lists nothing rather than the wrong folder.
+export async function cardListCall($: EngineInterface, toolUseId: string | undefined) {
+  const at = await where($)
+  if (at.isTimedOut) return { deny: LIST_SLOW }
+  const { cards, unreadable } = await loadAll($, at.root)
+  await remember($, toolUseId, listLines(cards, unreadable, { none: t.noCards, unreadable: t.rowUnreadable }))
+  return { result: listText(absDir(at.root), cards, await homeOf($), unreadable) }
+}
+
+// Once per transcript, on its first prompt from the person: where the cards are, never what
+// they say, since a card may be stale. Undefined: nothing to add to the prompt's context.
+export async function cardPointers($: EngineInterface, originKind: string) {
+  if (!USER_ORIGINS.has(originKind) || (await read($, isAnnounced))) return undefined
+  await update($, isAnnounced, () => true, { lasts: 'transcript' })
+  const at = await where($)
+  if (at.isTimedOut) return undefined
+  const { cards } = await loadAll($, at.root)
+  return contextText(shownDir(at.root, await homeOf($)), cards, await $.clock.now())
+}
+
+// A load (/clear, /resume, /branch, however raised) and /exit leave this transcript: with
+// `hold_on_exit` on, uncommitted changes and no card written or closed in it hold the first
+// one; the next goes through. The uncommitted count to hold on, or undefined to go through.
+async function leftover($: EngineInterface) {
+  if ((await read($, isTouched)) || (await read($, isWarned))) return undefined
+  const dirty = await dirtyCount($).catch(() => 0)
+  if (dirty === 0) return undefined
+  await update($, isWarned, () => true, { lasts: 'transcript' })
+  return dirty
+}
+
+// What holds a load, or undefined to let it through. A rewind loads this same transcript
+// (`loadId` is the session's own), so it never leaves the work behind and is not held.
+export async function heldLoad($: EngineInterface, loadId: string | undefined) {
+  if (loadId !== undefined && loadId === (await $.session.id().catch(() => undefined))) return undefined
+  const dirty = await leftover($)
+  return dirty === undefined ? undefined : t.leftoverLoad(dirty)
+}
+
+// What holds the person's own /exit, or undefined to let it through.
+export async function heldExit($: EngineInterface, e: CommandRunInput) {
+  if (!USER_ORIGINS.has(e.origin.kind)) return undefined
+  const dirty = await leftover($)
+  return dirty === undefined ? undefined : t.leftover(dirty, `/${e.command}`)
+}

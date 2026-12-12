@@ -11,12 +11,7 @@
     {
       "name": "manage-pane",
       "source": "./manage-pane",
-      "description": "Task tools (task_create, task_update, task_list) and a pane with the session's tasks, the subagents working them, and the loaded instruction files with load counts; /pane opens or closes it"
-    },
-    {
-      "name": "handoff",
-      "source": "./handoff",
-      "description": "Handoff cards for work left to a later session, kept as markdown files in the repo's handoff/ folder: card and list tools, and a band of cards above the prompt; /handoff hides or shows it"
+      "description": "Task tools (task_create, task_update, task_list) and a pane with the session's tasks, the subagents working them, and the loaded instruction files with load counts; /pane opens or closes it. Also handoff cards for work left to a later session, kept as markdown files in the repo's handoff/ folder (card, card_list)"
     }
   ]
 }

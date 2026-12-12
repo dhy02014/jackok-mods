@@ -1,10 +1,10 @@
-import { cells } from './cells'
 import { oneLine } from './cards'
+import { cells } from './strings'
 
-// The model-facing tool specs and the width caps a card's title and next are held to.
+// The model-facing handoff card tool specs and the width caps a card's title and next are held to.
 
-// A band row is `#N title — next  N days [hold]`: these caps keep it near 120 cells, one line
-// in a common terminal. Only a write is held to them; a card already on disk is never refused.
+// `title — next` with a number, an age and a status stays near 120 cells, one line in a common
+// terminal. Only a write is held to the caps; a card already on disk is never refused.
 export const TITLE_CELLS = 40
 export const NEXT_CELLS = 60
 
@@ -18,7 +18,7 @@ export const tooWide = (field: 'title' | 'next', value: string) => {
 // The is* traits and title are for the engine and the person. whenToUse reaches the model only
 // where the engine lists tools by it, so the description budget test leaves it out; the engine
 // takes one line of at most 400 characters (measured v2.1.336).
-export const TOOLS = [
+export const CARD_TOOLS = [
   {
     name: 'card',
     isDeferred: false,
@@ -46,7 +46,7 @@ export const TOOLS = [
     },
   },
   {
-    name: 'list',
+    name: 'card_list',
     isDeferred: false,
     title: 'List handoff cards',
     isReadOnly: true,
@@ -59,9 +59,9 @@ export const TOOLS = [
 
 // A card is a doc the person reads, so every text field of it is written in the
 // settings' `language`, said once in the tool's description. No language set: the specs as they are.
-export const toolsFor = (language: unknown) => {
+export const cardToolsFor = (language: unknown) => {
   const lang = typeof language === 'string' && language.trim() !== '' ? language.trim() : undefined
-  if (lang === undefined) return TOOLS
+  if (lang === undefined) return CARD_TOOLS
   const inLang = ` Write title, next, summary and body in ${lang} (the user's \`language\` setting); code identifiers stay as they are.`
-  return TOOLS.map(t => (t.name !== 'card' ? t : { ...t, description: t.description + inLang }))
+  return CARD_TOOLS.map(t => (t.name !== 'card' ? t : { ...t, description: t.description + inLang }))
 }

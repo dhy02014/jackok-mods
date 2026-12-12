@@ -2,6 +2,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { PaneAgent, PaneBoard, PaneCall, PaneTask } from '../types'
+import { cardCall, cardFailure, cardListCall, cardPointers, cardRowLines, heldExit, heldLoad } from './cardCalls'
+import { setInteractive } from './cardQueue'
+import { cardToolsFor } from './cardSpec'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
 import { bankIfShrunk, diskBody, mergeLoads, scanLoads } from './instructions'
@@ -15,17 +18,21 @@ import type { AppliedMany, Patch } from './tasks'
 import { applyPatches, EMPTY, listText, own, taskKey } from './tasks'
 import { askLine, createdLines, createLines, summary, updatedLines, updatedText, withText } from './toolrow'
 import { toolsFor } from './tools'
+import { homeOf } from './workspace'
 
 // One pane, open at session start: the session's tasks on top, its subagents pinned
 // under them, and below them the instruction files the context carried with their load
 // counts; /pane opens or closes it. The task tools are served here; each session's list is
 // kept in `$.store` under its session id, so a resumed session picks it back up. Nothing is
 // written outside the store: the CLI's tasks directory is never read or written.
-// The pure halves are the sibling files; everything that touches `$` stays in this file,
-// the only one the engine follows it into.
+// The handoff card tools (`card`, `card_list`) are served here too: what their hooks run is in
+// ./cardCalls, with ./workspace, ./cardClosing and ./cardQueue under it.
+// The pure halves are the sibling files; every `on()` hook and the `$` helpers the task and
+// pane hooks share stay in this file.
 
 type Options = {
   open_on_start?: unknown
+  hold_on_exit?: unknown
 }
 
 // From `register`'s options; the default is the manifest's.
@@ -40,6 +47,8 @@ const PANE = 'manage-pane'
 const CREATE = 'mcp__manage-pane__task_create'
 const UPDATE = 'mcp__manage-pane__task_update'
 const LIST = 'mcp__manage-pane__task_list'
+const CARD = 'mcp__manage-pane__card'
+const CARD_LIST = 'mcp__manage-pane__card_list'
 const AGENT = 'Agent'
 // Code mode's script tool: no row of its own; the calls its script makes are.
 const REPL = 'REPL'
@@ -194,12 +203,6 @@ const prune = async ($: EngineInterface, keep: number, current: string | undefin
 }
 
 // ---- the config directory ----
-
-// Windows has no HOME by default: USERPROFILE stands in.
-const homeOf = async ($: EngineInterface) => {
-  const home = (await $.env.get('HOME').catch(() => undefined)) || (await $.env.get('USERPROFILE').catch(() => undefined))
-  return home === undefined || home === '' ? undefined : slashed(home)
-}
 
 // The CLI's config directory: CLAUDE_CONFIG_DIR when set, else <home>/.claude.
 const configRoot = async ($: EngineInterface) => {
@@ -508,14 +511,17 @@ const claimNow = async ($: EngineInterface, taskId: string, agentId: string) => 
 export const register: Register = (on, options) => {
   const o = (options ?? {}) as Options
   openOnStart = flag(o.open_on_start, true)
+  const holdOnExit = o.hold_on_exit === true
   isInteractive = true
   isWaiting = false
 
   on('session.start', async ($, e, next) => {
     isInteractive = e.isInteractive !== false
+    setInteractive(isInteractive)
     await $.command.register({ name: 'pane', description: t.commandDescription }).catch(ignore)
     const { language } = (await $.settings.read().catch(() => undefined)) ?? {}
     for (const tool of toolsFor({ language })) await $.tool.register(tool).catch(ignore)
+    for (const tool of cardToolsFor(language)) await $.tool.register(tool).catch(ignore)
     await restore($).catch(ignore)
     // A reload starts with no timer: an in-progress task left in the state blinks again.
     blinkTimer = undefined
@@ -575,8 +581,12 @@ export const register: Register = (on, options) => {
   })
 
   // A /resume, /clear, /branch or rewind swaps the conversation once this hook passes it on: the
-  // queued task calls write their list under the old session id first.
+  // queued task calls write their list under the old session id first. With `hold_on_exit` on, a
+  // load that would leave uncommitted work with no handoff card is skipped once instead; the
+  // engine shows the skip as `Not cleared · <text>` (resumed, branched).
   on('session.load', async ($, e, next) => {
+    const held = holdOnExit ? await heldLoad($, e.id).catch(() => undefined) : undefined
+    if (held !== undefined) return { skip: held }
     await serial($, async () => undefined, next?.budget?.ms).catch(ignore)
     return next(e)
   })
@@ -810,11 +820,31 @@ export const register: Register = (on, options) => {
     return { result: listText(b.tasks) }
   }), next?.budget?.ms)).catch(failedOrQueued)
 
+  // ---- the handoff card tools ----
+
+  // The pointer line rides the transcript's first prompt; the prompt's text is left as typed.
+  on('prompt.submit', async ($, e, next) => {
+    const line = await cardPointers($, e.origin.kind)
+    return next(line === undefined ? e : { ...e, context: [...(e.context ?? []), line] })
+  }).catch(($, e, next) => next(e))
+
+  if (holdOnExit) {
+    on('command.run', { command: 'exit' }, async ($, e, next) => {
+      const held = await heldExit($, e)
+      return held === undefined ? next(e) : { text: held }
+    }).catch(($, e, next) => next(e))
+  }
+
+  on('tool.call', { tool: CARD }, ($, e, next) => cardCall($, CARD, e, next)).catch(($, e, next) => cardFailure(e, next))
+
+  on('tool.call', { tool: CARD_LIST }, ($, e) => cardListCall($, e.tool_use_id)).catch(() => ({ deny: 'manage-pane: the card tool failed; no card changed.' }))
+
   // A task_create / task_update call's row keeps the engine's header, spinner and error
-  // colours; only its input shows as a count. Another tool, or an input with nothing
+  // colours; only its input shows as a count. A card call's row carries no input at all: its
+  // result line names the card and what the call did. Another tool, or an input with nothing
   // to show, is drawn as it came.
   on('ui.render', { component: 'ToolUse' }, ($, e, next) => {
-    const input = e.props.tool === CREATE || e.props.tool === UPDATE ? summary(e.props.tool, e.props.input) : undefined
+    const input = e.props.tool === CARD ? {} : e.props.tool === CREATE || e.props.tool === UPDATE ? summary(e.props.tool, e.props.input) : undefined
     return next(input === undefined ? e : { ...e, props: { ...e.props, input } })
   })
 
@@ -830,10 +860,14 @@ export const register: Register = (on, options) => {
 
   // The result block under those rows lists one task per line, `#N subject`, from the lines the
   // call left behind, or for task_create from its JSON result. An errored result, another tool,
-  // or an update with no lines kept (after /clear or a resume) is drawn as it came.
+  // or an update with no lines kept (after /clear or a resume) is drawn as it came. A card or
+  // card_list row reads one card per line, `● title (new)`, the same way.
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
-    if (e.props.isErrored || (e.props.tool !== CREATE && e.props.tool !== UPDATE)) return next(e)
-    const lines = (await read($, toolRows))[e.props.tool_use_id] ?? (e.props.tool === CREATE ? createdLines(e.props.output) : undefined)
+    const isCard = e.props.tool === CARD || e.props.tool === CARD_LIST
+    if (e.props.isErrored || (!isCard && e.props.tool !== CREATE && e.props.tool !== UPDATE)) return next(e)
+    const lines = isCard
+      ? await cardRowLines($, e.props.tool_use_id)
+      : ((await read($, toolRows))[e.props.tool_use_id] ?? (e.props.tool === CREATE ? createdLines(e.props.output) : undefined))
     const output = lines === undefined ? undefined : withText(e.props.output, lines.join('\n'))
     return next(output === undefined ? e : { ...e, props: { ...e.props, output } })
   })

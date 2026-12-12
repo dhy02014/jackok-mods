@@ -1,4 +1,4 @@
-// Every string the person reads (the /pane command and the pane itself). English whatever
+// Every string the person reads (the /pane command, the pane itself, the card rows and the leave hold). English whatever
 // Claude Code's `language` setting is: only text a person or the model wrote, such as a task
 // subject, reaches the pane in another script, which is why widths below are counted in cells.
 
@@ -22,6 +22,18 @@ export const EN = {
   selectedOwner: (owner: string) => `owner: ${owner}`,
   selectedBlocks: (ids: readonly string[]) => `blocks: #${ids.join(', #')}`,
   selectedBlockedBy: (ids: readonly string[]) => `blocked by: #${ids.join(', #')}`,
+  // The hold on /exit, and on a load (/clear, /resume, /branch), which names no command;
+  // the engine puts `Not cleared ·` (resumed, branched) before the latter.
+  leftover: (dirty: number, command: string) =>
+    `${dirty} uncommitted ${dirty === 1 ? 'change is' : 'changes are'} left. If the work goes on later, ask Claude to write a handoff card. To go ahead anyway, enter ${command} again.`,
+  leftoverLoad: (dirty: number) =>
+    `${dirty} uncommitted ${dirty === 1 ? 'change is' : 'changes are'} left. If the work goes on later, ask Claude to write a handoff card. To go ahead anyway, run the same command again.`,
+  // What the card and card_list rows' result blocks say: an empty list, and after a card's title.
+  noCards: 'No cards.',
+  rowCreated: '(new)',
+  rowUpdated: '(updated)',
+  rowClosed: '(closed)',
+  rowUnreadable: '(unreadable)',
 }
 
 export type Strings = typeof EN

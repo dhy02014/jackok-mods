@@ -5,9 +5,7 @@ const ignore = () => undefined
 // Card calls run one at a time: a script's concurrent calls would otherwise list the folder
 // together and pick, then write, the same new file. A queued call's wait counts against its
 // hook's time limit (the call's own `next.budget.ms`), so the body checks what is left before
-// it starts. HOOK_LIMIT_MS stands in only when the engine gives no budget.
-export const HOOK_LIMIT_MS = 10_000
-export const QUEUE_MARGIN_MS = 1000
+// it starts (./cardCalls).
 export const QUEUED = 'card: earlier card calls took too long, so this one did not run; no card changed. Call it again.'
 // A later call waits on a run for at most that run's hook limit, so one `$.fs` call that never
 // settles cannot hold every later call; a non-interactive session starts no timer.
@@ -16,11 +14,6 @@ let cardQueue: Promise<unknown> = Promise.resolve()
 
 export function setInteractive(value: boolean) {
   isInteractive = value
-}
-
-// Also read by register.tsx: a non-interactive session runs no git on start or on a state change.
-export function interactive() {
-  return isInteractive
 }
 
 // The bound starts when a call's turn comes, so a slow call that is not stuck keeps the queue

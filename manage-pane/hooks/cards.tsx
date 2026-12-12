@@ -1,24 +1,18 @@
 import type { HandoffCard, HandoffStatus } from '../types'
 import { isUnder, isWindowsPath, slashed } from './platform'
 
-// The cards' pure half: the card format, workspace matching and ages; the tool specs are in
-// ./spec and the band's tree in ./band. Every hook is in ./register.tsx; nothing here takes `$`.
+// The handoff cards' pure half: the card format, workspace matching and ages; the tool specs
+// are in ./cardSpec. Every hook is in ./register.tsx; nothing here takes `$`.
 
 // Both relative to the workspace root: the repo's main checkout, also from a worktree, or
 // the session's directory outside git. A closed card, and its retired doc, go into CLOSED_DIR.
 export const DIR = 'handoff'
 export const CLOSED_DIR = 'handoff/closed'
 export const STALE_DAYS = 14
-export const BAND_MAX = 3
-// Expanded, the band shows this many rows at most; its [^]/[v] buttons page the window.
-export const BAND_WINDOW = 5
 
-// A card's status mark, in the band and in the tool rows; a closed card reads `✓` there.
+// A card's status mark in the tool rows; a closed card reads `✓` there.
 export const MARK: Record<HandoffStatus, string> = { open: '●', hold: '◌' }
 export const CLOSED_MARK = '✓'
-
-// The window's first row, kept inside a list of `total` rows.
-export const windowStart = (offset: number, total: number) => Math.max(0, Math.min(offset, total - BAND_WINDOW))
 
 export const str = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined)
 
@@ -69,7 +63,7 @@ const overlaps = (a: string, b: string) => isUnder(a, b) || isUnder(b, a)
 // inside the card's repo (a doc elsewhere is not the repo's to retire), never from inside
 // handoff/ (other cards, closed/), and only when no card still open in `others` names it, a
 // folder holding it, or a file inside it. `from` is the doc as found, for the result line.
-// register.tsx's retireDoc adds the checks that need `$`: a file, not a folder, tracked by git.
+// ./cardClosing's retireDoc adds the checks that need `$`: a file, not a folder, tracked by git.
 export const docPlan = (
   card: HandoffCard,
   others: readonly HandoffCard[],
@@ -259,7 +253,7 @@ export const shownDir = (root: string, home: string | undefined) => {
   return home === undefined ? dir : tildify(dir, home)
 }
 
-// The card folder in a tool result: absolute, as `list` gives it, so the model can Read it as given.
+// The card folder in a tool result: absolute, as `card_list` gives it, so the model can Read it as given.
 export const absDir = (root: string) => slashed(`${root}/${DIR}`)
 
 // A card's doc field: `~`-prefixed or absolute, POSIX or Windows.

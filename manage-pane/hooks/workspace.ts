@@ -4,8 +4,8 @@ import type { HandoffCard } from '../types'
 import { DIR, isAbsolute, parseCard, rootOf } from './cards'
 import { slashed } from './platform'
 
-// The workspace as `$` reads it: where its root is, the cards in its folder, and what git
-// says about it. Nothing here writes, and nothing here reads or writes an atom.
+// The workspace as `$` reads it: the home folder, where the workspace root is, the handoff
+// cards in its folder, and what git says about it. Nothing here writes, and nothing here reads or writes an atom.
 
 // Windows has no HOME by default: USERPROFILE stands in.
 export async function homeOf($: EngineInterface) {
@@ -13,7 +13,7 @@ export async function homeOf($: EngineInterface) {
   return home === undefined || home === '' ? undefined : slashed(home)
 }
 
-// A queued card call waits on the one before it (see `serially` in ./queue): no git run outlives this.
+// A queued card call waits on the one before it (see `serially` in ./cardQueue): no git run outlives this.
 export const RUN_LIMIT = { timeoutMs: 5000 }
 
 // The workspace is the repo's main checkout, so a git worktree of it reads
@@ -45,13 +45,13 @@ export async function where($: EngineInterface, cwd?: string) {
 }
 
 export const GIT_SLOW = `card: git did not answer within ${RUN_LIMIT.timeoutMs / 1000} s; no card written. Call it again.`
-export const LIST_SLOW = `list: git did not answer within ${RUN_LIMIT.timeoutMs / 1000} s; nothing listed. Call it again.`
+export const LIST_SLOW = `card_list: git did not answer within ${RUN_LIMIT.timeoutMs / 1000} s; nothing listed. Call it again.`
 
 export const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
 // A folder (handoff/closed/) is skipped: only the open cards are listed. `names` is every
 // entry in handoff/, folders and unreadable files included, so a new card never takes one;
-// `unreadable` is each `.md` file that does not read as a card, so `list` can name it.
+// `unreadable` is each `.md` file that does not read as a card, so `card_list` can name it.
 export async function loadAll($: EngineInterface, root: string) {
   const dir = `${root}/${DIR}`
   const cards: HandoffCard[] = []

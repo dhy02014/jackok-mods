@@ -4,7 +4,7 @@ import type { HandoffCard } from '../types'
 import { CLOSED_DIR, docPlan, freeName, tildify, withDocLine } from './cards'
 import { baseName, exists, RUN_LIMIT } from './workspace'
 
-// Closing moves files and never deletes one: the never-overwrite move a closed card and its doc
+// Closing a handoff card moves files and never deletes one: the never-overwrite move a closed card and its doc
 // take into handoff/closed/. Nothing here reads or writes an atom.
 
 const ignore = () => undefined

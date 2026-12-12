@@ -1,6 +1,6 @@
 # jackok-mods code map
 
-Symbol → file → owning doc section index for `manage-pane/hooks`, `state/hooks` and `handoff/hooks`.
+Symbol → file → owning doc section index for `manage-pane/hooks` and `state/hooks`.
 
 ## What this map does and does not do
 
@@ -74,7 +74,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `shortRel` | manage-pane/hooks/instructions.tsx:147 | — | relative path shortener |
 | `formatBytes` | manage-pane/hooks/instructions.tsx:153 | — | byte size formatter |
 | `loadsTotal` | manage-pane/hooks/instructions.tsx:157 | — | instruction size and line totals |
-| `instructionsTree` | manage-pane/hooks/instructions.tsx:169 | README.md § manage-pane | instructions tree render |
+| `instructionsTree` | manage-pane/hooks/instructions.tsx:170 | README.md § manage-pane | instructions tree render |
 | `RegionId` | manage-pane/hooks/pane.tsx:12 | README.md § manage-pane | pane section id type |
 | `paneTree` | manage-pane/hooks/pane.tsx:16 | — | pane tree render |
 | `sectionTitle` | manage-pane/hooks/pane.tsx:38 | — | section title formatter |
@@ -99,6 +99,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `scrolledTop` | manage-pane/hooks/pane.tsx:328 | — | scroll offset update after a tick |
 | `isWindowsPath` | manage-pane/hooks/platform.ts:6 | — | Windows path detector |
 | `slashed` | manage-pane/hooks/platform.ts:10 | — | path separator normaliser |
+| `isUnder` | manage-pane/hooks/platform.ts:16 | — | tests whether a path lies under a root |
 | `HOOK_LIMIT_MS` | manage-pane/hooks/queue.ts:5 | README.md § manage-pane | hook time limit constant |
 | `QUEUE_MARGIN_MS` | manage-pane/hooks/queue.ts:6 | — | queue time margin constant |
 | `QUEUED_TOO_LONG` | manage-pane/hooks/queue.ts:8 | README.md § manage-pane | queued call timeout message |
@@ -106,7 +107,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `failureText` | manage-pane/hooks/queue.ts:18 | — | tool failure text builder |
 | `failedOrQueued` | manage-pane/hooks/queue.ts:27 | — | task hook error handler |
 | `taskBody` | manage-pane/hooks/queue.ts:33 | — | queued task call body wrapper |
-| `register` | manage-pane/hooks/register.tsx:508 | README.md § manage-pane | hook registration entry point |
+| `register` | manage-pane/hooks/register.tsx:511 | README.md § manage-pane | hook registration entry point |
 | `SelectMove` | manage-pane/hooks/select.tsx:9 | — | selection move type |
 | `selectMoveOf` | manage-pane/hooks/select.tsx:15 | — | key to selection move mapper |
 | `visibleIds` | manage-pane/hooks/select.tsx:25 | — | visible task id lister |
@@ -125,9 +126,9 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `MERGE_TRIES` | manage-pane/hooks/store.ts:47 | — | versioned write retry limit |
 | `stamped` | manage-pane/hooks/store.ts:49 | — | stored session list builder |
 | `EN` | manage-pane/hooks/strings.ts:5 | — | English string table |
-| `Strings` | manage-pane/hooks/strings.ts:27 | — | string table type |
-| `cells` | manage-pane/hooks/strings.ts:49 | — | display cell width helper |
-| `tailFit` | manage-pane/hooks/strings.ts:56 | — | tail-fit text truncation helper |
+| `Strings` | manage-pane/hooks/strings.ts:39 | — | string table type |
+| `cells` | manage-pane/hooks/strings.ts:61 | — | display cell width helper |
+| `tailFit` | manage-pane/hooks/strings.ts:68 | — | tail-fit text truncation helper |
 | `EMPTY` | manage-pane/hooks/tasks.tsx:11 | — | empty task board constant |
 | `MARK` | manage-pane/hooks/tasks.tsx:13 | — | task status marker map |
 | `asStatus` | manage-pane/hooks/tasks.tsx:16 | — | task status parser |
@@ -155,6 +156,70 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `askLine` | manage-pane/hooks/toolrow.tsx:106 | — | task line above a permission prompt |
 | `toolsFor` | manage-pane/hooks/tools.ts:25 | README.md § manage-pane | task tool list selector |
 | `TOOLS` | manage-pane/hooks/tools.ts:38 | README.md § manage-pane | task tool definitions |
+| `cardRowLines` | manage-pane/hooks/cardCalls.ts:72 | — | kept result lines of a card call |
+| `cardFailure` | manage-pane/hooks/cardCalls.ts:99 | — | card hook error handler |
+| `cardCall` | manage-pane/hooks/cardCalls.ts:253 | README.md § manage-pane | card tool call body |
+| `cardListCall` | manage-pane/hooks/cardCalls.ts:270 | README.md § manage-pane | card_list tool call body |
+| `cardPointers` | manage-pane/hooks/cardCalls.ts:280 | README.md § manage-pane | first-prompt card pointer line |
+| `heldLoad` | manage-pane/hooks/cardCalls.ts:302 | README.md § manage-pane | leave hold text for a load |
+| `heldExit` | manage-pane/hooks/cardCalls.ts:309 | README.md § manage-pane | leave hold text for /exit |
+| `moveInto` | manage-pane/hooks/cardClosing.ts:20 | README.md § manage-pane | moves a file into a folder under a free name, never overwriting |
+| `retireDoc` | manage-pane/hooks/cardClosing.ts:39 | README.md § manage-pane | moves a closed card's doc into the closed folder |
+| `QUEUED` | manage-pane/hooks/cardQueue.ts:9 | — | deny text for a card call that waited too long |
+| `setInteractive` | manage-pane/hooks/cardQueue.ts:15 | — | sets whether the session is interactive |
+| `serially` | manage-pane/hooks/cardQueue.ts:23 | — | runs card calls one at a time with a time bound |
+| `TITLE_CELLS` | manage-pane/hooks/cardSpec.ts:8 | README.md § manage-pane | title width budget |
+| `NEXT_CELLS` | manage-pane/hooks/cardSpec.ts:9 | README.md § manage-pane | next-step width budget |
+| `tooWide` | manage-pane/hooks/cardSpec.ts:12 | README.md § manage-pane | checks a title or next field against its width budget |
+| `CARD_TOOLS` | manage-pane/hooks/cardSpec.ts:21 | README.md § manage-pane | card tool definitions |
+| `cardToolsFor` | manage-pane/hooks/cardSpec.ts:62 | README.md § manage-pane | card tool list selector for a language |
+| `cardLines` | manage-pane/hooks/cardToolrow.tsx:20 | — | result lines for a written card |
+| `closedLines` | manage-pane/hooks/cardToolrow.tsx:25 | README.md § manage-pane | result lines for a closed card |
+| `listLines` | manage-pane/hooks/cardToolrow.tsx:28 | — | result lines for the card list |
+| `DIR` | manage-pane/hooks/cards.tsx:9 | — | handoff card directory name |
+| `CLOSED_DIR` | manage-pane/hooks/cards.tsx:10 | — | closed handoff card directory name |
+| `STALE_DAYS` | manage-pane/hooks/cards.tsx:11 | — | staleness threshold in days |
+| `MARK` | manage-pane/hooks/cards.tsx:14 | — | card status marker glyph map |
+| `CLOSED_MARK` | manage-pane/hooks/cards.tsx:15 | — | closed-card marker glyph |
+| `str` | manage-pane/hooks/cards.tsx:17 | — | trims unknown input to a non-empty string |
+| `asStatus` | manage-pane/hooks/cards.tsx:19 | — | narrows unknown value to a card status |
+| `oneLine` | manage-pane/hooks/cards.tsx:22 | — | collapses text to a single line |
+| `expandHome` | manage-pane/hooks/cards.tsx:28 | — | expands home-relative path |
+| `tildify` | manage-pane/hooks/cards.tsx:31 | — | shortens home path to tilde form |
+| `isAbsolute` | manage-pane/hooks/cards.tsx:36 | — | tests whether path is absolute |
+| `rootOf` | manage-pane/hooks/cards.tsx:43 | — | workspace root from git rev-parse output |
+| `isNoProject` | manage-pane/hooks/cards.tsx:57 | README.md § manage-pane | tests whether root is home or filesystem root |
+| `docPlan` | manage-pane/hooks/cards.tsx:67 | README.md § manage-pane | plans what closing a card does with its doc |
+| `freeName` | manage-pane/hooks/cards.tsx:93 | README.md § manage-pane | picks a file name not already taken |
+| `parseCard` | manage-pane/hooks/cards.tsx:120 | — | parses a handoff card from file text |
+| `cardText` | manage-pane/hooks/cards.tsx:158 | — | serializes a handoff card to text |
+| `slugify` | manage-pane/hooks/cards.tsx:173 | README.md § manage-pane | turns a title into a file slug |
+| `isSlug` | manage-pane/hooks/cards.tsx:181 | — | tests a string is a valid slug |
+| `slugOf` | manage-pane/hooks/cards.tsx:183 | — | derives slug from card file name |
+| `findCard` | manage-pane/hooks/cards.tsx:186 | — | finds a card by key |
+| `freshFile` | manage-pane/hooks/cards.tsx:191 | — | builds a new card file name |
+| `withDocLine` | manage-pane/hooks/cards.tsx:202 | — | replaces the doc line in card text |
+| `today` | manage-pane/hooks/cards.tsx:214 | — | formats a local calendar date |
+| `cardAge` | manage-pane/hooks/cards.tsx:235 | — | computes card age in days |
+| `isStale` | manage-pane/hooks/cards.tsx:237 | — | tests whether a card is stale |
+| `ordered` | manage-pane/hooks/cards.tsx:240 | — | orders cards open first, newest first |
+| `cardPath` | manage-pane/hooks/cards.tsx:248 | — | joins directory and card file name |
+| `shownDir` | manage-pane/hooks/cards.tsx:251 | — | card folder path, ~-prefixed under home |
+| `absDir` | manage-pane/hooks/cards.tsx:257 | — | absolute card folder path for tool results |
+| `isPath` | manage-pane/hooks/cards.tsx:260 | — | tests a doc field is a ~-prefixed or absolute path |
+| `contextText` | manage-pane/hooks/cards.tsx:270 | README.md § manage-pane | renders cards as context text |
+| `listText` | manage-pane/hooks/cards.tsx:280 | — | renders the card list text |
+| `homeOf` | manage-pane/hooks/workspace.ts:11 | — | reads the home folder from HOME or USERPROFILE |
+| `RUN_LIMIT` | manage-pane/hooks/workspace.ts:17 | — | time limit for one git run |
+| `where` | manage-pane/hooks/workspace.ts:25 | README.md § manage-pane | resolves the workspace root from git or the session directory |
+| `GIT_SLOW` | manage-pane/hooks/workspace.ts:47 | — | deny text when git timed out |
+| `LIST_SLOW` | manage-pane/hooks/workspace.ts:48 | — | card_list's deny text when git timed out |
+| `baseName` | manage-pane/hooks/workspace.ts:50 | — | last path segment |
+| `loadAll` | manage-pane/hooks/workspace.ts:55 | — | reads every card in the workspace card folder |
+| `reread` | manage-pane/hooks/workspace.ts:73 | — | reads one card again with its file version |
+| `exists` | manage-pane/hooks/workspace.ts:80 | — | tests a path exists, false on error |
+| `dirtyCount` | manage-pane/hooks/workspace.ts:86 | README.md § manage-pane | counts uncommitted changes outside the card folder |
+| `unignoredNote` | manage-pane/hooks/workspace.ts:95 | README.md § manage-pane | note for a card folder git does not ignore |
 | `Draw` | state/hooks/band.tsx:13 | — | render-surface subset type for the band |
 | `kTokens` | state/hooks/band.tsx:31 | — | token count label |
 | `short` | state/hooks/band.tsx:38 | — | string truncation with ellipsis |
@@ -195,83 +260,3 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `sameJson` | state/hooks/derive.ts:19 | — | structural equality by JSON comparison |
 | `mergePulled` | state/hooks/derive.ts:22 | — | merges a pulled snapshot into the current one |
 | `parseGitStatus` | state/hooks/derive.ts:30 | README.md § state | parses git status output into HUD git state |
-| `cells` | handoff/hooks/cells.ts:22 | — | splits text into terminal cell widths |
-| `headFit` | handoff/hooks/cells.ts:29 | — | fits a prefix of text into a cell budget |
-| `DIR` | handoff/hooks/cards.tsx:9 | — | handoff card directory name |
-| `CLOSED_DIR` | handoff/hooks/cards.tsx:10 | — | closed handoff card directory name |
-| `STALE_DAYS` | handoff/hooks/cards.tsx:11 | — | staleness threshold in days |
-| `BAND_MAX` | handoff/hooks/cards.tsx:12 | — | maximum cards shown in band |
-| `BAND_WINDOW` | handoff/hooks/cards.tsx:14 | — | visible window size of band list |
-| `MARK` | handoff/hooks/cards.tsx:17 | — | status marker glyph map |
-| `CLOSED_MARK` | handoff/hooks/cards.tsx:18 | — | closed-card marker glyph |
-| `windowStart` | handoff/hooks/cards.tsx:21 | — | clamps band scroll offset |
-| `TITLE_CELLS` | handoff/hooks/spec.ts:8 | README.md § handoff | title width budget |
-| `NEXT_CELLS` | handoff/hooks/spec.ts:9 | README.md § handoff | next-step width budget |
-| `tooWide` | handoff/hooks/spec.ts:12 | README.md § handoff | checks a title or next field against its width budget |
-| `TOOLS` | handoff/hooks/spec.ts:21 | README.md § handoff | tool definitions table |
-| `toolsFor` | handoff/hooks/spec.ts:62 | README.md § handoff | selects tool definitions for a language |
-| `str` | handoff/hooks/cards.tsx:23 | — | trims unknown input to a non-empty string |
-| `asStatus` | handoff/hooks/cards.tsx:25 | — | narrows unknown value to a card status |
-| `oneLine` | handoff/hooks/cards.tsx:28 | — | collapses text to a single line |
-| `expandHome` | handoff/hooks/cards.tsx:34 | — | expands home-relative path |
-| `tildify` | handoff/hooks/cards.tsx:37 | — | shortens home path to tilde form |
-| `isAbsolute` | handoff/hooks/cards.tsx:42 | — | tests whether path is absolute |
-| `rootOf` | handoff/hooks/cards.tsx:49 | — | extracts project root from command output |
-| `isNoProject` | handoff/hooks/cards.tsx:63 | README.md § handoff | tests whether root is home or filesystem root |
-| `docPlan` | handoff/hooks/cards.tsx:73 | README.md § handoff | plans where a handoff document is written |
-| `freeName` | handoff/hooks/cards.tsx:99 | README.md § handoff | picks a file name not already taken |
-| `parseCard` | handoff/hooks/cards.tsx:126 | — | parses a handoff card from file text |
-| `cardText` | handoff/hooks/cards.tsx:164 | — | serializes a handoff card to text |
-| `slugify` | handoff/hooks/cards.tsx:179 | README.md § handoff | turns a title into a file slug |
-| `isSlug` | handoff/hooks/cards.tsx:187 | — | tests a string is a valid slug |
-| `slugOf` | handoff/hooks/cards.tsx:189 | — | derives slug from card file name |
-| `findCard` | handoff/hooks/cards.tsx:192 | — | finds a card by key |
-| `freshFile` | handoff/hooks/cards.tsx:197 | — | builds a new card file name |
-| `withDocLine` | handoff/hooks/cards.tsx:208 | — | inserts or replaces the document line in card text |
-| `today` | handoff/hooks/cards.tsx:220 | — | formats the current date |
-| `cardAge` | handoff/hooks/cards.tsx:241 | — | computes card age in days |
-| `isStale` | handoff/hooks/cards.tsx:243 | — | tests whether a card is stale |
-| `ordered` | handoff/hooks/cards.tsx:246 | — | orders cards for display |
-| `cardPath` | handoff/hooks/cards.tsx:254 | — | joins directory and card file name |
-| `shownDir` | handoff/hooks/cards.tsx:257 | — | card folder path, ~-prefixed under home |
-| `absDir` | handoff/hooks/cards.tsx:263 | — | absolute card folder path for tool results |
-| `isPath` | handoff/hooks/cards.tsx:266 | — | tests a doc field is a ~-prefixed or absolute path |
-| `contextText` | handoff/hooks/cards.tsx:276 | README.md § handoff | renders cards as context text |
-| `listText` | handoff/hooks/cards.tsx:286 | — | renders the card list text |
-| `register` | handoff/hooks/register.tsx:173 | README.md § handoff | registers hook handlers with the host |
-| `homeOf` | handoff/hooks/workspace.ts:11 | — | reads the home folder from HOME or USERPROFILE |
-| `RUN_LIMIT` | handoff/hooks/workspace.ts:17 | — | time limit for one git run |
-| `where` | handoff/hooks/workspace.ts:25 | README.md § handoff | resolves the workspace root from git or the session directory |
-| `GIT_SLOW` | handoff/hooks/workspace.ts:47 | — | deny text when git timed out |
-| `LIST_SLOW` | handoff/hooks/workspace.ts:48 | — | list's deny text when git timed out |
-| `baseName` | handoff/hooks/workspace.ts:49 | — | last path segment |
-| `loadAll` | handoff/hooks/workspace.ts:54 | — | reads every card in the workspace card folder |
-| `reread` | handoff/hooks/workspace.ts:72 | — | reads one card again with its file version |
-| `exists` | handoff/hooks/workspace.ts:79 | — | tests a path exists, false on error |
-| `dirtyCount` | handoff/hooks/workspace.ts:85 | README.md § handoff | counts uncommitted changes outside the card folder |
-| `unignoredNote` | handoff/hooks/workspace.ts:94 | README.md § handoff | note for a card folder git does not ignore |
-| `moveInto` | handoff/hooks/closing.ts:20 | README.md § handoff | moves a file into a folder under a free name, never overwriting |
-| `retireDoc` | handoff/hooks/closing.ts:39 | README.md § handoff | moves a closed card's doc into the closed folder |
-| `HOOK_LIMIT_MS` | handoff/hooks/queue.ts:9 | — | hook time limit when the engine gives no budget |
-| `QUEUE_MARGIN_MS` | handoff/hooks/queue.ts:10 | — | margin kept before the hook limit |
-| `QUEUED` | handoff/hooks/queue.ts:11 | — | deny text for a card call that waited too long |
-| `setInteractive` | handoff/hooks/queue.ts:17 | — | sets whether the session is interactive |
-| `interactive` | handoff/hooks/queue.ts:22 | — | reads whether the session is interactive |
-| `serially` | handoff/hooks/queue.ts:30 | — | runs card calls one at a time with a time bound |
-| `isWindowsPath` | handoff/hooks/platform.ts:5 | — | tests for Windows-style path |
-| `slashed` | handoff/hooks/platform.ts:9 | — | normalizes path separators to forward slash |
-| `isUnder` | handoff/hooks/platform.ts:15 | — | tests whether path lies under a root |
-| `BandText` | handoff/hooks/band.tsx:10 | — | strings subset used by the band |
-| `cardRow` | handoff/hooks/band.tsx:17 | — | renders one card row in the band |
-| `Draw` | handoff/hooks/band.tsx:28 | — | drawing primitives subset for band rendering |
-| `expandLabel` | handoff/hooks/band.tsx:37 | — | label for expand or collapse control |
-| `FILTERS` | handoff/hooks/band.tsx:40 | — | band filter choices |
-| `asFilter` | handoff/hooks/band.tsx:43 | — | narrows unknown value to a band filter |
-| `filterLabel` | handoff/hooks/band.tsx:46 | — | label for a band filter |
-| `bandTree` | handoff/hooks/band.tsx:77 | README.md § handoff | builds the band render tree |
-| `cardLines` | handoff/hooks/toolrow.tsx:20 | — | lines for a card in the tool row |
-| `closedLines` | handoff/hooks/toolrow.tsx:25 | README.md § handoff | lines for a closed card in the tool row |
-| `listLines` | handoff/hooks/toolrow.tsx:28 | — | lines for the card list in the tool row |
-| `withText` | handoff/hooks/toolrow.tsx:42 | — | attaches text to tool output |
-| `t` | handoff/hooks/strings.ts:5 | — | user-facing string table |
-| `Strings` | handoff/hooks/strings.ts:31 | — | type of the string table |

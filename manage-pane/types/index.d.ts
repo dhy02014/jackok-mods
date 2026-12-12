@@ -80,6 +80,24 @@ export type PaneInstruction = {
   lines?: number
 }
 
+export type HandoffStatus = 'open' | 'hold'
+
+/** One card of a workspace's handoff/, as its frontmatter reads. */
+export type HandoffCard = {
+  /** The file's name in the card folder: `YYYY-MM-DD-<slug>.md`. */
+  file: string
+  title: string
+  status: HandoffStatus
+  next: string
+  /** One line of the key points; `card_list` leaves it out. */
+  summary?: string
+  /** A `~`-prefixed path to the detailed doc. */
+  doc?: string
+  body: string
+  /** The file's mtime as the listing gave it, never written to the file: what a card's age counts from. */
+  mtimeMs?: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'manage-pane': {
@@ -101,6 +119,14 @@ declare module 'claude-code' {
       scrollTop: Shaped<{ task: number; prompt: number; follow?: string }>
       /** The task id the person picked with j/k or Down/Up in the focused pane on the terminal, drawn inverse with its details under it; null for none. A view only: it never changes the task. */
       selected: string | null
+      /** This transcript's first prompt already carried the handoff cards' pointer line; kept with the transcript, so a /clear starts without it. */
+      isCardAnnounced: boolean
+      /** This transcript wrote or closed a handoff card: its loads (/clear, /resume, /branch) and /exit are not held. */
+      isCardTouched: boolean
+      /** This transcript already had a load or /exit held once. */
+      isLeaveWarned: boolean
+      /** The result lines of each card and card_list call, by tool_use_id (the newest 200), drawn under its transcript row. */
+      cardRows: Shaped<Record<string, string[]>>
     }
   }
 }
