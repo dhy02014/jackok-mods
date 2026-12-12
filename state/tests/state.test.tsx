@@ -683,8 +683,8 @@ test('pressing the rule’s title folds the band to its rule, and again brings e
 
 test('the tools line starts as one row with the hidden count; [+] shows every tool', async ($, on) => {
   stub(on)
-  const names = ['Bash', 'Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch']
-  for (const tool of names.slice(1)) on('tool.call', { tool }, () => ({ result: {} as never }))
+  const names = ['Bash', 'Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch'] as const
+  on('tool.call', { tool: /^(Read|Grep|Glob|Edit|Write|WebFetch|WebSearch)$/ }, () => ({ result: {} as never }))
   await $.session.start(START)
   for (const [i, tool] of names.entries()) for (let n = 0; n <= names.length - i; n++) await $.tool.call({ tool, command: 'ls' } as never)
   const mount = () => $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND, props: { ...BAND.props, bodyColumns: 60 } })
