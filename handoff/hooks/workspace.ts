@@ -45,6 +45,7 @@ export async function where($: EngineInterface, cwd?: string) {
 }
 
 export const GIT_SLOW = `card: git did not answer within ${RUN_LIMIT.timeoutMs / 1000} s; no card written. Call it again.`
+export const LIST_SLOW = `list: git did not answer within ${RUN_LIMIT.timeoutMs / 1000} s; nothing listed. Call it again.`
 
 export const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 

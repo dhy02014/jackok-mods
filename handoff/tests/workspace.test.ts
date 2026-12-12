@@ -86,6 +86,7 @@ test('a card created where git ignores handoff/, or outside git, gets no note', 
 })
 
 const GIT_SLOW = 'card: git did not answer within 5 s; no card written. Call it again.'
+const LIST_SLOW = 'list: git did not answer within 5 s; nothing listed. Call it again.'
 
 test('git that answers only after its 5 s limit writes no card in the session directory; create, update and close say so', async ($, on) => {
   const { files, clock, gitHang } = stub(on, { cwd: WORKTREE, files: { [`${CARDS}/2026-10-10-seen.md`]: card({ title: 'Seen' }) } })
@@ -98,6 +99,11 @@ test('git that answers only after its 5 s limit writes no card in the session di
     await clock.advance(5000)
     expect(said(await answer)).toBe(GIT_SLOW)
   }
+  // list refuses too, rather than listing the session directory's cards.
+  const listed = $.tool.call({ tool: LIST })
+  await clock.settle()
+  await clock.advance(5000)
+  expect(said(await listed)).toBe(LIST_SLOW)
   expect(files).toEqual(before)
   // A git that fails at once (no repo) still makes the session directory the workspace.
   gitHang.ms = 0
@@ -110,6 +116,11 @@ test('a non-interactive session runs no git on start or on a state change, and t
   await $.session.state({ status: 'idle' })
   await $.session.state({ status: 'waiting' })
   await $.classic.CwdChanged({ old_cwd: MAIN, new_cwd: `${MAIN}/sub` })
+  // The band draws nothing of its own, and mounting it starts no load.
+  const ui = await $.ui.mount({ plugin: 'handoff', surface: 'terminal', ...BAND, props: { ...BAND.props, isCollapsed: false } })
+  expect(await ui.find({ key: 'fold' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /──|No cards/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'below' })).toBeDefined()
   await clock.settle()
   expect(runs).toEqual([])
   expect(said(await $.tool.call({ tool: WRITE, title: 'Quiet', next: 'n' }))).toBe(`Created ${CARDS}/2026-10-11-quiet.md\nslug: quiet`)

@@ -238,6 +238,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `RUN_LIMIT` | handoff/hooks/workspace.ts:17 | — | time limit for one git run |
 | `where` | handoff/hooks/workspace.ts:25 | README.md § handoff | resolves the workspace root from git or the session directory |
 | `GIT_SLOW` | handoff/hooks/workspace.ts:47 | — | deny text when git timed out |
+| `LIST_SLOW` | handoff/hooks/workspace.ts:48 | — | list's deny text when git timed out |
 | `baseName` | handoff/hooks/workspace.ts:49 | — | last path segment |
 | `loadAll` | handoff/hooks/workspace.ts:54 | — | reads every card in the workspace card folder |
 | `reread` | handoff/hooks/workspace.ts:72 | — | reads one card again with its file version |

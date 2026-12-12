@@ -32,7 +32,7 @@ import { HOOK_LIMIT_MS, interactive, QUEUE_MARGIN_MS, QUEUED, serially, setInter
 import { toolsFor, tooWide } from './spec'
 import { t } from './strings'
 import { cardLines, closedLines, listLines, withText } from './toolrow'
-import { dirtyCount, exists, GIT_SLOW, homeOf, loadAll, reread, unignoredNote, where } from './workspace'
+import { dirtyCount, exists, GIT_SLOW, homeOf, LIST_SLOW, loadAll, reread, unignoredNote, where } from './workspace'
 
 // Work left for a later session is a card in the workspace's handoff/ folder: a local note,
 // not committed by default. The mod never edits .gitignore or .git; creating a card in a
@@ -79,13 +79,19 @@ const remember = ($: EngineInterface, id: string | undefined, lines: string[]) =
 
 // Only the newest refresh writes the view: an unawaited one (session.state) that ends after a
 // later one would put older cards back. Each caller still gets the cards it read.
-const refresh = async ($: EngineInterface, cwd?: string) => {
-  const seq = ++refreshSeq
-  const at = await where($, cwd)
+const reload = async ($: EngineInterface, at: { root: string; cwd: string }, seq = ++refreshSeq) => {
   const { cards, unreadable } = await loadAll($, at.root)
   const fresh = { root: at.root, cwd: at.cwd, cards }
   const v = seq === refreshSeq ? await update($, view, () => fresh) : fresh
   return { ...v, unreadable }
+}
+
+// A git run past RUN_LIMIT leaves the root unknown: no cards, no root, and the view untouched.
+const refresh = async ($: EngineInterface, cwd?: string) => {
+  const seq = ++refreshSeq
+  const at = await where($, cwd)
+  if (at.isTimedOut) return { root: null, cwd: at.cwd, cards: [] as HandoffCard[], unreadable: [] as string[], isTimedOut: true }
+  return { ...(await reload($, at, seq)), isTimedOut: false }
 }
 
 // The band's own load of a view never loaded, while it runs.
@@ -135,7 +141,7 @@ const retire = async ($: EngineInterface, slug: unknown, toolUseId: string | und
   const moved = await moveInto($, from, `${root}/${CLOSED_DIR}`)
   if ('left' in moved) return { deny: `card: left ${shown(from)} in place: ${moved.left}` }
   const docLine = await retireDoc($, at, home, card, all, moved.to).catch(() => 'Left its doc in place: the move could not run.')
-  await refresh($).catch(ignore)
+  await reload($, at).catch(ignore)
   await markTouched($)
   await remember($, toolUseId, closedLines(card.title, t.rowClosed))
   const closed = `Closed ${cardPath(absDir(root), card)} into ${slashed(moved.to)}`
@@ -266,8 +272,9 @@ export const register: Register = (on, options) => {
       }
       const home = await homeOf($)
       if (home === undefined) return { deny: 'handoff: HOME/USERPROFILE is unset; no card written.' }
-      const { root, isGit, isTimedOut } = await where($)
-      if (isTimedOut) return { deny: GIT_SLOW }
+      const at = await where($)
+      if (at.isTimedOut) return { deny: GIT_SLOW }
+      const { root, isGit } = at
       const doc = typeof e.doc === 'string' ? (e.doc.trim() === '' ? null : tildify(expandHome(e.doc.trim(), home), home)) : undefined
       const body = typeof e.body === 'string' ? e.body.trim() : undefined
       const summary = typeof e.summary === 'string' ? oneLine(e.summary) : undefined
@@ -359,7 +366,7 @@ export const register: Register = (on, options) => {
         }
       }
       const note = found === undefined && isGit && names.length === 0 ? await unignoredNote($, root, path, shownDir(root, home)) : undefined
-      await refresh($).catch(ignore)
+      await reload($, at).catch(ignore)
       await markTouched($)
       await remember($, e.tool_use_id, cardLines(card, found !== undefined ? t.rowUpdated : t.rowCreated))
       // A slug another card shares would reach whichever card lists first: name this one by its file.
@@ -373,7 +380,8 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => (next?.error?.kind === 'timeout' && e.tool_use_id !== undefined && !begun.has(e.tool_use_id) ? { deny: QUEUED } : failed()))
 
   on('tool.call', { tool: LIST }, async ($, e) => {
-    const { root, cards, unreadable } = await refresh($)
+    const { root, cards, unreadable, isTimedOut } = await refresh($)
+    if (isTimedOut) return { deny: LIST_SLOW }
     await remember($, e.tool_use_id, listLines(cards, unreadable, { none: t.noCards, unreadable: t.rowUnreadable }))
     return { result: listText(slashed(`${root}/${DIR}`), cards, await homeOf($), unreadable) }
   }).catch(failed)
@@ -397,7 +405,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // What other mods draw in the band stays below this one's rows.
     const below = await next(e)
-    if (e.props.hasSurvey || (await read($, isHidden))) return below
+    if (!interactive() || e.props.hasSurvey || (await read($, isHidden))) return below
     // A view never loaded (cwd '') is the state a /clear leaves, with no session.start after
     // it: load it unawaited, once at a time, and its write draws the band again.
     const current = await read($, view)
