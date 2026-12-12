@@ -1,6 +1,6 @@
 # jackok-mods — locating the code to change
 
-Each mod's code is in `<mod>/hooks/` (`manage-pane`, `state`, `handoff`); `<mod>/tests/` holds one test file per module. The largest files are `manage-pane/hooks/register.tsx` (895 lines), `state/hooks/register.tsx` (661) and `handoff/hooks/register.tsx` (631).
+Each mod's code is in `<mod>/hooks/` (`manage-pane`, `state`, `handoff`); `<mod>/tests/` holds one test file per module. The largest files are `manage-pane/hooks/register.tsx` (895 lines), `state/hooks/register.tsx` (640) and `handoff/hooks/register.tsx` (631).
 
 ## Search first, then read the range
 

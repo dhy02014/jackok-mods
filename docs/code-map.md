@@ -162,10 +162,11 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `displayModel` | state/hooks/format.ts:36 | — | display name for a model id |
 | `seconds` | state/hooks/format.ts:43 | — | milliseconds formatted as seconds |
 | `clockTime` | state/hooks/format.ts:46 | — | clock time formatting |
-| `USAGE_URL` | state/hooks/usage.ts:3 | README.md § state | usage endpoint URL constant |
-| `USAGE_HEADERS` | state/hooks/usage.ts:5 | — | request headers for the usage endpoint |
-| `parseWeekly` | state/hooks/usage.ts:22 | README.md § state | parses the weekly usage response |
-| `register` | state/hooks/register.tsx:355 | README.md § state | hook registration entry point |
+| `USAGE_URL` | state/hooks/usage.ts:5 | README.md § state | usage endpoint URL constant |
+| `USAGE_HEADERS` | state/hooks/usage.ts:7 | — | request headers for the usage endpoint |
+| `parseWeekly` | state/hooks/usage.ts:24 | README.md § state | parses the weekly usage response |
+| `fetchWeekly` | state/hooks/usage.ts:40 | README.md § state | fetches per-model weekly limits from the usage endpoint |
+| `register` | state/hooks/register.tsx:334 | README.md § state | hook registration entry point |
 | `GAP` | state/hooks/gitrow.tsx:13 | — | git row gap width constant |
 | `BreakdownForm` | state/hooks/gitrow.tsx:18 | — | git status breakdown format union type |
 | `BREAKDOWN_FORMS` | state/hooks/gitrow.tsx:19 | — | list of git breakdown formats |
