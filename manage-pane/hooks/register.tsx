@@ -344,7 +344,7 @@ const failedOrQueued = (_: unknown, e: { tool_use_id?: string }, next?: { error?
 
 // Task calls and claims run one at a time: calls a script fires side by side would each
 // persist a board read before the other's write and put it back over it. The queue waits on
-// one run for at most its hook's limit (a task call's own `next.budget.ms`, else HOOK_LIMIT_MS),
+// one run for at most its hook's limit (the calling hook's own `next.budget.ms`, else HOOK_LIMIT_MS),
 // so a run that never settles cannot hold every later call.
 // The limit counts from when a run's turn comes, so a slow run that is not stuck keeps the queue
 // for its full limit and never overlaps the next one.
@@ -491,24 +491,24 @@ const patchList = async ($: EngineInterface, plan: (tasks: readonly PaneTask[]) 
 // A run that ended: no longer running, its last call no longer in flight.
 const ended = (a: PaneAgent, endedAt: number): PaneAgent => ({ ...a, isRunning: false, endedAt, recent: a.recent.map(c => ({ ...c, isCalling: false })) })
 
-const finish = ($: EngineInterface, agentId: string) =>
+const finish = ($: EngineInterface, agentId: string, limitMs?: number) =>
   serial($, async () => {
     const team = await read($, agents)
     const now = await $.clock.now().catch(() => Date.now())
     const frozen = (owner: string) => (team[owner] !== undefined ? runOf(team[owner], now) : undefined)
     return patchList($, tasks => tasksDone(tasks, team, agentId).map(x => ({ ...patchOf(x.id, { status: 'completed' }), runOf: frozen })))
-  })
+  }, limitMs)
 
 // A resumed agent's newest task goes back in progress if it was completed (which thaws its frozen
 // run); the run's report completes it again.
-const reopen = ($: EngineInterface, agentId: string) =>
+const reopen = ($: EngineInterface, agentId: string, limitMs?: number) =>
   serial($, async () => {
     const touched = await patchList($, tasks => {
       const last = tasks.filter(x => x.owner === agentId).sort((x, y) => Number(x.id) - Number(y.id)).at(-1)
       return last?.status === 'completed' ? [patchOf(last.id, { status: 'in_progress' })] : []
     })
     follow($, touched[0])
-  })
+  }, limitMs)
 
 // ---- subagents' isolation ----
 
@@ -564,7 +564,7 @@ const isolatedCalls = new Set<string>()
 // write a task_update would make. A missing or completed task is left alone: a stale
 // number must not reopen finished work, and a task another running agent works stays its.
 // True when the task is open, claimed or not: the agent is drawn under it either way.
-const claim = ($: EngineInterface, taskId: string, agentId: string) => serial($, () => claimNow($, taskId, agentId))
+const claim = ($: EngineInterface, taskId: string, agentId: string, limitMs?: number) => serial($, () => claimNow($, taskId, agentId), limitMs)
 
 const claimNow = async ($: EngineInterface, taskId: string, agentId: string) => {
   await restore($).catch(ignore)
@@ -662,7 +662,7 @@ export const register: Register = (on, options) => {
   // A /resume, /clear, /branch or rewind swaps the conversation once this hook passes it on: the
   // queued task calls write their list under the old session id first.
   on('session.load', async ($, e, next) => {
-    await serial($, async () => undefined).catch(ignore)
+    await serial($, async () => undefined, next?.budget?.ms).catch(ignore)
     return next(e)
   })
 
@@ -676,7 +676,7 @@ export const register: Register = (on, options) => {
       if (resumed.deny === undefined) {
         const id = e.resume.agentId
         await update($, agents, all => touch(all, id, ({ outcome: _outcome, ...a }) => a))
-        await reopen($, id).catch(ignore)
+        await reopen($, id, next?.budget?.ms).catch(ignore)
       }
       return resumed
     }
@@ -702,14 +702,14 @@ export const register: Register = (on, options) => {
         const isOpen = await serial($, async () => {
           await restore($).catch(ignore)
           return own(await read($, board), await sessionId($)).tasks.some(x => x.id === taskId && x.status !== 'completed')
-        }).catch(() => false)
+        }, next?.budget?.ms).catch(() => false)
         if (isOpen) await update($, agents, all => touch(all, id, a => ({ ...a, taskId })))
-      } else if (taskId !== undefined && (await claim($, taskId, id).catch(() => false))) {
+      } else if (taskId !== undefined && (await claim($, taskId, id, next?.budget?.ms).catch(() => false))) {
         await update($, agents, all => touch(all, id, a => ({ ...a, taskId })))
       } else if (taskId === undefined && isReporting) {
         // No mark: the agent gets a task of its own, in progress, with no model call.
         const subject = e.description.trim() || e.subagentType
-        const made = await serial($, () => addTasks($, [{ subject, fields: { status: 'in_progress' } }], id)).catch((): PaneTask[] => [])
+        const made = await serial($, () => addTasks($, [{ subject, fields: { status: 'in_progress' } }], id), next?.budget?.ms).catch((): PaneTask[] => [])
         const mine = made[0]?.id
         if (mine !== undefined) await update($, agents, all => touch(all, id, a => ({ ...a, taskId: mine })))
       }
@@ -751,7 +751,7 @@ export const register: Register = (on, options) => {
       const r = ran.result as { status?: unknown; agentId?: unknown } | undefined
       if (ran.deny === undefined && r?.status === 'completed' && typeof r.agentId === 'string') {
         const id = r.agentId
-        if ((await read($, agents))[id]?.outcome === undefined) await finish($, id).catch(ignore)
+        if ((await read($, agents))[id]?.outcome === undefined) await finish($, id, next?.budget?.ms).catch(ignore)
       }
       return ran
     }
@@ -792,7 +792,7 @@ export const register: Register = (on, options) => {
         return { ...a, calls: seq, recent: [call, ...a.recent].slice(0, RECENT_KEPT) }
       }),
     )
-    if (isResumed) await reopen($, agentId).catch(ignore)
+    if (isResumed) await reopen($, agentId, next?.budget?.ms).catch(ignore)
     const callId = e.tool_use_id
     if (callId !== undefined) callAgent.set(callId, agentId)
     const ran = await next(e).finally(() => {
@@ -812,7 +812,7 @@ export const register: Register = (on, options) => {
     // A stopped or failed run raises no turn.complete of its own: its report ends it.
     const endedAt = outcome === 'completed' ? undefined : await $.clock.now().catch(() => Date.now())
     await update($, agents, all => touch(all, e.agentId, a => (endedAt === undefined || !a.isRunning ? { ...a, outcome } : { ...ended(a, endedAt), outcome }))).catch(ignore)
-    if (outcome === 'completed') await finish($, e.agentId).catch(ignore)
+    if (outcome === 'completed') await finish($, e.agentId, next?.budget?.ms).catch(ignore)
     return out
   })
 
@@ -824,7 +824,7 @@ export const register: Register = (on, options) => {
     if (sent.isDelivered && (await read($, agents))[id]?.isRunning === false) {
       const now = await $.clock.now()
       await update($, agents, all => touch(all, id, a => (a.isRunning ? a : restart(a, now))))
-      await reopen($, id).catch(ignore)
+      await reopen($, id, next?.budget?.ms).catch(ignore)
     }
     return sent
   })
