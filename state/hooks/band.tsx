@@ -326,9 +326,17 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
   const hiddenTools = tallies.length - shownTools
   const toolParts = tallies.slice(0, shownTools).map(t => t.el)
 
-  // Folded, the agents line keeps its top types with their run counts (`explorer x3`),
-  // the tools line's limit; expanded, each type's runs by model and effort.
-  const agentParts = (agentsExpanded ? spawned : spawned.slice(0, 4)).map(a =>
+  // Folded, the agents line keeps its top types with their run counts (`explorer x3`) on one
+  // row; expanded, each type's runs by model and effort.
+  // Folded, as many types as fit one row, then a dim `+N` for the ones hidden, as on the tools line.
+  const agentsRoom = o.columns - CONTENT_INDENT - TOGGLE_CELLS
+  const agentCells = spawned.map(a => cells(`${a.type} x${a.models.reduce((n, m) => n + m.n, 0)}`))
+  const agentsLineCells = (k: number) =>
+    agentCells.slice(0, k).reduce((n, w) => n + w, 0) + SEP_CELLS * Math.max(0, k - 1) + (k < spawned.length ? cells(` +${spawned.length - k}`) : 0)
+  let shownAgents = spawned.length
+  if (!agentsExpanded) while (shownAgents > 1 && agentsLineCells(shownAgents) > agentsRoom) shownAgents--
+  const hiddenAgents = spawned.length - shownAgents
+  const agentParts = spawned.slice(0, shownAgents).map(a =>
     agentsExpanded ? (
       <Text>
         <Text color="magenta">{a.type} </Text>
@@ -422,7 +430,10 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
             <Text> </Text>
           </Box>
           <Box flexShrink={1}>
-            <Text>{joined(agentParts)}</Text>
+            <Text wrap={agentsExpanded ? 'wrap' : 'truncate-end'}>
+              {joined(agentParts)}
+              {hiddenAgents > 0 && <Text dimColor> +{hiddenAgents}</Text>}
+            </Text>
           </Box>
         </Box>
       )}

@@ -68,8 +68,8 @@ declare module 'claude-code' {
       advisorBlink: boolean
       /** The tools line's expanded view (every tool, wrapped); off by default: one row. */
       isExpanded: Shaped<boolean>
-      /** The agents line's expanded view (runs by model and effort); on by default. */
-      isAgentsExpanded: boolean
+      /** The agents line's expanded view (runs by model and effort); off by default: one row. */
+      isAgentsExpanded: Shaped<boolean>
       /** /state hides the whole band for the session; shown by default. */
       isHidden: boolean
       /** Pressing the rule's title folds the band to its rule row; unfolded by default. */

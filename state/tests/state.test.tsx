@@ -299,8 +299,14 @@ const agentStep = async ($: Kit, agentId: string, effort?: string, model = 'clau
   }
 }
 
+// The agents line expanded (runs by model and effort); it starts folded, so open it first.
 const agentsLine = async ($: Kit) => {
-  const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
+  let ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
+  if ((await ui.find({ key: 'toggle-agents' }))?.props.label === '[+]') {
+    await ui.press({ key: 'toggle-agents' })
+    await ui.unmount()
+    ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
+  }
   const line = (await ui.find({ type: 'Text', text: /^(explorer|checker|my-plugin)/ }))?.text
   await ui.unmount()
   return line
@@ -326,6 +332,10 @@ test('subagents show as an agents tally line by type and model; their live rows 
   await $.tool.call({ tool: 'Bash', command: long, agentId: 'a1' })
 
   const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
+  // Folded at first: each type's run count on one row.
+  expect((await ui.find({ key: 'toggle-agents' }))?.props.label).toBe('[+]')
+  expect(await ui.find({ type: 'Text', text: /^explorer x2 \| checker x1$/ })).toBeDefined()
+  await ui.press({ key: 'toggle-agents' })
   // One entry per type; a second model of the same type is named apart inside it.
   expect(await ui.find({ type: 'Text', text: /^explorer \(Sonnet 5\.5:high x1, Sonnet 5\.4:high x1\) \| checker \(Sonnet 5\.4 x1\)$/ })).toBeDefined()
   // A subagent's calls reach neither a live row nor the main tool tally here.
