@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { START, stub, said, done, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, promptTitle, rows, sizes } from './helpers'
+import { START, stub, said, done, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, promptTitle, rows, sizes, lineCounts } from './helpers'
 
 test('each file shows its body size at the right, the newest copy counting, and the section rule their total', async ($, on) => {
   stub(on)
@@ -51,7 +51,8 @@ test('a rule whose reminder runs on past it is sized to its file on disk, frontm
   ]
   await $.session.measure(MEASURE)
   const ui = await mountPrompt($)
-  // `body` (no file to read), `# K\n\nkeep`, `# E\n\nold`.
+  // `body` (no file to read), `# K\n\nkeep`, `# E\n\nold`; each row shows its own lines.
+  expect(await lineCounts(ui)).toEqual(['1L', '3L', '3L'])
   expect(await sizes(ui)).toEqual(['4B', '9B', '8B'])
   // `body` 1 line, `# K\n\nkeep` 3, `# E\n\nold` 3.
   expect(await promptTitle(ui)).toBe('Prompt 3 (21B, 7 lines)')

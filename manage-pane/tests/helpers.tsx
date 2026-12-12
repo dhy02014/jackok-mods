@@ -331,7 +331,12 @@ export const prompt = async (ui: Awaited<ReturnType<typeof mountPane>>) => {
 // The Prompt section rule's title: `Prompt 6 (12.3K)`.
 export const promptTitle = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await ui.find({ key: 'pane-section-rule:prompt' }))?.text.match(/^── (.+?) ─/)?.[1]
 
-export const rows = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => !SIZE.test(t))
+// A file's line count as its row shows it, padded: `  3L`.
+export const LINES = /^\s*\d+L$/
+
+export const rows = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => !SIZE.test(t) && !LINES.test(t))
+
+export const lineCounts = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => LINES.test(t)).map(t => t.trim())
 
 // The Task section's selection held by the test, not the engine: the test host fires no `ui.key`
 // (no `$.ui.key`, measured v2.1.336), so a test picks a task here and mounts the pane afresh.

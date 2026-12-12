@@ -114,7 +114,7 @@ export const mergeLoads = (prev: Loads, base: Loads, live: Scan): Loads => {
   return next
 }
 
-export type LoadGroup = { dir: string; rows: { path: string; rel: string; count: number; bytes?: number }[] }
+export type LoadGroup = { dir: string; rows: { path: string; rel: string; count: number; bytes?: number; lines?: number }[] }
 
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
@@ -136,7 +136,7 @@ export const groupLoads = (all: Loads): LoadGroup[] => {
   for (const [path, f] of rows) {
     const dir = rootOf(parentOf(path), dirs)
     const group = groups.get(dir) ?? { dir, rows: [] }
-    group.rows.push({ path, rel: path.slice(dir.length + 1), count: f.count, bytes: f.bytes })
+    group.rows.push({ path, rel: path.slice(dir.length + 1), count: f.count, bytes: f.bytes, lines: f.lines })
     groups.set(dir, group)
   }
   return [...groups.values()]
@@ -163,11 +163,13 @@ export const loadsTotal = (all: Loads) => {
 }
 
 // The Prompt section's body: per directory a dim header, then its files indented, each with its
-// body's size dim at the right edge. No load count: a file goes in once and rides every request
+// body's line count (`312L`, padded to the widest so the column lines up) and size dim at the
+// right edge. No load count: a file goes in once and rides every request
 // after, so the count says nothing. A path too wide gives way from its start, so the file name
 // and its size stay.
 export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) => {
   const groups = groupLoads(all)
+  const lineWidth = Math.max(0, ...Object.values(all).map(f => (f.lines === undefined ? 0 : `${f.lines}L`.length)))
   return (
     <Box key="pane-instructions" flexDirection="column">
       {groups.length === 0 && <Text dimColor>{t.noInstructions}</Text>}
@@ -181,6 +183,11 @@ export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) =>
               <Box flexGrow={1} flexShrink={1}>
                 <Text wrap="truncate-start">{shortRel(r.rel)}</Text>
               </Box>
+              {r.lines !== undefined && (
+                <Box flexShrink={0} paddingLeft={1}>
+                  <Text dimColor>{`${r.lines}L`.padStart(lineWidth)}</Text>
+                </Box>
+              )}
               {r.bytes !== undefined && (
                 <Box flexShrink={0} paddingLeft={1}>
                   <Text key={`pane-instruction-size:${r.path}`} dimColor>
