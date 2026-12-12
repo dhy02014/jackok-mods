@@ -13,7 +13,16 @@ export type HudSnap = {
   measuredAt?: number
 }
 
-export type HudGit = { branch: string; ahead: number; behind: number; changed: number }
+/** `changed` counts files; one file can be both `staged` and `unstaged`. The three counts are absent on a value an older version stored. */
+export type HudGit = {
+  branch: string
+  ahead: number
+  behind: number
+  changed: number
+  staged?: number
+  unstaged?: number
+  untracked?: number
+}
 
 /** Per-model weekly windows from the OAuth usage endpoint, which the engine does not expose. */
 export type HudWeekly = { models: { name: string; percent: number; resetsAt?: string }[]; error?: string }

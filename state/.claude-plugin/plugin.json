@@ -1,8 +1,8 @@
 {
   "name": "state",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "author": { "name": "jackok" },
-  "description": "Session state band above the prompt: context trend, model/effort, cwd and git branch, 5h/7d rate limits, cost, tool and subagent tallies, advisor calls, and threshold toasts; /state hides or shows it",
+  "description": "Session state band above the prompt: context trend, model/effort, cwd, git branch and changed files, 5h/7d rate limits, cost, tool and subagent tallies, advisor calls, and threshold toasts; /state hides or shows it",
   "types": "./types/index.d.ts",
   "userConfig": {
     "per_model_limits": {

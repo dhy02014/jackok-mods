@@ -25,6 +25,8 @@ export const t = {
     usage: 'usage',
     sub: 'sub',
     subagent: 'subagent',
+    // The git row's right end.
+    git: { clean: 'clean', files: (n: number) => (n === 1 ? '1 file' : `${n} files`) },
     // The usage line's labels, by rate-limit kind.
     limits: { five_hour: 'Session', seven_day: 'Weekly', spend_limit: 'Spend' } as Record<string, string>,
   },

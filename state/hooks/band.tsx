@@ -3,6 +3,7 @@ import type { Elements, RenderSurface } from 'claude-code'
 import type { HudAdvisor, HudGit, HudSnap, HudTool, HudWeekly } from '../types'
 import { cells, fitParts, truncateEnd, truncateStart } from './fit'
 import { displayModel } from './format'
+import { gitRow } from './gitrow'
 import { isUnder } from './platform'
 import type { BandLabels } from './strings'
 
@@ -18,7 +19,7 @@ const CONTENT_INDENT = 2
 const NARROW_COLUMNS = 100
 const SHORT_ID = 8
 
-// Cells between the top line's last part and the id, so a cut branch never runs into it.
+// Cells between the top line's last part and the id, so a cut cwd never runs into it.
 const ID_GAP = 1
 
 // ` | ` between parts.
@@ -178,14 +179,14 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
   ]
 
   const SEP = <Text dimColor> | </Text>
-  // The top line stays one row: the context part keeps its width, and the model, the cwd
-  // and the branch give way. Their widths are fitted here, in cells, rather than left to
-  // the engine, which wraps a Text inside a Button instead of truncating it. The cwd, at
-  // most two segments, truncates from the left and copies the full path when pressed; the
-  // model (an unparsed id can be a long ARN) and the branch truncate at the end. A short part
-  // keeps its width; long ones are cut to a share divided by weight: branch 3, cwd 2, model 1; one cut below
-  // MIN_PART cells is dropped, the branch first. Too narrow even for the context alone, its
-  // optional figures go, the compaction drop first.
+  // The top line stays one row: the context part keeps its width, and the model and the cwd
+  // give way. Their widths are fitted here, in cells, rather than left to the engine, which
+  // wraps a Text inside a Button instead of truncating it. The cwd, at most two segments,
+  // truncates from the left and copies the full path when pressed; the model (an unparsed id
+  // can be a long ARN) truncates at the end. A short part keeps its width; long ones are cut
+  // to a share divided by weight: cwd 2, model 1; one cut below MIN_PART cells is dropped, the
+  // cwd first. Too narrow even for the context alone, its optional figures go, the compaction
+  // drop first. The branch sits on the git row under this line.
   const idText = o.columns < NARROW_COLUMNS ? s.sessionId.slice(0, SHORT_ID) : s.sessionId
   const room = o.columns - CONTENT_INDENT - ID_GAP - cells(idText)
   const ctxTotal = total !== undefined ? ` (${kPrecise(total)})` : ''
@@ -198,16 +199,11 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
   const modelName = displayModel(s.model)
   const modelFull = modelName + (eff !== null ? `:${eff}` : '')
   const cwdFull = cwdLabel(s.cwd, o.home)
-  const branchFull =
-    g === null
-      ? ''
-      : `${g.branch}${g.changed > 0 ? '*' : ''}${g.ahead > 0 ? ` ↑${g.ahead}` : ''}${g.behind > 0 ? ` ↓${g.behind}` : ''}`
-  const [modelW, cwdW, branchW] = fitParts(
+  const [modelW, cwdW] = fitParts(
     [
       { width: cells(modelFull), weight: 1 },
       { width: cells(cwdFull), weight: 2 },
-      { width: g === null ? 0 : cells(branchFull), weight: 3 },
-    ].slice(0, g === null ? 2 : 3),
+    ],
     room - cells(ctxHead + ctxShown.join('')),
     SEP_CELLS,
   )
@@ -228,14 +224,7 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
       </Text>
     </Box>
   )
-  const BRANCH = g !== null && branchW !== undefined && branchW >= 0 && (
-    <Box flexShrink={3}>
-      <Text color="magenta" wrap="truncate-end">
-        {truncateEnd(branchFull, branchW)}
-      </Text>
-    </Box>
-  )
-  const shrinking = new Set<unknown>([CWD, MODEL, BRANCH])
+  const shrinking = new Set<unknown>([CWD, MODEL])
   type Piece = JSX.Element | false | null | undefined
   const present = (p: Piece): p is JSX.Element => p !== null && p !== false && p !== undefined
   // `a | b | c` from whichever parts are present.
@@ -334,7 +323,6 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
             </Text>,
             MODEL,
             CWD,
-            BRANCH,
           ])}
         </Box>
         {/* Pressing the id copies it; the button itself is the label. */}
@@ -344,6 +332,8 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
           </Button>
         </Box>
       </Box>
+      {/* The branch and what changed under it, on a row of its own: ./gitrow.tsx. */}
+      {g !== null && gitRow({ Box, Text }, g, o.columns - CONTENT_INDENT, o.labels.git)}
       {usageParts.some(p => p !== false) && <Box>{joined(usageParts)}</Box>}
       {/* The fold toggle leads the tools line it folds. The tally stays one Text,
           not a Box of parts: a Box squeezes each part when the line is too long,

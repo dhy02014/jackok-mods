@@ -32,10 +32,18 @@ export const parseGitStatus = (stdout: string): HudGit => {
   const lines = stdout.split(/\r?\n/).filter(l => l !== '')
   const head = lines.find(l => l.startsWith('# branch.head '))?.slice(14) ?? '?'
   const ab = /^# branch\.ab \+(\d+) -(\d+)\r?$/m.exec(stdout)
+  // A detached HEAD reads `(detached)`; the commit names it. An unborn branch's oid is `(initial)`.
+  const oid = lines.find(l => l.startsWith('# branch.oid '))?.slice(13) ?? ''
+  const entries = lines.filter(l => !l.startsWith('#'))
+  // `1 XY ...` and `2 XY ...`: X is the index, Y the worktree, `.` unchanged. `u` is unmerged.
+  const tracked = entries.filter(l => l.startsWith('1 ') || l.startsWith('2 '))
   return {
-    branch: head,
+    branch: head === '(detached)' && /^[0-9a-f]{7,}$/.test(oid) ? `(detached ${oid.slice(0, 7)})` : head,
     ahead: Number(ab?.[1] ?? 0),
     behind: Number(ab?.[2] ?? 0),
-    changed: lines.filter(l => !l.startsWith('#')).length,
+    changed: entries.length,
+    staged: tracked.filter(l => l[2] !== '.').length,
+    unstaged: tracked.filter(l => l[3] !== '.').length + entries.filter(l => l.startsWith('u ')).length,
+    untracked: entries.filter(l => l.startsWith('? ')).length,
   }
 }

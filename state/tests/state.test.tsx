@@ -36,6 +36,12 @@ const textOf = (n: unknown): string =>
         ? (n.children?.length ? n.children.map(textOf).join('') : typeof n.props?.label === 'string' ? n.props.label : '')
         : ''
 
+// The row under the top line when the cwd is a repo: the branch and what changed.
+const gitLine = (root: unknown) => {
+  const rows = ownPart(root)?.children?.[1]
+  return (isNode(rows) ? rows.children?.[1] : undefined) as Node | undefined
+}
+
 const START = { cwd: '/home/u/proj', surface: 'terminal', isInteractive: true } as const
 
 const RESET = new Date(2 * 3600_000 + 10 * 60_000).toISOString()
@@ -191,7 +197,10 @@ test('band shows context, model, cwd, git, limits and cost, and leaves tasks to 
     expect(await ui.find({ type: 'Text', text: /▲/ })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: 'Opus 5.5' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '~/proj' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: 'main* ↑2' })).toBeDefined()
+    // The git row: the branch and its marks, then the changed files and their breakdown.
+    expect(await ui.find({ type: 'Text', text: 'main ↑2' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '1 file' })).toBeDefined()
+    expect(textOf(gitLine(await ui.drawn()))).toBe('main ↑21 file  S0 M1 ?0')
     expect(await ui.find({ type: 'Text', text: 'sid-1' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Session ' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '41%' })).toBeDefined()
@@ -268,7 +277,7 @@ test('git status with CRLF line ends still parses', async ($, on) => {
   stub(on, { gitStdout: '# branch.head main\r\n# branch.ab +2 -0\r\n1 .M N... 100644 100644 100644 a b f.ts\r\n' })
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
-  expect(await ui.find({ type: 'Text', text: 'main* ↑2' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'main ↑2' })).toBeDefined()
 })
 
 // The engine's side of a model request: the model it names answers, unless `answered` says
@@ -451,7 +460,7 @@ test('after a reset of every state value, with no session.start, the band pulls 
   await clock.advance(10)
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
-  expect(await ui.find({ type: 'Text', text: 'main* ↑2' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'main ↑2' })).toBeDefined()
   expect(inits).toEqual([{ cwd: '/home/u/proj', timeoutMs: 10_000 }])
 })
 
@@ -619,7 +628,7 @@ test('after a /clear the band pulls git for the new session itself, with no turn
   on('session.end', () => ({ sessionId: 'sid-1' }))
   await $.session.start(START)
   let ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
-  expect(await ui.find({ type: 'Text', text: 'main* ↑2' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'main ↑2' })).toBeDefined()
 
   o.sessionId = 'sid-2'
   o.gitStdout = '# branch.head feat\n'
@@ -726,10 +735,10 @@ for (const model of ['claude-opus-5-5', ARN]) {
     const { fixedCells, shrinking, lineCells } = await topLine(ui)
     expect(fixedCells).toBeLessThanOrEqual(80)
     expect(lineCells).toBeLessThanOrEqual(80)
-    // Model, cwd and branch, each one truncating Text in a shrinking Box. An id the band
-    // cannot parse (`Arn:aws:...`, first letter raised) is cut; the short cwd and branch are not.
+    // Model and cwd, each one truncating Text in a shrinking Box. An id the band
+    // cannot parse (`Arn:aws:...`, first letter raised) is cut; the short cwd is not.
     const [modelText = '', ...rest] = shrinking.map(p => textOf(p))
-    expect(rest).toEqual(['~/proj', 'main* ↑2'])
+    expect(rest).toEqual(['~/proj'])
     if (model === ARN) {
       expect(modelText.startsWith('Arn:aws:bedrock:')).toBe(true)
       expect(modelText.endsWith('…')).toBe(true)
@@ -739,14 +748,14 @@ for (const model of ['claude-opus-5-5', ARN]) {
       const text = isNode(kid) && kid.type === 'Button' ? kid.children?.[0] : kid
       return isNode(text) ? text.props?.wrap : undefined
     })
-    expect(wraps).toEqual(['truncate-end', 'truncate-start', 'truncate-end'])
-    // The least informative gives way first: branch, then cwd, then the model.
-    expect(shrinking.map(p => p.props?.flexShrink)).toEqual([1, 2, 3])
+    expect(wraps).toEqual(['truncate-end', 'truncate-start'])
+    // The less informative gives way first: the cwd, then the model.
+    expect(shrinking.map(p => p.props?.flexShrink)).toEqual([1, 2])
   })
 }
 
 // A deep worktree whose branch repeats its name: the cwd wrapped to a second row inside its
-// copy button, and the cut branch ran straight into the id.
+// copy button. The branch has the git row to itself.
 const LONG_CWD = '/home/u/proj/.claude/worktrees/handoff-close-sandbox-cards'
 const LONG_BRANCH = '# branch.head worktree-handoff-close-sandbox-cards\n'
 for (const columns of [120, 100, 80, 60, 44]) {
@@ -758,20 +767,45 @@ for (const columns of [120, 100, 80, 60, 44]) {
     expect(lineCells).toBeLessThanOrEqual(columns)
     expect(textOf(pieces[0]).startsWith('Context 42%')).toBe(true)
     const texts = shrinking.map(p => textOf(p))
-    // Whatever shows of the cwd is its tail, of the model and branch their head.
+    // Whatever shows of the cwd is its tail, of the model its head.
     for (const t of texts) expect(t.length).toBeGreaterThanOrEqual(4)
     const cwd = texts.find(t => t.endsWith('cards') || t.startsWith('…/'))
     if (cwd !== undefined) expect('…/worktrees/handoff-close-sandbox-cards'.endsWith(cwd.replace(/^…/, ''))).toBe(true)
     if (columns >= 100) {
-      expect(texts).toHaveLength(3)
+      expect(texts).toHaveLength(2)
       expect(texts[0]).toBe('Opus 5.5')
       expect(cwd?.endsWith('cards')).toBe(true)
-      const branch = texts[2] ?? ''
-      expect(branch.startsWith('worktree')).toBe(true)
-      expect(branch.endsWith('…')).toBe(true)
     }
+    // The git row: the indent, the branch, a gap and `clean` fit the band.
+    const row = textOf(gitLine(await ui.drawn()))
+    expect(row).toBe('worktree-handoff-close-sandbox-cardsclean')
+    expect(2 + cells(row) + 1).toBeLessThanOrEqual(columns)
   })
 }
+
+const BUSY_BRANCH =
+  '# branch.oid 1234567890abcdef\n# branch.head feature/JIRA-1234-very-long-branch-name-here\n' +
+  '1 .M N... 100644 100644 100644 a b f.ts\n'.repeat(9) +
+  '? new.ts\n'.repeat(3)
+
+test('at 44 columns the git row cuts the branch and keeps the count and its breakdown', async ($, on) => {
+  stub(on, { gitStdout: BUSY_BRANCH })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND, props: { ...BAND.props, bodyColumns: 44 } })
+  expect(await ui.find({ type: 'Text', text: 'feature/JIRA-1234-very…' })).toBeDefined()
+  const row = textOf(gitLine(await ui.drawn()))
+  expect(row).toBe('feature/JIRA-1234-very…12 files  S0 M9 ?3')
+  expect(2 + cells(row) + 1).toBe(44)
+})
+
+test('at 24 columns the git row drops the breakdown before the count', async ($, on) => {
+  stub(on, { gitStdout: BUSY_BRANCH })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND, props: { ...BAND.props, bodyColumns: 24 } })
+  const row = textOf(gitLine(await ui.drawn()))
+  expect(row).toBe('feature/JIRA…12 files')
+  expect(2 + cells(row) + 1).toBeLessThanOrEqual(24)
+})
 
 test('at 100 columns and up the whole id shows', async ($, on) => {
   stub(on, { sessionId: SID })
