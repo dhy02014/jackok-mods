@@ -87,7 +87,7 @@ The description of `task_create` tells the model to use these tools instead of t
 | Option | Default | Effect |
 | :-- | :-- | :-- |
 | `open_on_start` | on | Opens the pane when an interactive session starts. Off: the pane opens with the first task of a list, or with `/pane`. A non-interactive session never opens it by itself, at start or at the first task; only `/pane` does. |
-| `hold_on_exit` | off | When the repo has uncommitted changes and no card was written or closed this session, the first `/clear`, `/resume`, `/branch` or `/exit` is held with a reminder; entering it again goes through. `/rewind` stays in the same session and is never held. Every change under the repo's top-level `handoff/` folder is ignored, not just card files. |
+| `hold_on_exit` | off | When the repo has uncommitted changes and no card was written or closed in this conversation, the first `/clear`, `/resume`, `/branch` or `/exit` is held with a reminder; entering it again goes through. `/rewind` stays in the same session and is never held. Every change under the repo's top-level `handoff/` folder is ignored, not just card files. |
 
 To turn manage-pane off, disable the plugin.
 
@@ -112,13 +112,13 @@ Opening a card:
 - `card {slug, open: true}` turns each unchecked checkbox item (`- [ ]`, `* [ ]`, `1. [ ]`) in the card body into a task; other fields are ignored on that call.
 - Items are found by structure only; frontmatter, fenced code, plain bullets and empty boxes are not items. A fenced code block closes only on the same fence character with a run at least as long, so checklist lines inside a fence (a longer fence holding a shorter one included) get no id.
 - Open appends ` <!-- tN -->` to each item lacking an id; existing ids are kept and an id is never reused for a card file, across sessions (the highest id handed out is remembered in the mod's store), so reordering or inserting lines by hand keeps each task paired with its item.
-- Opening again adds nothing; items added since get tasks. The answer reads `Opened <abs path>: N tasks created (#…), K already in the list, M already checked.` Open also checks the box of every completed card task of that card whose item still reads unchecked; this repairs a box write that was refused or gave up, and also re-checks a box unchecked by hand while its task stays completed.
+- Opening again adds nothing; items added since get tasks. The answer reads `Opened <abs path>: N tasks created (#…), K already in the list, M already checked.` Open also checks the box of every completed card task of that card whose item still reads unchecked; this repairs a box write that was refused or gave up, and also re-checks a box unchecked by hand while its task stays completed. When that re-checks R boxes, the answer ends with `, R boxes re-checked` (`1 box re-checked` for one); nothing is appended when none was.
 - A card with no checkbox item is refused and left unchanged: ``card: <path> has no checklist items; nothing opened. Write its steps as `- [ ]` items in the body to make it openable.`` The mod never converts free text itself.
 
 Card tasks and the file:
 
 - Completing a card task writes `x` in its box; moving it off completed writes a space; in progress and delete write nothing. In-progress state and agent ownership are drawn in the pane only, never written to the file.
-- Only that one character changes; a version conflict (a hand edit or a second session) is re-read and re-applied up to 3 times. In a non-interactive session a task completion is answered at once and the checkbox write finishes before the session exits; in an interactive session a task call waits on its checkbox write for at most 2 s.
+- Only that one character changes; a version conflict (a hand edit or a second session) is re-read and re-applied up to 3 times. In a non-interactive session a task completion is answered at once and the session's exit waits for the checkbox write, up to the engine's cap; in an interactive session a task call waits on its checkbox write for at most 2 s.
 - A `card` update that passes a new `body` keeps the `<!-- tN -->` id of every item it repeats verbatim (whitespace-insensitive); a reworded item gets a new id and a new task on the next open.
 - A missing item id, or a closed or moved card file: the task still completes and the file is left alone.
 - The file is never read back into task state: a second session checking a box does not complete the first session's task; only the group header count follows the file.
