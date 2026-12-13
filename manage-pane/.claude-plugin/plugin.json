@@ -1,6 +1,6 @@
 {
   "name": "manage-pane",
-  "version": "2.4.1",
+  "version": "3.0.0",
   "author": { "name": "jackok" },
   "description": "Adds task tools (task_create, task_update, task_list) and a pane that shows the session's tasks with the subagents working them, and the instruction files the context loaded with their sizes; /pane opens or closes it. Also serves handoff cards for work left to a later session, kept as markdown files in the repo's handoff/ folder (the session's directory outside git): `card` (create, update, or with status done close a card, which moves it and its doc into handoff/closed/; nothing is deleted) and `card_list`, and points the model at the cards on a session's first prompt",
   "types": "./types/index.d.ts",
