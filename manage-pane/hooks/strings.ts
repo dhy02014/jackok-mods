@@ -8,13 +8,14 @@ export const EN = {
   paneOpened: 'Pane opened.',
   paneWaits: (reason: string) => `Pane waits: ${reason}`,
   title: 'Manage',
-  sections: { task: 'Task', prompt: 'Prompt' },
+  sections: { task: 'Task', handoff: 'Handoff', prompt: 'Prompt' },
   filterAll: '[all]',
   filterOpen: '[open]',
   noTasks: 'No tasks yet.',
   otherAgents: 'Other',
   blockedBy: (ids: readonly string[]) => ` (blocked by #${ids.join(', #')})`,
   noInstructions: 'None loaded yet.',
+  noOpenCards: 'No open cards.',
   worktree: 'worktree',
   storePruned: "Task store full: older sessions' lists dropped",
   storeFull: 'Task store full: this list was not saved',
@@ -33,6 +34,7 @@ export const EN = {
   rowCreated: '(new)',
   rowUpdated: '(updated)',
   rowClosed: '(closed)',
+  rowOpened: '(opened)',
   rowUnreadable: '(unreadable)',
 }
 
@@ -62,6 +64,20 @@ export const cells = (s: string) => {
   let n = 0
   for (const ch of s) n += cellsOf(ch)
   return n
+}
+
+// The start of `s` that fits in `room` cells, `…` standing for what was cut from its end.
+export const headFit = (s: string, room: number) => {
+  if (cells(s) <= room) return s
+  let kept = ''
+  let used = 1
+  for (const ch of s) {
+    const w = cellsOf(ch)
+    if (used + w > room) break
+    kept += ch
+    used += w
+  }
+  return room < 1 ? '' : `${kept}…`
 }
 
 // The end of `s` that fits in `room` cells, `…` standing for what was cut from its start.

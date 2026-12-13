@@ -4,6 +4,8 @@ import type { CommandRunInput, EngineInterface } from 'claude-code'
 import type { HandoffCard } from '../types'
 import { moveInto, retireDoc } from './cardClosing'
 import { QUEUED, serially } from './cardQueue'
+import { reloadCards, reloadShown } from './cardView'
+import { type CheckMark, type OpenedCard, setChecked, withIds } from './checklist'
 import {
   absDir,
   asStatus,
@@ -32,13 +34,13 @@ import { cardLines, closedLines, listLines } from './cardToolrow'
 import { slashed } from './platform'
 import { HOOK_LIMIT_MS, QUEUE_MARGIN_MS } from './queue'
 import { EN } from './strings'
-import { dirtyCount, exists, GIT_SLOW, homeOf, LIST_SLOW, loadAll, reread, unignoredNote, where } from './workspace'
+import { dirtyCount, exists, GIT_SLOW, homeOf, LIST_SLOW, loadAll, readRaw, reread, unignoredNote, where } from './workspace'
 
 // Work left for a later session is a card in the workspace's handoff/ folder: a local note,
 // not committed by default. The mod never edits .gitignore or .git; creating a card in a
 // folder git does not ignore says so instead. This file is what the card hooks in
-// ./register.tsx run: the `card` and `card_list` calls, the once-per-transcript pointer line and
-// the leave hold. Closing moves a card (and its doc) into handoff/closed/; nothing is ever
+// ./register.tsx run: the `card` and `card_list` calls, the box a card task checks, the
+// once-per-transcript pointer line and the leave hold. Closing moves a card (and its doc) into handoff/closed/; nothing is ever
 // deleted. The atoms below are read and written here only.
 
 const t = EN
@@ -121,6 +123,7 @@ async function retire($: EngineInterface, slug: unknown, toolUseId: string | und
   const moved = await moveInto($, from, `${root}/${CLOSED_DIR}`)
   if ('left' in moved) return { deny: `card: left ${shown(from)} in place: ${moved.left}` }
   const docLine = await retireDoc($, at, home, card, all, moved.to).catch(() => 'Left its doc in place: the move could not run.')
+  await reloadCards($, root).catch(ignore)
   await markTouched($)
   await remember($, toolUseId, closedLines(card.title, t.rowClosed))
   const closed = `Closed ${cardPath(absDir(root), card)} into ${slashed(moved.to)}`
@@ -240,6 +243,7 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
     }
   }
   const note = found === undefined && isGit && names.length === 0 ? await unignoredNote($, root, path, shownDir(root, home)) : undefined
+  await reloadCards($, root).catch(ignore)
   await markTouched($)
   await remember($, e.tool_use_id, cardLines(card, found !== undefined ? t.rowUpdated : t.rowCreated))
   // A slug another card shares would reach whichever card lists first: name this one by its file.
@@ -249,20 +253,107 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
   return { result: note === undefined ? done : `${done}\n${note}` }
 }
 
-// The `card` tool: create, update or close one card, one call at a time (./cardQueue).
-export async function cardCall($: EngineInterface, tool: string, e: CardInput, next: Budgeted) {
+// A human or another session may edit the card between a read and its write: the write holds
+// only on the version read, and a lost race reads and applies again.
+const WRITE_TRIES = 3
+
+// What the task list gives an open: the item ids this session's tasks already hold for a card
+// file, and the tasks made of an opened card (the text the model reads back).
+export type Unfold = { taken: (path: string) => Promise<readonly string[]>; tasks: (card: OpenedCard) => Promise<string> }
+
+// card with `open: true`: every checklist item of the card gets an id in the file, and the
+// card comes back for the task list to unfold. A card with no item is left as it is.
+async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: () => boolean, taken: Unfold['taken']) {
+  const key = str(e.slug)
+  if (key === undefined) return { deny: 'card: open needs slug, the card to open.' }
+  const refused = await refusal($, tool, { slug: key, open: true })
+  if (refused !== undefined) return { deny: refused }
+  const home = await homeOf($)
+  const at = await where($)
+  if (at.isTimedOut) return { deny: GIT_SLOW }
+  const { root } = at
+  const { cards: all } = await loadAll($, root)
+  const card = findCard(all, key)
+  if (card === undefined) return { deny: `No handoff card "${key}" in ${shownDir(root, home)}/.` }
+  const path = `${root}/${DIR}/${card.file}`
+  const shown = cardPath(shownDir(root, home), card)
+  for (let i = 0; i < WRITE_TRIES; i++) {
+    const raw = await readRaw($, path)
+    if (raw === undefined) return { deny: `card: ${shown} could not be read again; nothing opened. Call it again.` }
+    const ided = withIds(raw.text, await taken(path))
+    if (ided.items.length === 0) {
+      return { deny: `card: ${shown} has no checklist items; nothing opened. Write its steps as \`- [ ]\` items in the body to make it openable.` }
+    }
+    if (ided.text !== raw.text) {
+      if (isLate() || writing.has(path)) return { deny: QUEUED }
+      writing.add(path)
+      let wrote: { isSet: boolean }
+      try {
+        wrote = await $.fs.write(path, ided.text, { ifVersion: raw.version })
+      } finally {
+        writing.delete(path)
+      }
+      if (!wrote.isSet) continue
+      await reloadCards($, root).catch(ignore)
+    }
+    await remember($, e.tool_use_id, cardLines(card, t.rowOpened))
+    return { opened: { path, slug: slugOf(card.file), title: card.title, items: ided.items } satisfies OpenedCard }
+  }
+  return { deny: `card: ${shown} kept changing while it was read, likely in another session; nothing opened. Call it again.` }
+}
+
+// The `card` tool: create, update, close or open one card, one call at a time (./cardQueue).
+// An open's tasks are made after its turn of the card queue ends: a task call holding the task
+// queue may be waiting on this one to check a box.
+export async function cardCall($: EngineInterface, tool: string, e: CardInput, next: Budgeted, unfold: Unfold) {
   const startedAt = await $.clock.now().catch(() => undefined)
   const hookLimit = next?.budget?.ms ?? HOOK_LIMIT_MS
   const isAborted = () => next?.signal?.aborted === true
-  return serially($, hookLimit, async late => {
-    // Timed out (or about to) while queued: the engine answers such a call with its error
-    // handler, so nothing may be written now. The clock check also covers an engine with no budget.
-    const waited = startedAt === undefined ? 0 : (await $.clock.now()) - startedAt
-    if (isAborted() || (next?.budget?.remainingMs ?? 1) <= 0 || waited >= hookLimit - QUEUE_MARGIN_MS) return { deny: QUEUED }
-    if (e.tool_use_id !== undefined) begun.add(e.tool_use_id)
-    return cardBody($, tool, e, () => late() || isAborted())
-  }).finally(() => {
+  try {
+    const ran = await serially($, hookLimit, async late => {
+      // Timed out (or about to) while queued: the engine answers such a call with its error
+      // handler, so nothing may be written now. The clock check also covers an engine with no budget.
+      const waited = startedAt === undefined ? 0 : (await $.clock.now()) - startedAt
+      if (isAborted() || (next?.budget?.remainingMs ?? 1) <= 0 || waited >= hookLimit - QUEUE_MARGIN_MS) return { deny: QUEUED }
+      if (e.tool_use_id !== undefined) begun.add(e.tool_use_id)
+      if (e.open !== undefined && typeof e.open !== 'boolean') return { deny: 'card: open must be true or false.' }
+      return e.open === true ? openBody($, tool, e, () => late() || isAborted(), unfold.taken) : cardBody($, tool, e, () => late() || isAborted())
+    })
+    const opened = 'opened' in ran ? ran.opened : undefined
+    if (opened === undefined) return ran as { deny: string } | { result: string }
+    return await unfold.tasks(opened).then(
+      result => ({ result }),
+      () => ({ deny: `card: ${opened.path} is open but its tasks could not be listed. Call it again.` }),
+    )
+  } finally {
     if (e.tool_use_id !== undefined) begun.delete(e.tool_use_id)
+  }
+}
+
+// Each box checked or cleared in its card file, that one character and nothing else, in a turn
+// of the card queue. A file or an item id that is gone is left alone.
+export async function checkCards($: EngineInterface, marks: readonly CheckMark[], limitMs: number) {
+  return serially($, limitMs, async late => {
+    let isWritten = false
+    for (const m of marks) {
+      for (let i = 0; i < WRITE_TRIES; i++) {
+        const raw = await readRaw($, m.path)
+        const text = raw === undefined ? undefined : setChecked(raw.text, m.item, m.isChecked)
+        if (raw === undefined || text === undefined || text === raw.text) break
+        if (late() || writing.has(m.path)) return
+        writing.add(m.path)
+        const wrote = await $.fs
+          .write(m.path, text, { ifVersion: raw.version })
+          .catch(() => undefined)
+          .finally(() => writing.delete(m.path))
+        if (wrote === undefined) break
+        if (wrote.isSet) {
+          isWritten = true
+          break
+        }
+      }
+    }
+    if (isWritten) await reloadShown($).catch(ignore)
   })
 }
 

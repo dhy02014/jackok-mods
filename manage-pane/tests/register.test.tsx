@@ -217,7 +217,9 @@ test('create, update and delete keep the list in the store alone: no file write,
   expect(writes).toEqual([])
   expect(reads.filter(p => p.includes('/tasks/'))).toEqual([])
   expect([...files.keys()]).toEqual([`${cli}/5.json`, `${cli}/.highwatermark`])
-  expect(argvs).toEqual([])
+  // The one run is the Handoff section's workspace probe at session start.
+  expect(argvs.filter(a => a[0] !== 'git')).toEqual([])
+  expect(argvs.every(a => a[1] === '--no-optional-locks')).toBe(true)
 })
 
 test('on a Windows home with no HOME, a list runs no process and leaves no file, temp or otherwise', async ($, on) => {
@@ -226,7 +228,7 @@ test('on a Windows home with no HOME, a list runs no process and leaves no file,
   await $.tool.call({ tool: CREATE, tasks: [{ subject: 'One' }, { subject: 'Two' }] })
   await $.tool.call({ tool: UPDATE, taskId: '2', status: 'deleted' })
   expect(argvs.flat().filter(a => a.includes('/bin/'))).toEqual([])
-  expect(argvs).toEqual([])
+  expect(argvs.filter(a => a[0] !== 'git')).toEqual([])
   expect(writes).toEqual([])
   expect([...files.keys()].filter(p => p.endsWith('.tmp'))).toEqual([])
 })

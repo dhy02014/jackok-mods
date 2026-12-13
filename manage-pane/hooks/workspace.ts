@@ -77,6 +77,13 @@ export async function reread($: EngineInterface, path: string) {
   return stat?.version === undefined || card === undefined ? undefined : { card: { ...card, mtimeMs: stat.mtimeMs }, version: stat.version }
 }
 
+// A card file's text as it reads now, with the version a write of it must still find.
+export async function readRaw($: EngineInterface, path: string) {
+  const stat = await $.fs.stat(path).catch(() => undefined)
+  const text = await $.fs.read(path).catch(() => undefined)
+  return stat?.version === undefined || text === undefined ? undefined : { text: String(text), version: stat.version }
+}
+
 export function exists($: EngineInterface, path: string) {
   return $.fs.exists(path).catch(() => false)
 }

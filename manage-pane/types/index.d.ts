@@ -16,7 +16,12 @@ export type PaneTask = {
   /** Ids this task blocks; the mirror of the other tasks' `blockedBy`. */
   blocks: string[]
   blockedBy: string[]
+  /** The card checklist item it was unfolded from; absent on a task no card holds. Completing it checks that item's box. */
+  card?: PaneTaskCard
 }
+
+/** A task's place in a handoff card: the card file (absolute), its slug, and the item's id in the file. */
+export type PaneTaskCard = { path: string; slug: string; item: string }
 
 /** An owner's run frozen on a completed task: its agent type and how long it ran. */
 export type PaneOwnerRun = { type: string; ms: number; model?: string; effort?: string }
@@ -98,6 +103,19 @@ export type HandoffCard = {
   mtimeMs?: number
 }
 
+/** One open card as the pane's Handoff section and the task groups draw it. */
+export type PaneCard = {
+  /** The card file, absolute: what a task's `card.path` names. */
+  path: string
+  file: string
+  title: string
+  status: HandoffStatus
+  mtimeMs?: number
+  /** Its checklist: boxes checked, and boxes in all. */
+  checked: number
+  total: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'manage-pane': {
@@ -116,7 +134,7 @@ declare module 'claude-code' {
       /** The result lines of each task call, by tool_use_id (the newest 200), drawn under its transcript row. */
       toolRows: Shaped<Record<string, string[]>>
       /** Where each pane section's window starts on the terminal (the Task section under the pinned header, the Prompt section under its rule), and the task key a follow keeps in view until the person scrolls. */
-      scrollTop: Shaped<{ task: number; prompt: number; follow?: string }>
+      scrollTop: Shaped<{ task: number; handoff: number; prompt: number; follow?: string }>
       /** The task id the person picked with j/k or Down/Up in the focused pane on the terminal, drawn inverse with its details under it; null for none. A view only: it never changes the task. */
       selected: string | null
       /** This transcript's first prompt already carried the handoff cards' pointer line; kept with the transcript, so a /clear starts without it. */
@@ -127,6 +145,8 @@ declare module 'claude-code' {
       isLeaveWarned: boolean
       /** The result lines of each card and card_list call, by tool_use_id (the newest 200), drawn under its transcript row. */
       cardRows: Shaped<Record<string, string[]>>
+      /** The workspace's open cards as last read, for the pane, and the workspace root they were read from; null until the first read ends. */
+      cardView: Shaped<{ root: string | null; cards: PaneCard[] }>
     }
   }
 }

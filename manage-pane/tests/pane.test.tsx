@@ -2,6 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 import { clampOffset, paneView, regionAt, revealOffset, rowOfKey, rowsBelow, ruleParts, scrolledTop, sectionRows, sliceRows, treeRows, windowed } from '../hooks/pane'
 import { EN } from '../hooks/strings'
 import { START, CREATE, UPDATE, LIST, PANE_PROPS, stub, mountPane, mountRows, contextOf, AGENT_DONE, instructionStub, opening, afterRead, rows, said, MEASURE, promptTitle } from './helpers'
+import { card, CARDS, MAIN, mountDock, paneRows, stub as cardStub, WRITE } from './cardFixture'
+import { cells } from '../hooks/strings'
 
 test('no task call, Agent result or report prompt carries a task reminder: the pane is the list', async ($, on) => {
   stub(on)
@@ -143,8 +145,8 @@ test('a task list taller than the pane keeps the header and shows a window under
   await $.tool.call({ tool: CREATE, tasks: Array.from({ length: 10 }, (_, i) => ({ subject: `Task ${i + 1}` })) })
   const mount = (bodyRows: number) =>
     $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Pane', requestId: 'manage-pane', props: { ...PANE_PROPS, scroll: { offset: 0, bodyRows } } })
-  // Two header rows, a window of three of the ten task rows, and the Prompt section's two.
-  const short = await mount(7)
+  // Two header rows, a window of three of the ten task rows, and the Handoff and Prompt sections' two each.
+  const short = await mount(9)
   expect(await short.find({ key: 'pane-title' })).toBeDefined()
   expect(await short.find({ type: 'Text', text: ' 7 more below ' })).toBeDefined()
   expect(await short.find({ key: 'pane-task:3' })).toBeDefined()
@@ -156,7 +158,7 @@ test('a task list taller than the pane keeps the header and shows a window under
   await tall.unmount()
   // A task going in progress is brought into the window.
   await $.tool.call({ tool: UPDATE, taskId: '9', status: 'in_progress' })
-  const followed = await mount(7)
+  const followed = await mount(9)
   expect(await followed.find({ key: 'pane-task:9' })).toBeDefined()
   expect(await followed.find({ key: 'pane-task:1' })).toBeUndefined()
 })
@@ -183,11 +185,13 @@ test('a subject or activeForm holding a newline is drawn on one row', async ($, 
 })
 
 test('a wheel tick ends a follow in the Task section and leaves the Prompt section without one', () => {
-  const cur = { task: 0, prompt: 2, follow: 'k1' }
+  const cur = { task: 0, handoff: 1, prompt: 2, follow: 'k1' }
   const task = scrolledTop(cur, { id: 'task', top: 2, offset: 3, listRows: 20, win: 5 }, 2)
-  expect(task).toEqual({ task: 5, prompt: 2 })
+  expect(task).toEqual({ task: 5, handoff: 1, prompt: 2 })
   expect('follow' in task).toBe(false)
-  expect(scrolledTop(cur, { id: 'prompt', top: 9, offset: 2, listRows: 20, win: 5 }, 1)).toEqual({ task: 0, prompt: 3, follow: 'k1' })
+  expect(scrolledTop(cur, { id: 'prompt', top: 9, offset: 2, listRows: 20, win: 5 }, 1)).toEqual({ task: 0, handoff: 1, prompt: 3, follow: 'k1' })
+  // The Handoff section scrolls by the wheel alone, like Prompt, and keeps the follow.
+  expect(scrolledTop(cur, { id: 'handoff', top: 7, offset: 1, listRows: 9, win: 3 }, 2)).toEqual({ task: 0, handoff: 3, prompt: 2, follow: 'k1' })
 })
 
 test('paneView gives no window on a surface that is not the terminal', () => {
@@ -198,12 +202,132 @@ test('paneView gives no window on a surface that is not the terminal', () => {
     list: [],
     agents: {},
     loads: {},
+    cards: [],
+    now: 0,
     isHidden: false,
     isLit: false,
     picked: undefined,
-    top: { task: 0, prompt: 0 },
+    top: { task: 0, handoff: 0, prompt: 0 },
   }
   const cbs = { onDoneHidden: () => undefined }
   expect(paneView(draw, EN, { ...v, surface: 'mobile' }, cbs).window).toBeUndefined()
   expect(paneView(draw, EN, { ...v, surface: 'desktop' }, cbs).window).toBeUndefined()
+})
+
+// ---- the three sections at the dock's 44 columns ----
+
+const PLAN_TITLE = '핸드오프를 pane으로 합치는 작업 마무리하기'
+const PLAN_FILE = `${CARDS}/2026-10-11-merge.md`
+const PLAN = card({ title: PLAN_TITLE, status: 'hold' }) + '- [x] 카드 코드 옮기기\n- [x] 밴드 걷어내기\n- [ ] 체크리스트를 Task로 펼치기\n- [ ] 문서 고치기\n'
+const OTHERS = {
+  [`${CARDS}/2026-10-09-release.md`]: card({ title: 'Release notes for the next tag' }),
+  [`${CARDS}/2026-10-06-windows.md`]: card({ title: 'Windows 경로 점검' }),
+}
+
+test('at 44 columns a card’s tasks sit under its header row, loose tasks after them, and the Handoff section lists the open cards', async ($, on) => {
+  cardStub(on, { files: { [PLAN_FILE]: PLAN, ...OTHERS } })
+  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: 'a1' }))
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: CREATE, tasks: [{ subject: 'Task without a card' }, { subject: 'Done without a card' }] })
+  await $.tool.call({ tool: UPDATE, taskId: '2', status: 'completed' })
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  await $.agent.spawn({ prompt: 'p', subagentType: 'implementer', description: '#3 unfold the checklist' } as never)
+  const ui = await mountDock($, 24)
+  const drawn = await paneRows(ui)
+  expect(drawn).toEqual([
+    'Task 1/4                        [all] [open]',
+    '────────────────────────────────────────────',
+    '▾ 핸드오프를 pane으로 합치는 작업 마무…  2/4',
+    '  ◐ #3 체크리스트를 Task로 펼치기',
+    '    ◐ implementer Sonnet 5.5  ~/repo',
+    '  ○ #4 문서 고치기',
+    '○ #1 Task without a card',
+    '✓ #2 Done without a card',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '── Handoff 3 ───────────────────────────────',
+    '● 핸드오프를 pane으로 합치는 작업 …  0d hold',
+    '  Release notes for the next tag     2d open',
+    '  Windows 경로 점검                  5d open',
+    '── Prompt 0 ────────────────────────────────',
+    'None loaded yet.',
+  ])
+  for (const r of drawn) expect(cells(r)).toBeLessThanOrEqual(44)
+  // The header row is no task: j/k walk the card's tasks, then the loose ones.
+  expect(await ui.find({ key: `pane-card:${PLAN_FILE}` })).toBeDefined()
+  // Under [open] a group with no task left to show draws no header; the count stays the card's.
+  await $.tool.call({ tool: UPDATE, updates: [{ taskId: '3', status: 'completed' }, { taskId: '4', status: 'completed' }] })
+  expect((await paneRows(ui))[2]).toBe('▾ 핸드오프를 pane으로 합치는 작업 마무…  4/4')
+  await ui.unmount()
+  const open = await mountDock($, 24)
+  await open.press({ key: 'filter-open' })
+  expect((await paneRows(open)).slice(0, 4)).toEqual(['Task 3/4                        [all] [open]', '────────────────────────────────────────────', '○ #1 Task without a card', ''])
+})
+
+test('at 44 columns a workspace with no open card draws the Handoff rule and one line', async ($, on) => {
+  cardStub(on)
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: CREATE, subject: '카드 없는 작업' })
+  const shown = async (rows: number) => {
+    const ui = await mountDock($, rows)
+    const drawn = await paneRows(ui)
+    await ui.unmount()
+    return drawn
+  }
+  expect(await shown(9)).toEqual([
+    'Task 0/1',
+    '────────────────────────────────────────────',
+    '○ #1 카드 없는 작업',
+    '',
+    '',
+    '── Handoff 0 ───────────────────────────────',
+    'No open cards.',
+    '── Prompt 0 ────────────────────────────────',
+    'None loaded yet.',
+  ])
+})
+
+test('at 44 columns a pane too short drops the Prompt section first, then Handoff; the tasks stay; Handoff is cut at a quarter with its count', async ($, on) => {
+  cardStub(on, { files: { [PLAN_FILE]: PLAN, ...OTHERS } })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  const shown = async (rows: number) => {
+    const ui = await mountDock($, rows)
+    const drawn = await paneRows(ui)
+    await ui.unmount()
+    return drawn
+  }
+  // Six rows: the header's two, two task rows, Handoff's rule and one card; no room for Prompt.
+  expect(await shown(6)).toEqual([
+    'Task 0/2',
+    '──────────────────────────── 1 more below ──',
+    '▾ 핸드오프를 pane으로 합치는 작업 마무…  2/4',
+    '  ○ #1 체크리스트를 Task로 펼치기',
+    '── Handoff 3 ─────────────── 2 more below ──',
+    '● 핸드오프를 pane으로 합치는 작업 …  0d hold',
+  ])
+  // Four rows: Handoff goes too.
+  expect(await shown(4)).toEqual([
+    'Task 0/2',
+    '──────────────────────────── 1 more below ──',
+    '▾ 핸드오프를 pane으로 합치는 작업 마무…  2/4',
+    '  ○ #1 체크리스트를 Task로 펼치기',
+  ])
+  // Twelve rows: a quarter is three, so Handoff shows its rule and two of its three cards.
+  const twelve = await shown(12)
+  expect(twelve.slice(7)).toEqual([
+    '── Handoff 3 ─────────────── 1 more below ──',
+    '● 핸드오프를 pane으로 합치는 작업 …  0d hold',
+    '  Release notes for the next tag     2d open',
+    '── Prompt 0 ────────────────────────────────',
+    'None loaded yet.',
+  ])
 })

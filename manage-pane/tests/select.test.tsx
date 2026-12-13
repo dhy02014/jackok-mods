@@ -190,3 +190,11 @@ test('another surface draws no selection: no inverse row and no details block', 
   }
   expect(await inverseTasks(term)).toEqual(['1'])
 })
+
+test('the selection walks a card’s tasks first, in the order drawn, and never stops on a group header', () => {
+  const inCard = (id: string, status: PaneTask['status'] = 'pending'): PaneTask => ({ ...task(id, status), card: { path: '/r/handoff/c.md', slug: 'c', item: `t${id}` } })
+  const list = [task('1'), inCard('2'), task('3', 'completed'), inCard('4', 'completed')]
+  expect(visibleIds(list, false)).toEqual(['2', '4', '1', '3'])
+  expect(visibleIds(list, true)).toEqual(['2', '1'])
+  expect(stepSelection(visibleIds(list, false), '4', 'down')).toBe('1')
+})

@@ -110,3 +110,40 @@ test('a stored task whose id is not decimal is not read back', async ($, on) => 
   expect(said(await $.tool.call({ tool: LIST }))).toBe('#2 [pending] Good')
   expect(said(await $.tool.call({ tool: CREATE, subject: 'Next', description: '' }))).toBe(created(['3', 'Next']))
 })
+
+// ---- a task's card: the stored shape gained a field ----
+
+const OLD_TASK = { id: '1', subject: 'Stored before cards', description: 'd', status: 'in_progress', activeForm: 'Doing', owner: 'a1', blocks: ['2'], blockedBy: [] }
+
+test('a list stored before tasks had a card loads as it was and is written back with nothing added', async ($, on) => {
+  const { json } = stub(on, { store: { 'board:sid-1': { at: 1, lastId: 2, tasks: [OLD_TASK, { id: '2', subject: 'Second', description: '', status: 'pending', blocks: [], blockedBy: ['1'] }] } } })
+  await $.session.start(START)
+  expect(said(await $.tool.call({ tool: LIST }))).toBe('#1 [in_progress] Stored before cards (owner: a1)\n#2 [pending] Second [blocked by #1]')
+  await $.tool.call({ tool: UPDATE, taskId: '2', subject: 'Second, renamed' })
+  expect(json('sid-1', '1')).toEqual(OLD_TASK)
+  expect(json('sid-1', '2')).not.toHaveProperty('card')
+})
+
+test('a stored card field that is not one is dropped and its task kept; a whole one is kept; a corrupt list starts empty', async ($, on) => {
+  const whole = { path: '/home/u/proj/handoff/2026-10-10-c.md', slug: 'c', item: 't3' }
+  const { json, store } = stub(on, {
+    store: {
+      'board:sid-1': {
+        at: 1,
+        lastId: 3,
+        tasks: [
+          { ...OLD_TASK, id: '1', card: 'junk' },
+          { ...OLD_TASK, id: '2', card: { path: 7, slug: 'c', item: 't1' } },
+          { ...OLD_TASK, id: '3', card: whole },
+        ],
+      },
+      'board:sid-9': 'not a list',
+    },
+  })
+  await $.session.start(START)
+  await $.tool.call({ tool: UPDATE, updates: [{ taskId: '1', subject: 'One' }, { taskId: '2', subject: 'Two' }, { taskId: '3', subject: 'Three' }] })
+  expect(json('sid-1', '1')).not.toHaveProperty('card')
+  expect(json('sid-1', '2')).not.toHaveProperty('card')
+  expect(json('sid-1', '3')).toMatchObject({ subject: 'Three', card: whole })
+  expect(store.get('board:sid-9')).toBe('not a list')
+})

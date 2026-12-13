@@ -1,0 +1,121 @@
+import { expect, test } from 'claude-code/testing'
+
+import type { PaneTask } from '../types'
+import { checkCounts, checklist, checkMarks, itemIdsOf, openedText, setChecked, unfoldPlan, withIds } from '../hooks/checklist'
+
+const FILE = [
+  '---',
+  'title: 통합',
+  'status: open',
+  'next: - [ ] not an item, a frontmatter value',
+  '---',
+  '## 남은 일',
+  '',
+  '- [ ] 첫 단계',
+  '- [x] 끝난 단계 <!-- t2 -->',
+  '  * [ ] nested step',
+  '1. [X] numbered, capital X',
+  '',
+  'Free text with [ ] brackets and a - dash.',
+  '- plain bullet',
+  '- [ ]',
+  '```',
+  '- [ ] inside a fence',
+  '```',
+  '',
+].join('\n')
+
+const task = (id: string, status: PaneTask['status'], item?: string, path = '/r/handoff/c.md'): PaneTask => ({
+  id,
+  subject: `s${id}`,
+  description: '',
+  status,
+  blocks: [],
+  blockedBy: [],
+  ...(item !== undefined ? { card: { path, slug: 'c', item } } : {}),
+})
+
+test('checklist items are found by structure under any heading or language; frontmatter, fences, plain bullets and empty boxes are none', () => {
+  expect(checklist(FILE)).toEqual([
+    { text: '첫 단계', isChecked: false },
+    { id: 't2', text: '끝난 단계', isChecked: true },
+    { text: 'nested step', isChecked: false },
+    { text: 'numbered, capital X', isChecked: true },
+  ])
+  expect(checklist('no list here\n')).toEqual([])
+  // A body alone has no frontmatter to skip.
+  expect(checkCounts('- [x] a\n- [ ] b\n- [x] c <!-- t9 -->')).toEqual({ checked: 2, total: 3 })
+  expect(checkCounts('')).toEqual({ checked: 0, total: 0 })
+})
+
+test('withIds gives each item lacking one a trailing id past every id seen, keeps the ids there, and changes no other byte', () => {
+  const { text, items } = withIds(FILE)
+  expect(items.map(x => x.id)).toEqual(['t3', 't2', 't4', 't5'])
+  expect(text).toBe(
+    FILE.replace('- [ ] 첫 단계', '- [ ] 첫 단계 <!-- t3 -->')
+      .replace('* [ ] nested step', '* [ ] nested step <!-- t4 -->')
+      .replace('1. [X] numbered, capital X', '1. [X] numbered, capital X <!-- t5 -->'),
+  )
+  // A second pass changes nothing: the same string back.
+  expect(withIds(text).text).toBe(text)
+  // A person moves a line and adds one: the moved line keeps its id, the new one gets the next.
+  const lines = text.split('\n')
+  const moved = [...lines.slice(0, 7), lines[9]!, lines[7]!, '- [ ] added by hand', ...lines.slice(10)].join('\n')
+  expect(withIds(moved).items.map(x => [x.text, x.id])).toEqual([
+    ['nested step', 't4'],
+    ['첫 단계', 't3'],
+    ['added by hand', 't6'],
+    ['numbered, capital X', 't5'],
+  ])
+})
+
+test('withIds never reuses an id: one a task of the session still holds, or one a copied line repeats', () => {
+  // t7's line is gone from the file but a task holds it.
+  expect(withIds('- [ ] a <!-- t1 -->\n- [ ] b\n', ['t7', 'junk']).items.map(x => x.id)).toEqual(['t1', 't8'])
+  // A copied line carries its source's id: the first keeps it, the copy gets a new one in its place.
+  const copied = withIds('- [ ] a <!-- t1 -->\n- [x] a copy <!-- t1 -->\n')
+  expect(copied.text).toBe('- [ ] a <!-- t1 -->\n- [x] a copy <!-- t2 -->\n')
+  // CRLF line ends stay as they are.
+  expect(withIds('- [ ] a\r\n- [ ] b\r\n').text).toBe('- [ ] a <!-- t1 -->\r\n- [ ] b <!-- t2 -->\r\n')
+})
+
+test('setChecked changes the one character between the brackets and nothing else; a missing id is undefined', () => {
+  const { text } = withIds(FILE)
+  const checked = setChecked(text, 't3', true)!
+  expect(checked.length).toBe(text.length)
+  const at = text.indexOf('[ ] 첫 단계') + 1
+  expect([...checked].filter((ch, i) => ch !== [...text][i]).length).toBe(1)
+  expect(checked.slice(0, at) + ' ' + checked.slice(at + 1)).toBe(text)
+  expect(checked[at]).toBe('x')
+  expect(setChecked(checked, 't3', false)).toBe(text)
+  // Already so: the same string back. A capital X counts as checked and is left as written.
+  expect(setChecked(text, 't5', true)).toBe(text)
+  expect(setChecked(text, 't2', true)).toBe(text)
+  expect(setChecked(text, 't99', true)).toBeUndefined()
+})
+
+test('checkMarks names a box only for a card task that became completed or stopped being so; in progress writes nothing', () => {
+  const wasDone = new Set(['2', '4'])
+  expect(
+    checkMarks(wasDone, [task('1', 'completed', 't1'), task('2', 'in_progress', 't2'), task('3', 'in_progress', 't3'), task('4', 'completed', 't4'), task('5', 'completed')]),
+  ).toEqual([
+    { path: '/r/handoff/c.md', item: 't1', isChecked: true },
+    { path: '/r/handoff/c.md', item: 't2', isChecked: false },
+  ])
+})
+
+test('unfoldPlan makes a task of each unchecked item that has none yet: a second open adds nothing, a new item adds one', () => {
+  const card = { path: '/r/handoff/c.md', slug: 'c', title: 'C', items: [{ id: 't1', text: 'one  two', isChecked: false }, { id: 't2', text: 'done', isChecked: true }, { id: 't3', text: 'three', isChecked: false }] }
+  const first = unfoldPlan([task('1', 'pending', 't1', '/other/handoff/c.md')], card)
+  expect(first.add).toEqual([
+    { subject: 'one two', fields: {}, card: { path: '/r/handoff/c.md', slug: 'c', item: 't1' } },
+    { subject: 'three', fields: {}, card: { path: '/r/handoff/c.md', slug: 'c', item: 't3' } },
+  ])
+  expect(first).toMatchObject({ kept: 0, checked: 1 })
+  // A task of any status holds its item, completed included.
+  const held = [task('2', 'completed', 't1'), task('3', 'pending', 't3')]
+  expect(unfoldPlan(held, card)).toEqual({ add: [], kept: 2, checked: 1 })
+  expect(itemIdsOf([...held, task('9', 'pending', 't9', '/other/handoff/c.md')], card.path)).toEqual(['t1', 't3'])
+  expect(openedText(card, [{ id: '4' }, { id: '5' }], { kept: 0, checked: 1 })).toBe('Opened /r/handoff/c.md: 2 tasks created (#4, #5), 1 already checked.')
+  expect(openedText(card, [], { kept: 2, checked: 1 })).toBe('Opened /r/handoff/c.md: no new tasks, 2 already in the list, 1 already checked.')
+})

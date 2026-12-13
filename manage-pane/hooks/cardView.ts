@@ -1,0 +1,58 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
+
+import { interactive } from './cardQueue'
+import { paneCards } from './handoffTree'
+import { loadAll, where } from './workspace'
+
+// The workspace's open cards as the pane's Handoff section last read them. Another session may
+// write or close a card at any time, so the view is read again at session start, on a cwd
+// change, when the session stops being busy, and after this session's own card writes. A
+// non-interactive session draws no pane: it reads nothing here and runs no git.
+
+const cardView = atom({ plugin: 'manage-pane', key: 'cardView' } as const, { root: null, cards: [] }, { shape: 'v1' })
+
+const ignore = () => undefined
+
+// Only the newest refresh writes the view: an unawaited one that ends after a later one would
+// put older cards back.
+let refreshSeq = 0
+// The session's status as session.state last said it: a refresh runs only on a change.
+let lastStatus: string | undefined
+
+export async function cardsShown($: EngineInterface) {
+  return (await read($, cardView)).cards
+}
+
+export async function reloadCards($: EngineInterface, root: string, seq = ++refreshSeq) {
+  if (!interactive()) return
+  const { cards } = await loadAll($, root)
+  if (seq === refreshSeq) await update($, cardView, () => ({ root, cards: paneCards(root, cards) }))
+}
+
+// The view read again where it was last read: no git run, so a tool call may await it.
+export async function reloadShown($: EngineInterface) {
+  const { root } = await read($, cardView)
+  if (root !== null) await reloadCards($, root)
+}
+
+// A git run past its limit leaves the root unknown and the view as it was.
+export async function refreshCards($: EngineInterface, cwd?: string) {
+  if (!interactive()) return
+  const seq = ++refreshSeq
+  const at = await where($, cwd)
+  if (!at.isTimedOut) await reloadCards($, at.root, seq)
+}
+
+export function cardsOnStart($: EngineInterface, cwd: string | undefined) {
+  lastStatus = undefined
+  return refreshCards($, cwd)
+}
+
+// Idle (a turn ended) or waiting (a prompt or dialog is up), once per change, never while busy.
+// Left running: its git probe never holds the session, and its view write redraws the pane.
+export function cardsOnState($: EngineInterface, status: string) {
+  const was = lastStatus
+  lastStatus = status
+  if (interactive() && status !== was && status !== 'busy') void refreshCards($).catch(ignore)
+}

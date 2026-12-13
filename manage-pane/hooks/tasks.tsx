@@ -1,8 +1,8 @@
 import type { Elements, RenderSurface } from 'claude-code'
 
-import type { PaneBoard, PaneOwnerRun, PaneTask, PaneTaskStatus } from '../types'
+import type { PaneBoard, PaneCard, PaneOwnerRun, PaneTask, PaneTaskCard, PaneTaskStatus } from '../types'
 import type { Strings } from './strings'
-import { cells } from './strings'
+import { cells, headFit } from './strings'
 
 // The task list's pure half: the list step task_update applies, the stored task shape, and
 // the tree the pane's upper part draws (the tool specs are in ./tools.ts). Every hook and every
@@ -36,13 +36,20 @@ const asRun = (v: unknown): PaneOwnerRun | undefined => {
   }
 }
 
+const asCard = (v: unknown): PaneTaskCard | undefined => {
+  const r = v as Record<string, unknown> | null | undefined
+  const [path, slug, item] = [str(r?.path), str(r?.slug), str(r?.item)]
+  return path === undefined || slug === undefined || item === undefined ? undefined : { path, slug, item }
+}
+
 // A task as read back from `$.store`; undefined for anything that is not one. Ids are decimal:
-// the next id is minted from the largest.
+// the next id is minted from the largest. A list stored before tasks had a `card` reads as it did.
 export const asTask = (raw: unknown): PaneTask | undefined => {
   const r = raw as Record<string, unknown> | null
   const id = str(r?.id)
   const status = asStatus(r?.status)
   if (r === null || id === undefined || !/^\d+$/.test(id) || status === undefined) return undefined
+  const card = asCard(r.card)
   return {
     id,
     subject: str(r.subject) ?? id,
@@ -53,6 +60,7 @@ export const asTask = (raw: unknown): PaneTask | undefined => {
     ownerRun: asRun(r.ownerRun),
     blocks: strings(r.blocks),
     blockedBy: strings(r.blockedBy),
+    ...(card !== undefined ? { card } : {}),
   }
 }
 
@@ -186,53 +194,115 @@ export const doneFilter = (
     </Box>
   ) : undefined
 
+// The tasks of each card a task was unfolded from, by the first such task, then the tasks no
+// card holds: the order the Task section draws and j/k walk.
+export const grouped = (list: readonly PaneTask[]) => {
+  const byPath = new Map<string, PaneTask[]>()
+  for (const x of list) {
+    if (x.card !== undefined) byPath.set(x.card.path, [...(byPath.get(x.card.path) ?? []), x])
+  }
+  return { groups: [...byPath].map(([path, tasks]) => ({ path, tasks })), loose: list.filter(x => x.card === undefined) }
+}
+
+export const drawnOrder = (list: readonly PaneTask[]) => {
+  const g = grouped(list)
+  return [...g.groups.flatMap(x => x.tasks), ...g.loose]
+}
+
+export const GROUP_INDENT = 2
+
+// A card group's header as plain text, exactly `columns` cells: the title gives way, the count never.
+// The count is the card's checklist as last read (`card`); for a card no longer listed (closed
+// meanwhile) the header reads its slug and counts the session's tasks.
+export const groupHeader = (tasks: readonly PaneTask[], card: PaneCard | undefined, columns: number) => {
+  const count = card !== undefined ? `${card.checked}/${card.total}` : `${tasks.filter(x => x.status === 'completed').length}/${tasks.length}`
+  const lead = '▾ '
+  const title = headFit((card?.title ?? tasks[0]?.card?.slug ?? '').replace(/\s+/g, ' '), Math.max(0, columns - cells(lead) - cells(count) - 1))
+  return { lead, title, gap: ' '.repeat(Math.max(1, columns - cells(lead) - cells(title) - cells(count))), count }
+}
+
+export const groupKey = (path: string) => `pane-card:${path}`
+
 // The Task section's body: one row per task (two while in progress), and under each task
 // what `below` draws for it (its agents, if any); with the filter on `[open]` the completed ones are left out.
 // The `selected` task's line is inverse to `columns` cells (padded: inverse covers only text) with `block` under it.
+// Card tasks come first, under one header row per card and GROUP_INDENT cells in (`group`: the
+// cards as last read and the pane's width); a card with no task to show draws no header.
 export const tasksTree = (
   { Box, Text }: Draw,
   s: Strings,
   list: readonly PaneTask[],
   isLit: boolean,
-  below: (t: PaneTask) => JSX.Element | undefined = () => undefined,
+  below: (t: PaneTask, indent: number) => JSX.Element | undefined = () => undefined,
   isDoneHidden = false,
   selected?: { id: string; block: JSX.Element; columns: number },
+  group: { cards: readonly PaneCard[]; columns: number } = { cards: [], columns: 0 },
 ) => {
   const open = new Set(list.filter(t => t.status !== 'completed').map(t => t.id))
-  const shown = isDoneHidden ? list.filter(t => open.has(t.id)) : list
+  const isShown = (t: PaneTask) => !isDoneHidden || open.has(t.id)
+  const row = (t: PaneTask, indent: number) => {
+    const waiting = t.blockedBy.filter(b => open.has(b))
+    const isLive = t.status === 'in_progress'
+    const subject = t.subject.replace(/\s+/g, ' ')
+    const tail = waiting.length > 0 ? s.blockedBy(waiting) : ''
+    const lead = ' '.repeat(indent)
+    const pad = selected?.id === t.id ? Math.max(0, selected.columns - cells(`${lead}${MARK[t.status]} #${t.id} ${subject}${tail}`)) : undefined
+    // What hangs under a row keeps the row's indent.
+    const inset = (key: string, x: JSX.Element | undefined) =>
+      x === undefined || x === null || indent === 0 ? x : (
+        <Box key={key} paddingLeft={indent} flexDirection="column">
+          {x}
+        </Box>
+      )
+    return (
+      <Box key={taskKey(t.id)} flexDirection="column">
+        <Text wrap="truncate-end" dimColor={t.status === 'completed'} {...(pad !== undefined ? { inverse: true } : {})}>
+          <Text color={COLOR[t.status]} dimColor={isLive && !isLit}>
+            {lead}
+            {MARK[t.status]}{' '}
+          </Text>
+          <Text dimColor>#{t.id} </Text>
+          <Text weight={isLive ? 'bold' : undefined} strikethrough={t.status === 'completed'}>
+            {subject}
+          </Text>
+          {tail !== '' && <Text dimColor>{tail}</Text>}
+          {pad !== undefined && pad > 0 && <Text>{' '.repeat(pad)}</Text>}
+        </Text>
+        {pad !== undefined && inset(`pane-task-picked:${t.id}`, selected?.block)}
+        {t.status === 'in_progress' && t.activeForm !== undefined && (
+          <Text wrap="truncate-end" color="yellow">
+            {lead}
+            {'  '}
+            {t.activeForm.replace(/\s+/g, ' ')}
+          </Text>
+        )}
+        {inset(`pane-task-under:${t.id}`, below(t, indent))}
+      </Box>
+    )
+  }
+  const g = grouped(list)
   return (
     <Box flexDirection="column">
       {list.length === 0 && <Text dimColor>{s.noTasks}</Text>}
-      {shown.map(t => {
-        const waiting = t.blockedBy.filter(b => open.has(b))
-        const isLive = t.status === 'in_progress'
-        const subject = t.subject.replace(/\s+/g, ' ')
-        const tail = waiting.length > 0 ? s.blockedBy(waiting) : ''
-        const pad = selected?.id === t.id ? Math.max(0, selected.columns - cells(`${MARK[t.status]} #${t.id} ${subject}${tail}`)) : undefined
+      {g.groups.map(({ path, tasks }) => {
+        const shown = tasks.filter(isShown)
+        if (shown.length === 0) return undefined
+        const head = groupHeader(tasks, group.cards.find(c => c.path === path), group.columns)
         return (
-          <Box key={taskKey(t.id)} flexDirection="column">
-            <Text wrap="truncate-end" dimColor={t.status === 'completed'} {...(pad !== undefined ? { inverse: true } : {})}>
-              <Text color={COLOR[t.status]} dimColor={isLive && !isLit}>
-                {MARK[t.status]}{' '}
+          <Box key={groupKey(path)} flexDirection="column">
+            <Text wrap="truncate-end">
+              <Text dimColor>{head.lead}</Text>
+              <Text weight="bold">{head.title}</Text>
+              <Text dimColor>
+                {head.gap}
+                {head.count}
               </Text>
-              <Text dimColor>#{t.id} </Text>
-              <Text weight={isLive ? 'bold' : undefined} strikethrough={t.status === 'completed'}>
-                {subject}
-              </Text>
-              {tail !== '' && <Text dimColor>{tail}</Text>}
-              {pad !== undefined && pad > 0 && <Text>{' '.repeat(pad)}</Text>}
             </Text>
-            {pad !== undefined && selected?.block}
-            {t.status === 'in_progress' && t.activeForm !== undefined && (
-              <Text wrap="truncate-end" color="yellow">
-                {'  '}
-                {t.activeForm.replace(/\s+/g, ' ')}
-              </Text>
-            )}
-            {below(t)}
+            {shown.map(t => row(t, GROUP_INDENT))}
           </Box>
         )
       })}
+      {g.loose.filter(isShown).map(t => row(t, 0))}
     </Box>
   )
 }

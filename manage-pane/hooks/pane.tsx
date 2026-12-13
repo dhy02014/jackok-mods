@@ -1,15 +1,17 @@
-import type { PaneAgent, PaneTask } from '../types'
+import type { PaneAgent, PaneCard, PaneTask } from '../types'
 import { liveOwners, otherAgentsTree, taskAgentsTree } from './agentsTree'
+import { handoffTree } from './handoffTree'
 import { formatBytes, instructionsTree, loadsTotal, type Loads } from './instructions'
 import { selectedBlock } from './select'
 import { cells, type Strings } from './strings'
 import type { Draw } from './tasks'
-import { doneFilter, taskKey, tasksTree } from './tasks'
+import { doneFilter, GROUP_INDENT, taskKey, tasksTree } from './tasks'
 
 // The pane's sections, top to bottom: the first fills the rows the others leave; each one after
 // it opens with its own rule and takes as many rows as it holds, up to a quarter of the pane.
-// A new section is one more entry in the list `paneView` builds.
-export type RegionId = 'task' | 'prompt'
+// A new section is one more entry in the list `paneView` builds. A pane too short gives up the
+// last section first: Prompt, then Handoff.
+export type RegionId = 'task' | 'handoff' | 'prompt'
 
 // The pane's frame: one header row with the first section's title on the left (`Task 2/5`) and its
 // controls on the right; one dim rule `columns` wide; then the sections as `body` stacks them.
@@ -225,7 +227,7 @@ export const sectionRule = ({ Box, Text }: Pick<Draw, 'Box' | 'Text'>, id: Regio
 // ---- the pane's draw, from the values the render hook reads ----
 
 // Where each section's window starts, and the task a follow keeps in view until the person scrolls.
-export type ScrollTop = { task: number; prompt: number; follow?: string }
+export type ScrollTop = { task: number; handoff: number; prompt: number; follow?: string }
 
 // One section's window as last drawn on the terminal, which a wheel tick moves from: `top` is
 // the pane row its window starts on, so a tick's pointer row finds the section it is over.
@@ -241,8 +243,9 @@ export const regionAt = (s: ShownWindow, row: number | undefined): RegionWindow 
   return [...s.regions].reverse().find((r, i, all) => i === all.length - 1 || row >= r.top - 1)
 }
 
-// The whole pane: the header with the Task section's title and filter, the tasks, and the
-// Prompt section under its rule. On the terminal each section is a window of its own (`window`:
+// The whole pane: the header with the Task section's title and filter, the tasks (a card's under
+// its header row), then the Handoff section (the workspace's open cards) and the Prompt section,
+// each under its rule. On the terminal each section is a window of its own (`window`:
 // where each stands, undefined while all fit), the tasks filling what the Prompt section leaves,
 // so it sits at the pane's foot. `picked` is the selected task; only the terminal, whose keys
 // move it, draws it.
@@ -256,6 +259,9 @@ export const paneView = (
     list: readonly PaneTask[]
     agents: Readonly<Record<string, PaneAgent>>
     loads: Loads
+    /** The workspace's open cards as last read, and the time their ages count to. */
+    cards: readonly PaneCard[]
+    now: number
     isHidden: boolean
     isLit: boolean
     picked: PaneTask | undefined
@@ -265,16 +271,18 @@ export const paneView = (
 ) => {
   const { Box, Text } = draw
   const { list, columns, isHidden } = v
-  const pick = v.surface === 'terminal' && v.picked !== undefined ? { id: v.picked.id, block: selectedBlock(draw, t, v.picked, columns), columns } : undefined
+  const pickIndent = v.picked?.card !== undefined ? GROUP_INDENT : 0
+  const pick = v.surface === 'terminal' && v.picked !== undefined ? { id: v.picked.id, block: selectedBlock(draw, t, v.picked, columns - pickIndent), columns } : undefined
   const doneCount = list.filter(x => x.status === 'completed').length
   const total = loadsTotal(v.loads)
   const titles = {
     task: sectionTitle(t.sections.task, list.length === 0 ? '' : `${doneCount}/${list.length}`),
+    handoff: sectionTitle(t.sections.handoff, String(v.cards.length)),
     prompt: sectionTitle(t.sections.prompt, `${Object.keys(v.loads).length}${totalsLabel(total)}`),
   }
   const tasks = (
     <Box flexDirection="column">
-      {tasksTree(draw, t, list, v.isLit, x => taskAgentsTree(draw, t, x, v.agents, columns, liveOwners(list, isHidden)), isHidden, pick)}
+      {tasksTree(draw, t, list, v.isLit, (x, indent) => taskAgentsTree(draw, t, x, v.agents, columns - indent, liveOwners(list, isHidden)), isHidden, pick, { cards: v.cards, columns })}
       {otherAgentsTree(draw, t, list, v.agents, columns, isHidden)}
     </Box>
   )
@@ -282,6 +290,7 @@ export const paneView = (
   const followKey = v.top.follow === undefined ? undefined : pick !== undefined ? taskKey(pick.id) : v.top.follow
   const regions: { id: RegionId; view: JSX.Element; followKey?: string }[] = [
     { id: 'task', view: tasks, followKey },
+    { id: 'handoff', view: handoffTree(draw, t, v.cards, new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), v.now, columns) },
     { id: 'prompt', view: instructionsTree(draw, t, v.loads) },
   ]
   const controls = doneFilter(draw, t, list, { isHidden, onSet: cbs.onDoneHidden })

@@ -1,6 +1,9 @@
 import { mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { cells } from '../hooks/strings'
+import type { Fire } from './helpers'
+
 // The engine stub and the fixtures every handoff card test file shares (the task and pane
 // tests use ./helpers); not a test file itself.
 
@@ -135,6 +138,17 @@ export const stub = (
   })
   on('session.state', ($, e) => ({ status: e.status }))
   on('classic.CwdChanged', () => ({}))
+  // The pane, so a test can mount it beside the cards.
+  const panes = new Set<string>()
+  on('ui.open', ($, e) => {
+    panes.add(e.id)
+    return { value: { isPlaced: true as const } }
+  })
+  on('ui.close', ($, e) => {
+    panes.delete(e.id)
+    return { value: undefined }
+  })
+  on('ui.panes', () => ({ value: [...panes].map(id => ({ id, title: 'Manage', isShown: true, isPlaced: true })) as never }))
   // The engine's verdict for a card call: 'ask' as a session with no rule for the tool gives;
   // 'throw' as an engine that cannot answer the check.
   const checks: unknown[] = []
@@ -203,7 +217,10 @@ export const stub = (
     existsHang.ms = 0
     return clock.sleep(ms).then(() => answer)
   })
+  // Every folder listing asked for, as its path came.
+  const lists: string[] = []
   on('fs.list', ($, e) => {
+    lists.push(e.path)
     const dir = norm(e.path)
     if (!isDir(dir)) return { deny: 'ENOENT' }
     // A held listing answers the files as they were when the hold was set.
@@ -261,8 +278,58 @@ export const stub = (
     }
     return done(1, `${argv[0]}: not stubbed`)
   })
-  return { files, session, runs, renames, race, put, loads, specs, registered, checks, clock, holdNextList, gitHang, writeHang, existsHang, afters }
+  return { files, session, runs, renames, race, put, loads, specs, registered, checks, clock, holdNextList, gitHang, writeHang, existsHang, afters, panes, lists }
 }
+
+export const UPDATE = 'mcp__manage-pane__task_update'
+export const TASKS = 'mcp__manage-pane__task_list'
+
+// The dock's width: a pane mounted for a card test is this wide.
+export const DOCK = 44
+
+export const mountDock = ($: Fire, bodyRows: number) =>
+  $.ui.mount({
+    plugin: 'manage-pane',
+    surface: 'terminal',
+    component: 'Pane',
+    requestId: 'manage-pane',
+    props: { title: 'Manage', isFocused: false, bodyColumns: DOCK, placement: 'dock', scroll: { offset: 0, bodyRows }, view: {} },
+  })
+
+type Node = { type?: unknown; props?: Record<string, unknown>; children?: unknown }
+
+const kidsOf = (n: Node): unknown[] => [n.children ?? n.props?.children].flat(Infinity as 1).filter(c => c !== undefined && c !== null && c !== false && c !== true && c !== '')
+
+const textOf = (n: unknown): string => {
+  if (typeof n === 'string') return n
+  if (typeof n === 'number') return String(n)
+  if (n === null || typeof n !== 'object') return ''
+  const el = n as Node
+  return el.type === 'Button' && typeof el.props?.label === 'string' ? el.props.label : kidsOf(el).map(textOf).join('')
+}
+
+// A drawn tree as the rows a `columns`-wide terminal shows: a column Box stacks its children
+// (its left padding in front of each), a Text is one row, and a row Box sets its children side
+// by side, the last at the right edge when it spreads them.
+export const rowsOf = (n: unknown, columns: number): string[] => {
+  if (Array.isArray(n)) return n.flatMap(c => rowsOf(c, columns))
+  if (typeof n === 'string') return n === '' ? [] : [n]
+  if (n === null || typeof n !== 'object') return []
+  const el = n as Node
+  if (el.type !== 'Box') return [textOf(el)]
+  const p = el.props ?? {}
+  if (p.display === 'none') return []
+  const pad = typeof p.paddingLeft === 'number' ? p.paddingLeft : 0
+  if (p.flexDirection === 'column') return kidsOf(el).flatMap(k => rowsOf(k, columns - pad)).map(r => ' '.repeat(pad) + r)
+  const parts = kidsOf(el).map(k => rowsOf(k, columns).join(''))
+  if (p.justifyContent !== 'space-between' || parts.length < 2) return [' '.repeat(pad) + parts.join('')]
+  const left = parts.slice(0, -1).join('')
+  const right = parts.at(-1)!
+  return [left + ' '.repeat(Math.max(1, columns - cells(left) - cells(right))) + right]
+}
+
+// The mounted pane as its rows, trailing blanks trimmed.
+export const paneRows = async (ui: { drawn: () => Promise<unknown> }, columns = DOCK) => rowsOf(await ui.drawn(), columns).map(r => r.replace(/\s+$/, ''))
 
 export const said = (r: { result?: unknown; text?: string; deny?: string }) => String(r.deny ?? r.text ?? r.result)
 

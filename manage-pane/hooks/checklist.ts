@@ -1,0 +1,144 @@
+import type { PaneTask, PaneTaskCard } from '../types'
+
+// A card's checklist, pure: the markdown checkbox list items of its body (`- [ ] text`, `- [x] text`),
+// found by their structure alone, never by a heading or a language. An item is paired with its
+// task by the id in a trailing HTML comment (`<!-- t3 -->`), so a line a person moves keeps its task.
+// Every edit here changes only what it names: the rest of the text is returned byte for byte.
+
+export type ChecklistItem = { id?: string; text: string; isChecked: boolean }
+
+type Found = ChecklistItem & {
+  /** Offset of the character between the brackets. */
+  mark: number
+  /** Offset where the line's content ends (before a `\r`), and where its id comment starts when it has one. */
+  end: number
+  idAt?: number
+}
+
+const ITEM = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])\][ \t]+(.*)$/
+const ID = /[ \t]*<!--[ \t]*(t\d+)[ \t]*-->[ \t]*$/
+const FENCE = /^[ \t]*(```|~~~)/
+
+// Where a card file's body starts: past its frontmatter, when the file opens with one.
+const bodyStart = (text: string) => {
+  const m = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
+  return m === null ? 0 : m[0].length
+}
+
+// A line inside a fenced code block is no item.
+const find = (text: string, isFile: boolean): Found[] => {
+  const out: Found[] = []
+  let at = isFile ? bodyStart(text) : 0
+  let fence: string | undefined
+  while (at <= text.length) {
+    const nl = text.indexOf('\n', at)
+    const stop = nl === -1 ? text.length : nl
+    const end = stop > at && text[stop - 1] === '\r' ? stop - 1 : stop
+    const line = text.slice(at, end)
+    const f = FENCE.exec(line)?.[1]
+    if (f !== undefined && (fence === undefined || fence === f)) fence = fence === undefined ? f : undefined
+    else if (fence === undefined) {
+      const m = ITEM.exec(line)
+      if (m !== null) {
+        const id = ID.exec(m[3]!)
+        const label = (id === null ? m[3]! : m[3]!.slice(0, id.index)).trim()
+        if (label !== '') {
+          out.push({
+            text: label,
+            isChecked: m[2] !== ' ',
+            mark: at + m[1]!.length,
+            end,
+            ...(id === null ? {} : { id: id[1]!, idAt: end - id[0].length }),
+          })
+        }
+      }
+    }
+    if (nl === -1) break
+    at = nl + 1
+  }
+  return out
+}
+
+const plain = ({ id, text, isChecked }: Found): ChecklistItem => ({ ...(id !== undefined ? { id } : {}), text, isChecked })
+
+// The items of a card file's text (`isFile`, its frontmatter skipped) or of a body alone.
+export const checklist = (text: string, isFile = true): ChecklistItem[] => find(text, isFile).map(plain)
+
+export const checkCounts = (body: string) => {
+  const items = find(body, false)
+  return { checked: items.filter(x => x.isChecked).length, total: items.length }
+}
+
+const numberOf = (id: string) => Number(id.slice(1))
+
+// The file text with an id on every item: one that has none gains a trailing comment, and a
+// second line carrying an id already seen gets a new one (the first keeps it). New ids count on
+// from the highest in the text and in `taken` (ids this session's tasks hold, whose line may be
+// gone), so none is handed out twice. The same text back when every item already has its own.
+export const withIds = (text: string, taken: readonly string[] = []) => {
+  const items = find(text, true)
+  let last = Math.max(0, ...items.flatMap(x => (x.id === undefined ? [] : [numberOf(x.id)])), ...taken.filter(x => /^t\d+$/.test(x)).map(numberOf))
+  const seen = new Set<string>()
+  const edits: { from: number; to: number; id: string }[] = []
+  for (const x of items) {
+    if (x.id !== undefined && !seen.has(x.id)) {
+      seen.add(x.id)
+      continue
+    }
+    x.id = `t${++last}`
+    seen.add(x.id)
+    edits.push({ from: x.idAt ?? x.end, to: x.end, id: x.id })
+  }
+  let out = text
+  for (const e of edits.reverse()) out = `${out.slice(0, e.from)} <!-- ${e.id} -->${out.slice(e.to)}`
+  return { text: out, items: items.map(plain) }
+}
+
+// The file text with item `id`'s box checked or cleared: that one character and nothing else.
+// The same text when the box already reads so; undefined when no item carries the id.
+export const setChecked = (text: string, id: string, isChecked: boolean): string | undefined => {
+  const x = find(text, true).find(y => y.id === id)
+  if (x === undefined) return undefined
+  if (x.isChecked === isChecked) return text
+  return `${text.slice(0, x.mark)}${isChecked ? 'x' : ' '}${text.slice(x.mark + 1)}`
+}
+
+// One box to write: the card file, the item, and what it should read.
+export type CheckMark = { path: string; item: string; isChecked: boolean }
+
+// The boxes a task write changes: a card task that became completed, or stopped being so.
+// `wasDone` holds the ids completed before the write. In progress is never written: both it
+// and pending read as an unchecked box.
+export const checkMarks = (wasDone: ReadonlySet<string>, changed: readonly PaneTask[]): CheckMark[] =>
+  changed.flatMap(x => {
+    const isDone = x.status === 'completed'
+    return x.card === undefined || isDone === wasDone.has(x.id) ? [] : [{ path: x.card.path, item: x.card.item, isChecked: isDone }]
+  })
+
+// An opened card as the task list takes it.
+export type OpenedCard = { path: string; slug: string; title: string; items: ChecklistItem[] }
+
+// What opening adds to the session's list: one task per unchecked item that has none yet
+// (a task of any status, so a second open adds nothing). `kept` counts the unchecked items
+// that already had one, `checked` the items done.
+export const unfoldPlan = (tasks: readonly PaneTask[], card: OpenedCard) => {
+  const has = new Set(tasks.flatMap(x => (x.card?.path === card.path ? [x.card.item] : [])))
+  const open = card.items.filter((x): x is ChecklistItem & { id: string } => !x.isChecked && x.id !== undefined)
+  const add = open
+    .filter(x => !has.has(x.id))
+    .map(x => ({ subject: x.text.replace(/\s+/g, ' '), fields: {}, card: { path: card.path, slug: card.slug, item: x.id } satisfies PaneTaskCard }))
+  return { add, kept: open.length - add.length, checked: card.items.filter(x => x.isChecked).length }
+}
+
+// What the model reads after an open.
+export const openedText = (card: OpenedCard, made: readonly { id: string }[], plan: { kept: number; checked: number }) => {
+  const parts = [
+    made.length === 0 ? 'no new tasks' : `${made.length} ${made.length === 1 ? 'task' : 'tasks'} created (#${made.map(x => x.id).join(', #')})`,
+    ...(plan.kept > 0 ? [`${plan.kept} already in the list`] : []),
+    ...(plan.checked > 0 ? [`${plan.checked} already checked`] : []),
+  ]
+  return `Opened ${card.path}: ${parts.join(', ')}.`
+}
+
+// The item ids this session's tasks hold for the card at `path`.
+export const itemIdsOf = (tasks: readonly PaneTask[], path: string) => tasks.flatMap(x => (x.card?.path === path ? [x.card.item] : []))

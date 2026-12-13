@@ -42,7 +42,12 @@ test('the card spec asks for a card only when the user wants one, never on the m
 
 test('the model-facing specs stay small, language suffix included, and name no workflow', () => {
   const spec = cardToolsFor('korean').map(t => t.description + JSON.stringify(t.inputSchema)).join('')
-  expect(spec.length).toBeLessThan(1800)
+  expect(spec.length).toBeLessThan(1950)
+  // open is a boolean beside slug; the body field says which items make a card openable.
+  const card = CARD_TOOLS[0].inputSchema.properties
+  expect(card.open.type).toBe('boolean')
+  expect(card.open.description).toMatch(/`slug`.*`- \[ \]`/)
+  expect(card.body.description).toContain('`- [ ]` items')
   // Character classes keep this guard out of a plain-text grep for the same words.
   expect(spec).not.toMatch(/worktree|ff[-]only|_unuse[d]|docs\/handoff/)
 })

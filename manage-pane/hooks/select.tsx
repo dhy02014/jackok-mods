@@ -2,6 +2,7 @@ import type { PaneTask } from '../types'
 import type { Strings } from './strings'
 import { cells } from './strings'
 import type { Draw } from './tasks'
+import { drawnOrder } from './tasks'
 
 // The Task section's selection, a view only: which task the person looks at, never a change to it.
 // Plain values in, no `$`.
@@ -21,9 +22,10 @@ export const selectMoveOf = (e: Key): SelectMove | undefined => {
   return undefined
 }
 
-// The task ids the Task section draws, in its order: the completed ones left out under `[open]`.
+// The task ids the Task section draws, in its order (card groups first; a group's header is no
+// stop): the completed ones left out under `[open]`.
 export const visibleIds = (list: readonly PaneTask[], isDoneHidden: boolean) =>
-  list.filter(x => !isDoneHidden || x.status !== 'completed').map(x => x.id)
+  drawnOrder(list).filter(x => !isDoneHidden || x.status !== 'completed').map(x => x.id)
 
 // The selection one step on, held at the ends; from none (or one no longer drawn) the first
 // step lands on the first task going down and the last going up.

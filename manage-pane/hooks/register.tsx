@@ -2,9 +2,11 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { PaneAgent, PaneBoard, PaneCall, PaneTask } from '../types'
-import { cardCall, cardFailure, cardListCall, cardPointers, cardRowLines, heldExit, heldLoad } from './cardCalls'
+import { cardCall, cardFailure, cardListCall, cardPointers, cardRowLines, checkCards, heldExit, heldLoad } from './cardCalls'
 import { setInteractive } from './cardQueue'
 import { cardToolsFor } from './cardSpec'
+import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView'
+import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
 import { bankIfShrunk, diskBody, mergeLoads, scanLoads } from './instructions'
@@ -65,7 +67,7 @@ const instructionsLast = atom({ plugin: 'manage-pane', key: 'instructionsLast' }
 const toolRows = atom({ plugin: 'manage-pane', key: 'toolRows' } as const, {}, { shape: 'v1' })
 const ROWS_KEPT = 200
 // Where each section's window starts, and the task a follow keeps in view until the person scrolls.
-const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { task: 0, prompt: 0 } as ScrollTop, { shape: 'v1' })
+const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { task: 0, handoff: 0, prompt: 0 } as ScrollTop, { shape: 'v2' })
 // The section windows as last drawn on the terminal, which a wheel tick moves from; undefined
 // while every section fits, or on a surface that scrolls the whole tree itself.
 let shownWindow: ShownWindow | undefined
@@ -358,6 +360,37 @@ const scanOnce = async ($: EngineInterface) => {
   await update($, instructions, prev => mergeLoads(prev, base, live))
 }
 
+// ---- a card task's checkbox ----
+
+const doneIds = (tasks: readonly PaneTask[]) => new Set(tasks.filter(x => x.status === 'completed').map(x => x.id))
+
+// The boxes the task writes of a queue turn left to check or clear. They are written after that
+// turn ends, never inside it: a card call holding the card queue may be waiting on the task queue.
+let marksDue: CheckMark[] = []
+// A card write that never settles holds a task call's answer no longer than this.
+const MARK_WAIT_MS = 2000
+
+const flushMarks = async ($: EngineInterface, limitMs = HOOK_LIMIT_MS) => {
+  const marks = marksDue
+  marksDue = []
+  if (marks.length === 0) return
+  const work = checkCards($, marks, limitMs).catch(ignore)
+  // A non-interactive session starts no timer: its exit waits on the write itself.
+  if (!isInteractive) return work
+  let timer: { cancel: () => void } | undefined
+  const waited = new Promise<void>(resolve => {
+    try {
+      timer = $.clock.after(MARK_WAIT_MS, resolve)
+    } catch {
+      // No clock: the write alone ends the wait.
+    }
+  })
+  await Promise.race([work, waited])
+  timer?.cancel()
+}
+
+const thenMarks = <T,>($: EngineInterface, run: Promise<T>, limitMs?: number): Promise<T> => run.finally(() => flushMarks($, limitMs))
+
 // ---- a subagent's task: made at its spawn, completed at its report, reopened at its resume ----
 
 // An agent spawned with a name, by that name: SendMessage addresses it so.
@@ -374,7 +407,7 @@ const addTasks = async ($: EngineInterface, items: readonly NewItem[], owner?: s
   const local = await update($, board, b => {
     const cur = own(b, sid)
     const first = Math.max(cur.lastId, stored, ...cur.tasks.map(x => Number(x.id))) + 1
-    const made = items.map((it, i) => ({ ...newTask(first + i, it.subject, it.fields), ...(owner !== undefined ? { owner } : {}) }))
+    const made = items.map((it, i) => ({ ...newTask(first + i, it.subject, it.fields), ...(owner !== undefined ? { owner } : {}), ...(it.card !== undefined ? { card: it.card } : {}) }))
     seen.wasIdle = cur.tasks.every(x => x.status === 'completed')
     return { sessionId: cur.sessionId, lastId: first + items.length - 1, tasks: [...cur.tasks, ...made] }
   })
@@ -393,15 +426,19 @@ const patchList = async ($: EngineInterface, plan: (tasks: readonly PaneTask[]) 
   await restore($).catch(ignore)
   const sid = await sessionId($)
   let applied: AppliedMany = { error: 'unchanged' }
+  let wasDone = new Set<string>()
   const local = await update($, board, b => {
     const cur = own(b, sid)
+    wasDone = doneIds(cur.tasks)
     const patches = plan(cur.tasks)
     applied = patches.length === 0 ? { error: 'unchanged' } : applyPatches(cur.tasks, patches)
     return applied.error !== undefined ? b : { ...cur, tasks: applied.tasks }
   })
   const done = applied as AppliedMany
   if (done.error !== undefined || done.touched.length === 0) return []
-  await persist($, local, { write: local.tasks.filter(x => done.touched.includes(x.id)) })
+  const changed = local.tasks.filter(x => done.touched.includes(x.id))
+  await persist($, local, { write: changed })
+  marksDue.push(...checkMarks(wasDone, changed))
   await syncBlink($).catch(ignore)
   return done.touched
 }
@@ -410,22 +447,32 @@ const patchList = async ($: EngineInterface, plan: (tasks: readonly PaneTask[]) 
 // A failed or stopped run reports too and leaves them open. A task another agent still works
 // waits for that agent's report (`tasksDone`).
 const finish = ($: EngineInterface, agentId: string, limitMs?: number) =>
-  serial($, async () => {
+  thenMarks($, serial($, async () => {
     const team = await read($, agents)
     const now = await $.clock.now().catch(() => Date.now())
     const frozen = (owner: string) => (team[owner] !== undefined ? runOf(team[owner], now) : undefined)
     return patchList($, tasks => tasksDone(tasks, team, agentId).map(x => ({ ...patchOf(x.id, { status: 'completed' }), runOf: frozen })))
-  }, limitMs)
+  }, limitMs), limitMs)
 
 // A resumed agent's newest task goes back in progress if it was completed (which thaws its frozen
 // run); the run's report completes it again.
 const reopen = ($: EngineInterface, agentId: string, limitMs?: number) =>
-  serial($, async () => {
+  thenMarks($, serial($, async () => {
     const touched = await patchList($, tasks => {
       const last = tasks.filter(x => x.owner === agentId).sort((x, y) => Number(x.id) - Number(y.id)).at(-1)
       return last?.status === 'completed' ? [patchOf(last.id, { status: 'in_progress' })] : []
     })
     follow($, touched[0])
+  }, limitMs), limitMs)
+
+// An opened card's unchecked items as tasks, one per item that has none yet, in a turn of the
+// task queue; returns what the model reads.
+const unfold = ($: EngineInterface, card: OpenedCard, limitMs?: number) =>
+  serial($, async () => {
+    await restore($).catch(ignore)
+    const plan = unfoldPlan(own(await read($, board), await sessionId($)).tasks, card)
+    const made = plan.add.length === 0 ? [] : await addTasks($, plan.add)
+    return openedText(card, made, plan)
   }, limitMs)
 
 // ---- subagents' isolation ----
@@ -533,6 +580,8 @@ export const register: Register = (on, options) => {
     else void prune($, BOARDS_KEPT, sid).catch(ignore)
     await scanInstructions($).catch(ignore)
     if (openOnStart && isInteractive) await openPane($).catch(ignore)
+    // A non-interactive session runs no git here; the card tools find the root on their own call.
+    await cardsOnStart($, e.cwd).catch(ignore)
     return started
   })
 
@@ -541,7 +590,7 @@ export const register: Register = (on, options) => {
   on('session.end', async ($, e, next) => {
     const done = await next(e)
     if (e.reason === 'resume' || e.reason === 'clear') idByName.clear()
-    if (e.reason === 'resume' || e.reason === 'clear') await update($, scrollTop, () => ({ task: 0, prompt: 0 }))
+    if (e.reason === 'resume' || e.reason === 'clear') await update($, scrollTop, () => ({ task: 0, handoff: 0, prompt: 0 }))
     if (e.reason === 'resume' || e.reason === 'clear') await update($, selected, () => null)
     if (e.reason === 'resume') {
       await update($, board, () => EMPTY)
@@ -577,8 +626,16 @@ export const register: Register = (on, options) => {
     const out = await next(e)
     isWaiting = e.status === 'waiting'
     await syncBlink($).catch(ignore)
+    cardsOnState($, e.status)
     return out
   })
+
+  // EnterWorktree, ExitWorktree and a `cd` the session follows all land here.
+  on('classic.CwdChanged', async ($, e, next) => {
+    const done = await next(e)
+    await refreshCards($, e.new_cwd).catch(ignore)
+    return done
+  }).catch(($, e, next) => next(e))
 
   // A /resume, /clear, /branch or rewind swaps the conversation once this hook passes it on: the
   // queued task calls write their list under the old session id first. With `hold_on_exit` on, a
@@ -784,7 +841,7 @@ export const register: Register = (on, options) => {
 
   // One task by the top-level fields, or several as `updates`, applied in order in one
   // board write: the first bad entry denies the call and nothing changes.
-  on('tool.call', { tool: UPDATE }, async ($, e, next) => serial($, taskBody(next, e.tool_use_id, async () => {
+  on('tool.call', { tool: UPDATE }, async ($, e, next) => thenMarks($, serial($, taskBody(next, e.tool_use_id, async () => {
     const valid = updatePatches(e)
     if ('deny' in valid) return valid
     await restore($).catch(ignore)
@@ -797,8 +854,10 @@ export const register: Register = (on, options) => {
     const sid = await sessionId($)
     let applied: AppliedMany = { error: 'task_update changed nothing.' }
     const was = new Map<string, string>()
+    let wasDone = new Set<string>()
     const local = await update($, board, b => {
       const cur = own(b, sid)
+      wasDone = doneIds(cur.tasks)
       for (const x of cur.tasks) was.set(x.id, x.subject)
       applied = applyPatches(cur.tasks, patches)
       return applied.error !== undefined ? b : { ...cur, tasks: applied.tasks }
@@ -807,12 +866,13 @@ export const register: Register = (on, options) => {
     if (done.error !== undefined) return { deny: done.error }
     const changed = local.tasks.filter(x => done.touched.includes(x.id))
     const written = await persist($, local, { write: changed, remove: done.removed })
+    marksDue.push(...checkMarks(wasDone, changed))
     await syncBlink($).catch(ignore)
     const isLiveTask = (id: string) => written.tasks.find(x => x.id === id)?.status === 'in_progress'
     follow($, done.results.filter(r => r.fields.includes('status') && isLiveTask(r.id)).at(-1)?.id)
     await remember($, e.tool_use_id, updatedLines(patches, written.tasks, was))
     return { result: updatedText(done.results) }
-  }), next?.budget?.ms)).catch(failedOrQueued)
+  }), next?.budget?.ms), next?.budget?.ms)).catch(failedOrQueued)
 
   on('tool.call', { tool: LIST }, async ($, e, next) => serial($, taskBody(next, e.tool_use_id, async () => {
     await restore($).catch(ignore)
@@ -835,7 +895,12 @@ export const register: Register = (on, options) => {
     }).catch(($, e, next) => next(e))
   }
 
-  on('tool.call', { tool: CARD }, ($, e, next) => cardCall($, CARD, e, next)).catch(($, e, next) => cardFailure(e, next))
+  on('tool.call', { tool: CARD }, ($, e, next) =>
+    cardCall($, CARD, e, next, {
+      taken: async path => itemIdsOf(own(await read($, board), await sessionId($)).tasks, path),
+      tasks: card => unfold($, card, next?.budget?.ms),
+    }),
+  ).catch(($, e, next) => cardFailure(e, next))
 
   on('tool.call', { tool: CARD_LIST }, ($, e) => cardListCall($, e.tool_use_id)).catch(() => ({ deny: 'manage-pane: the card tool failed; no card changed.' }))
 
@@ -893,10 +958,12 @@ export const register: Register = (on, options) => {
     if (sel !== null && picked === undefined) later($, () => update($, selected, cur => (cur === sel ? null : cur)))
     if (e.surface === 'terminal') shownTasks = ids
     const top = await read($, scrollTop)
+    const cards = await cardsShown($)
+    const now = await $.clock.now().catch(() => Date.now())
     const out = paneView(
       draw,
       t,
-      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, loads, isHidden, isLit, picked, top },
+      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, loads, cards, now, isHidden, isLit, picked, top },
       { onDoneHidden: v => update($, isDoneHidden, () => v) },
     )
     // Only the terminal's draw says where its windows stand: another surface draws the whole tree.

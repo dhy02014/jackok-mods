@@ -1,4 +1,4 @@
-import type { PaneTask } from '../types'
+import type { PaneTask, PaneTaskCard } from '../types'
 import type { Patch } from './tasks'
 import { asStatus, str, strings } from './tasks'
 
@@ -39,7 +39,8 @@ export const patchOf = (id: string, e: Record<string, unknown>): Patch => ({
   addBlockedBy: strings(Array.isArray(e.addBlockedBy) ? e.addBlockedBy.map(x => idOf(x) ?? x) : e.addBlockedBy),
 })
 
-export type NewItem = { subject: string; fields: Record<string, unknown> }
+// `card`: set only by the mod's own card open, never read from a tool input.
+export type NewItem = { subject: string; fields: Record<string, unknown>; card?: PaneTaskCard }
 
 // task_create's input as the tasks it makes: one by the top-level fields, or several as `tasks`;
 // the first bad entry denies the call and nothing is created.

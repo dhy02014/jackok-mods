@@ -1,5 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { START, CREATE, UPDATE, LIST, stub, mountPane, said, created, agentStub, mountRows, done, spawn, opening, prompt, rows } from './helpers'
+import type { PaneTask } from '../types'
+import { cells } from '../hooks/strings'
+import { drawnOrder, grouped, groupHeader, groupKey } from '../hooks/tasks'
 
 test('task_create takes several tasks as `tasks`: numbered in order, all or nothing', async ($, on) => {
   const { json } = stub(on)
@@ -237,4 +240,24 @@ test('task calls fired side by side all land: create with create, create with up
   expect(said(await $.tool.call({ tool: LIST }))).toBe(listed)
   const stored = (store.get('board:sid-1') as { tasks: { id: string; status: string }[] }).tasks
   expect(stored.map(x => `${x.id}:${x.status}`)).toEqual(['1:completed', '2:in_progress', '3:pending'])
+})
+
+// ---- card groups ----
+
+test('card tasks group under their card in list order, loose tasks after; the header keeps its count and cuts its title', () => {
+  const mk = (id: string, path?: string, status: PaneTask['status'] = 'pending'): PaneTask => ({ id, subject: `T${id}`, description: '', status, blocks: [], blockedBy: [], ...(path !== undefined ? { card: { path, slug: path.slice(1), item: `t${id}` } } : {}) })
+  const list = [mk('1'), mk('2', '/b'), mk('3', '/a', 'completed'), mk('4'), mk('5', '/b')]
+  expect(grouped(list).groups.map(g => [g.path, g.tasks.map(x => x.id)])).toEqual([['/b', ['2', '5']], ['/a', ['3']]])
+  expect(drawnOrder(list).map(x => x.id)).toEqual(['2', '5', '3', '1', '4'])
+  const h = (title: string, columns = 44) => {
+    const r = groupHeader([mk('2', '/b')], { path: '/b', file: 'b.md', title, status: 'open', checked: 2, total: 11 }, columns)
+    return r.lead + r.title + r.gap + r.count
+  }
+  expect(h('Short')).toBe('▾ Short                                 2/11')
+  expect(h('체크리스트를 작업으로 펼치는 일을 끝까지 마무리')).toBe('▾ 체크리스트를 작업으로 펼치는 일을 끝… 2/11')
+  for (const title of ['Short', '가'.repeat(30), 'x'.repeat(80)]) expect(cells(h(title))).toBe(44)
+  // A card no longer listed (closed meanwhile): its slug, and the session's own count.
+  const gone = groupHeader([mk('3', '/a', 'completed'), mk('6', '/a')], undefined, 44)
+  expect([gone.title, gone.count]).toEqual(['a', '1/2'])
+  expect(groupKey('/b')).toBe('pane-card:/b')
 })

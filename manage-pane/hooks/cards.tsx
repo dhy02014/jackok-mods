@@ -225,14 +225,14 @@ const daysBetween = (then: number, now: number) => Math.max(0, Math.round((daySt
 
 // When the card last changed: its file's mtime, so any edit counts, by the tool or by
 // hand; the filename's creation date only when the listing gave no mtime.
-const changedAt = (c: HandoffCard) => {
+const changedAt = (c: Pick<HandoffCard, 'file' | 'mtimeMs'>) => {
   if (c.mtimeMs !== undefined && c.mtimeMs > 0) return c.mtimeMs
   const m = /^(\d{4})-(\d{2})-(\d{2})-/.exec(c.file)
   return m === null ? 0 : new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime()
 }
 
 // Whole calendar days from the card's last change to today, counted afresh each call.
-export const cardAge = (c: HandoffCard, now: number) => daysBetween(changedAt(c), now)
+export const cardAge = (c: Pick<HandoffCard, 'file' | 'mtimeMs'>, now: number) => daysBetween(changedAt(c), now)
 
 export const isStale = (c: HandoffCard, now: number) => cardAge(c, now) > STALE_DAYS
 
