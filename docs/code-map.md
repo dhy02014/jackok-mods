@@ -75,6 +75,10 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `formatBytes` | manage-pane/hooks/instructions.tsx:153 | — | byte size formatter |
 | `loadsTotal` | manage-pane/hooks/instructions.tsx:157 | — | instruction size and line totals |
 | `instructionsTree` | manage-pane/hooks/instructions.tsx:170 | README.md § manage-pane | instructions tree render |
+| `scanInstructions` | manage-pane/hooks/instructionScan.ts:34 | README.md § manage-pane | instruction list recount, one at a time |
+| `queueScan` | manage-pane/hooks/instructionScan.ts:43 | — | instruction recount queued on the clock |
+| `loadsShown` | manage-pane/hooks/instructionScan.ts:58 | — | instruction list the pane last counted |
+| `resetInstructions` | manage-pane/hooks/instructionScan.ts:63 | — | instruction list reset |
 | `RegionId` | manage-pane/hooks/pane.tsx:12 | README.md § manage-pane | pane section id type |
 | `paneTree` | manage-pane/hooks/pane.tsx:16 | — | pane tree render |
 | `sectionTitle` | manage-pane/hooks/pane.tsx:38 | — | section title formatter |
@@ -107,7 +111,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `failureText` | manage-pane/hooks/queue.ts:18 | — | tool failure text builder |
 | `failedOrQueued` | manage-pane/hooks/queue.ts:27 | — | task hook error handler |
 | `taskBody` | manage-pane/hooks/queue.ts:33 | — | queued task call body wrapper |
-| `register` | manage-pane/hooks/register.tsx:511 | README.md § manage-pane | hook registration entry point |
+| `register` | manage-pane/hooks/register.tsx:527 | README.md § manage-pane | hook registration entry point |
 | `SelectMove` | manage-pane/hooks/select.tsx:9 | — | selection move type |
 | `selectMoveOf` | manage-pane/hooks/select.tsx:15 | — | key to selection move mapper |
 | `visibleIds` | manage-pane/hooks/select.tsx:25 | — | visible task id lister |
@@ -156,13 +160,13 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `askLine` | manage-pane/hooks/toolrow.tsx:106 | — | task line above a permission prompt |
 | `toolsFor` | manage-pane/hooks/tools.ts:25 | README.md § manage-pane | task tool list selector |
 | `TOOLS` | manage-pane/hooks/tools.ts:38 | README.md § manage-pane | task tool definitions |
-| `cardRowLines` | manage-pane/hooks/cardCalls.ts:72 | — | kept result lines of a card call |
-| `cardFailure` | manage-pane/hooks/cardCalls.ts:99 | — | card hook error handler |
-| `cardCall` | manage-pane/hooks/cardCalls.ts:253 | README.md § manage-pane | card tool call body |
-| `cardListCall` | manage-pane/hooks/cardCalls.ts:270 | README.md § manage-pane | card_list tool call body |
-| `cardPointers` | manage-pane/hooks/cardCalls.ts:280 | README.md § manage-pane | first-prompt card pointer line |
-| `heldLoad` | manage-pane/hooks/cardCalls.ts:302 | README.md § manage-pane | leave hold text for a load |
-| `heldExit` | manage-pane/hooks/cardCalls.ts:309 | README.md § manage-pane | leave hold text for /exit |
+| `cardRowLines` | manage-pane/hooks/cardCalls.ts:74 | — | kept result lines of a card call |
+| `cardFailure` | manage-pane/hooks/cardCalls.ts:101 | — | card hook error handler |
+| `cardCall` | manage-pane/hooks/cardCalls.ts:322 | README.md § manage-pane | card tool call body |
+| `cardListCall` | manage-pane/hooks/cardCalls.ts:384 | README.md § manage-pane | card_list tool call body |
+| `cardPointers` | manage-pane/hooks/cardCalls.ts:394 | README.md § manage-pane | first-prompt card pointer line |
+| `heldLoad` | manage-pane/hooks/cardCalls.ts:416 | README.md § manage-pane | leave hold text for a load |
+| `heldExit` | manage-pane/hooks/cardCalls.ts:423 | README.md § manage-pane | leave hold text for /exit |
 | `moveInto` | manage-pane/hooks/cardClosing.ts:20 | README.md § manage-pane | moves a file into a folder under a free name, never overwriting |
 | `retireDoc` | manage-pane/hooks/cardClosing.ts:39 | README.md § manage-pane | moves a closed card's doc into the closed folder |
 | `QUEUED` | manage-pane/hooks/cardQueue.ts:9 | — | deny text for a card call that waited too long |
@@ -261,30 +265,30 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `mergePulled` | state/hooks/derive.ts:22 | — | merges a pulled snapshot into the current one |
 | `parseGitStatus` | state/hooks/derive.ts:30 | README.md § state | parses git status output into HUD git state |
 | `ChecklistItem` | manage-pane/hooks/checklist.ts:8 | — | one checklist item of a card |
-| `checklist` | manage-pane/hooks/checklist.ts:65 | README.md § manage-pane | checkbox items of a card text |
-| `checkCounts` | manage-pane/hooks/checklist.ts:67 | — | checked and total boxes of a card body |
-| `withIds` | manage-pane/hooks/checklist.ts:78 | README.md § manage-pane | assigns item ids in a card text |
-| `setChecked` | manage-pane/hooks/checklist.ts:99 | README.md § manage-pane | checks or clears one item box in a card text |
-| `CheckMark` | manage-pane/hooks/checklist.ts:107 | — | one box to write |
-| `checkMarks` | manage-pane/hooks/checklist.ts:112 | — | boxes a task write changes |
-| `OpenedCard` | manage-pane/hooks/checklist.ts:119 | — | an opened card as the task list takes it |
-| `unfoldPlan` | manage-pane/hooks/checklist.ts:124 | README.md § manage-pane | tasks an open adds to the list |
-| `openedText` | manage-pane/hooks/checklist.ts:134 | — | card open result text |
-| `itemIdsOf` | manage-pane/hooks/checklist.ts:144 | — | item ids the session tasks hold for a card |
-| `carryIds` | manage-pane/hooks/checklist.ts:102 | README.md § manage-pane | item ids carried into a rewritten card body |
+| `checklist` | manage-pane/hooks/checklist.ts:69 | README.md § manage-pane | checkbox items of a card text |
+| `checkCounts` | manage-pane/hooks/checklist.ts:71 | — | checked and total boxes of a card body |
+| `withIds` | manage-pane/hooks/checklist.ts:82 | README.md § manage-pane | assigns item ids in a card text |
+| `setChecked` | manage-pane/hooks/checklist.ts:124 | README.md § manage-pane | checks or clears one item box in a card text |
+| `CheckMark` | manage-pane/hooks/checklist.ts:132 | — | one box to write |
+| `checkMarks` | manage-pane/hooks/checklist.ts:137 | — | boxes a task write changes |
+| `OpenedCard` | manage-pane/hooks/checklist.ts:144 | — | an opened card as the task list takes it |
+| `unfoldPlan` | manage-pane/hooks/checklist.ts:149 | README.md § manage-pane | tasks an open adds to the list |
+| `openedText` | manage-pane/hooks/checklist.ts:159 | — | card open result text |
+| `itemIdsOf` | manage-pane/hooks/checklist.ts:169 | — | item ids the session tasks hold for a card |
+| `carryIds` | manage-pane/hooks/checklist.ts:104 | README.md § manage-pane | item ids carried into a rewritten card body |
 | `OPENED_MARK` | manage-pane/hooks/handoffTree.tsx:10 | — | mark of a card opened in this session |
 | `paneCards` | manage-pane/hooks/handoffTree.tsx:13 | — | listed cards as pane cards |
 | `handoffRow` | manage-pane/hooks/handoffTree.tsx:25 | README.md § manage-pane | one Handoff row as plain text |
 | `byAge` | manage-pane/hooks/handoffTree.tsx:32 | — | cards ordered by last change |
 | `handoffTree` | manage-pane/hooks/handoffTree.tsx:36 | README.md § manage-pane | Handoff section tree |
-| `cardsShown` | manage-pane/hooks/cardView.ts:23 | — | cards the pane last read |
-| `reloadCards` | manage-pane/hooks/cardView.ts:27 | — | reads a workspace cards into the view, newest refresh wins |
-| `reloadShown` | manage-pane/hooks/cardView.ts:34 | — | reads the view again at its last root |
-| `refreshCards` | manage-pane/hooks/cardView.ts:40 | README.md § manage-pane | finds the workspace and reads its cards into the view |
-| `cardsOnStart` | manage-pane/hooks/cardView.ts:47 | — | session-start card view refresh |
-| `cardsOnState` | manage-pane/hooks/cardView.ts:54 | README.md § manage-pane | card view refresh on a non-busy state change |
-| `Unfold` | manage-pane/hooks/cardCalls.ts:262 | — | what the task list gives a card open |
-| `checkCards` | manage-pane/hooks/cardCalls.ts:335 | README.md § manage-pane | writes task check marks into card files |
+| `cardsShown` | manage-pane/hooks/cardView.ts:24 | — | cards the pane last read |
+| `reloadCards` | manage-pane/hooks/cardView.ts:28 | — | reads a workspace cards into the view, newest refresh wins |
+| `reloadShown` | manage-pane/hooks/cardView.ts:35 | — | reads the view again at its last root |
+| `refreshCards` | manage-pane/hooks/cardView.ts:42 | README.md § manage-pane | finds the workspace and reads its cards into the view |
+| `cardsOnStart` | manage-pane/hooks/cardView.ts:50 | — | session-start card view refresh |
+| `cardsOnState` | manage-pane/hooks/cardView.ts:57 | README.md § manage-pane | card view refresh on a non-busy state change |
+| `Unfold` | manage-pane/hooks/cardCalls.ts:263 | — | what the task list gives a card open |
+| `checkCards` | manage-pane/hooks/cardCalls.ts:369 | README.md § manage-pane | writes task check marks into card files |
 | `interactive` | manage-pane/hooks/cardQueue.ts:19 | — | whether the session is interactive |
 | `readRaw` | manage-pane/hooks/workspace.ts:81 | — | card file text with its version |
 | `headFit` | manage-pane/hooks/strings.ts:70 | — | cell-width cut keeping the start |

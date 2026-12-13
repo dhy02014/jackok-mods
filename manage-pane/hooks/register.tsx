@@ -9,7 +9,7 @@ import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
-import { bankIfShrunk, diskBody, mergeLoads, scanLoads } from './instructions'
+import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
 import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
 import { slashed } from './platform'
 import { failedOrQueued, HOOK_LIMIT_MS, QUEUE_MARGIN_MS, taskBody } from './queue'
@@ -28,7 +28,8 @@ import { homeOf } from './workspace'
 // kept in `$.store` under its session id, so a resumed session picks it back up. Nothing is
 // written outside the store: the CLI's tasks directory is never read or written.
 // The handoff card tools (`card`, `card_list`) are served here too: what their hooks run is in
-// ./cardCalls, with ./workspace, ./cardClosing and ./cardQueue under it.
+// ./cardCalls, with ./workspace, ./cardClosing and ./cardQueue under it. The instruction-file scan
+// is ./instructionScan.
 // The pure halves are the sibling files; every `on()` hook and the `$` helpers the task and
 // pane hooks share stay in this file.
 
@@ -59,9 +60,6 @@ const board = atom({ plugin: 'manage-pane', key: 'board' } as const, EMPTY, { sh
 const blink = atom({ plugin: 'manage-pane', key: 'blink' } as const, false)
 const isDoneHidden = atom({ plugin: 'manage-pane', key: 'isDoneHidden' } as const, false)
 const agents = atom({ plugin: 'manage-pane', key: 'agents' } as const, {}, { shape: 'v7' })
-const instructions = atom({ plugin: 'manage-pane', key: 'instructions' } as const, {}, { shape: 'v1' })
-const instructionsBase = atom({ plugin: 'manage-pane', key: 'instructionsBase' } as const, {}, { shape: 'v1' })
-const instructionsLast = atom({ plugin: 'manage-pane', key: 'instructionsLast' } as const, { messages: 0, live: {} }, { shape: 'v1' })
 // Each task call's result lines, by tool_use_id, as the call left them: a redraw after later updates
 // shows what that call did. The newest ROWS_KEPT calls; a session that lost them draws the engine's own.
 const toolRows = atom({ plugin: 'manage-pane', key: 'toolRows' } as const, {}, { shape: 'v1' })
@@ -318,48 +316,6 @@ const serial = <T,>($: EngineInterface, body: () => Promise<T>, limitMs = HOOK_L
   return run
 }
 
-// ---- instruction files ----
-
-// The list recounted from the main conversation as the model is sent it: the bank (copies
-// a compaction or a rewind took out) plus the live window's copies.
-// One at a time: two scans reading the same last scan would bank a shrink twice.
-let scanning: Promise<void> = Promise.resolve()
-const scanInstructions = ($: EngineInterface) => (scanning = scanning.catch(ignore).then(() => scanOnce($)))
-
-// A main-loop call's scan, on the clock (off the call's path); calls that end before it runs share it.
-// A non-interactive session skips it: only the pane shows the list, and turn.complete still scans.
-// A refused timer neither throws nor fires, so a scan queued SCAN_LOST_MS ago counts as lost.
-const SCAN_LOST_MS = 1000
-let scanQueuedAt: number | undefined
-const queueScan = async ($: EngineInterface) => {
-  if (!isInteractive) return
-  const now = await $.clock.now()
-  if (scanQueuedAt !== undefined && now - scanQueuedAt < SCAN_LOST_MS) return
-  scanQueuedAt = now
-  try {
-    $.clock.after(1, () => {
-      scanQueuedAt = undefined
-      void scanInstructions($).catch(ignore)
-    })
-  } catch {
-    scanQueuedAt = undefined
-  }
-}
-
-// Each loaded file is read back so its size ends where the file does; one that cannot be read
-// is sized by its span in the conversation.
-const scanOnce = async ($: EngineInterface) => {
-  const messages = await $.session.messages({ as: 'api' })
-  const paths = Object.keys(scanLoads(messages))
-  const disk = Object.fromEntries(await Promise.all(paths.map(async p => [p, diskBody(await $.fs.read(p).catch(() => ''))] as const)))
-  const live = scanLoads(messages, disk)
-  const shown = await read($, instructions)
-  const last = await read($, instructionsLast)
-  const base = await update($, instructionsBase, b => bankIfShrunk(shown, b, last, messages.length))
-  await update($, instructionsLast, () => ({ messages: messages.length, live }))
-  await update($, instructions, prev => mergeLoads(prev, base, live))
-}
-
 // ---- a card task's checkbox ----
 
 const doneIds = (tasks: readonly PaneTask[]) => new Set(tasks.filter(x => x.status === 'completed').map(x => x.id))
@@ -573,6 +529,7 @@ export const register: Register = (on, options) => {
   openOnStart = flag(o.open_on_start, true)
   const holdOnExit = o.hold_on_exit === true
   isInteractive = true
+  setInteractive(true)
   isWaiting = false
 
   on('session.start', async ($, e, next) => {
@@ -615,9 +572,7 @@ export const register: Register = (on, options) => {
       await update($, board, () => EMPTY)
       await stopBlink($)
       await update($, agents, () => ({}))
-      await update($, instructions, () => ({}))
-      await update($, instructionsBase, () => ({}))
-      await update($, instructionsLast, () => ({ messages: 0, live: {} }))
+      await resetInstructions($)
     }
     return done
   })
@@ -962,7 +917,7 @@ export const register: Register = (on, options) => {
     const columns = e.props.bodyColumns
     const all = await read($, agents)
     const list = (await read($, board)).tasks
-    const loads = await read($, instructions)
+    const loads = await loadsShown($)
     const isHidden = await read($, isDoneHidden)
     const isLit = await read($, blink)
     // The selection holds only while its task is drawn; one deleted or filtered out is cleared.
