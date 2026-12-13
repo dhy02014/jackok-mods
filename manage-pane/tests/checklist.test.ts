@@ -99,6 +99,9 @@ test('setBox changes the one character between the brackets and nothing else; a 
   expect(setBox(checked, 't3', '~', ' ')).toBe(checked)
   expect(setBox(checked, 't3', ' ', '~')).toBe(checked)
   expect(setBox(text, 't3', '~', ' ')).toBe(doing)
+  // A box whose own earlier write was lost still takes the next one: only an unexpected x is left.
+  expect(setBox(doing, 't3', ' ', 'x')).toBe(text)
+  expect(setBox(text, 't3', '~', 'x')).toBe(doing)
   expect(setBox(doing, 't3', ' ')).toBe(text)
   // Already so: the same string back. A capital X counts as checked and is left as written.
   expect(setBox(text, 't5', 'x')).toBe(text)

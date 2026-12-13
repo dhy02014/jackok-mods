@@ -83,10 +83,10 @@ function markTouched($: EngineInterface) {
 // A mod tool is answered ahead of the permission check and does not prompt, so `card` asks
 // for the verdict itself: a `deny` from the rules or a tool.check hook refuses a write; an
 // `ask` verdict proceeds. Fails open: a check the engine cannot answer refuses nothing.
-async function refusal($: EngineInterface, tool: string, input: Record<string, unknown>) {
+async function refusal($: EngineInterface, tool: string, input: Record<string, unknown>, tail = 'no card changed.') {
   const verdict = await $.tool.check({ tool, input }).catch(() => undefined)
   if (verdict?.decision !== 'deny') return undefined
-  return `card: a permission rule or hook denies this tool${verdict.reason ? ` (${verdict.reason})` : ''}; no card changed.`
+  return `card: a permission rule or hook denies this tool${verdict.reason ? ` (${verdict.reason})` : ''}; ${tail}`
 }
 
 // The tool_use_ids whose body has begun: a call the engine timed out before its body began
@@ -280,7 +280,7 @@ async function idMark($: EngineInterface, path: string) {
 async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: () => boolean, taken: Unfold['taken'], written?: { root: string }) {
   const key = str(e.slug)
   if (key === undefined) return { deny: 'card: open needs slug, the card to open.' }
-  const refused = await refusal($, tool, { slug: key, open: true })
+  const refused = await refusal($, tool, { slug: key, open: true }, written === undefined ? undefined : 'nothing opened.')
   if (refused !== undefined) return { deny: refused }
   const home = await homeOf($)
   const at = written ?? (await where($))
@@ -344,7 +344,7 @@ export async function cardCall($: EngineInterface, tool: string, e: CardInput, n
       if (e.open !== true) return cardBody($, tool, e, isLate)
       if (!WRITES.some(k => e[k] !== undefined)) return openBody($, tool, e, isLate, unfold.taken)
       if (e.status === 'done') return { deny: 'card: open cannot go with status done; no card changed.' }
-      // The open's own verdict comes ahead of the write: a refused open writes nothing.
+      // The open's own verdict comes ahead of the write: a refused open of the slug as given writes nothing.
       const refused = await refusal($, tool, { ...(str(e.slug) !== undefined ? { slug: str(e.slug) } : {}), open: true })
       if (refused !== undefined) return { deny: refused }
       const wrote = await cardBody($, tool, e, isLate)

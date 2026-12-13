@@ -127,18 +127,20 @@ export const carryIds = (prev: string, next: string) => {
 export type BoxMark = ' ' | '~' | 'x'
 
 // The file text with item `id`'s box set to `box`: that one character and nothing else.
-// The same text when the box already reads so, or when `from` is given and the box reads
-// something else (a person or another session wrote it since); undefined when no item carries the id.
+// The same text when the box already reads so, or when the box reads `x` and `from` says this
+// session expected something else (a person or another session checked it since); undefined when
+// no item carries the id. A `~` or a space found there is written over whatever `from` says: a
+// box write of this session's own may have been lost.
 export const setBox = (text: string, id: string, box: BoxMark, from?: BoxMark): string | undefined => {
   const x = find(text, true).find(y => y.id === id)
   if (x === undefined) return undefined
   const now = text[x.mark]!.toLowerCase()
-  if (now === box || (from !== undefined && now !== from)) return text
+  if (now === box || (from !== undefined && from !== 'x' && now === 'x')) return text
   return `${text.slice(0, x.mark)}${box}${text.slice(x.mark + 1)}`
 }
 
-// One box to write: the card file, the item, and what it should read. `from`: what the box must
-// still read for the write to happen.
+// One box to write: the card file, the item, and what it should read. `from`: what this session
+// last meant the box to read; an `x` it did not expect is left (`setBox`).
 export type CheckMark = { path: string; item: string; box: BoxMark; from?: BoxMark }
 
 const boxOf = (status: PaneTaskStatus | undefined): BoxMark => (status === 'completed' ? 'x' : status === 'in_progress' ? '~' : ' ')
@@ -147,8 +149,7 @@ const boxOf = (status: PaneTaskStatus | undefined): BoxMark => (status === 'comp
 // progress (`~`) and completed (`x`). `before` holds each task's status ahead of the write; a task
 // it does not know was pending. A task deleted (`removed`, as it was) while in progress gets its
 // box cleared; a deleted completed one keeps its `x`. Only a completion writes whatever the box
-// reads: a `~` or a space goes in only over what this session's own last write left there, so an
-// `x` a person or another session wrote is never taken back.
+// reads: a `~` or a space never replaces an `x` this session did not write.
 export const checkMarks = (before: ReadonlyMap<string, PaneTaskStatus>, changed: readonly PaneTask[], removed: readonly PaneTask[] = []): CheckMark[] => [
   ...changed.flatMap(x => (x.card === undefined || boxOf(before.get(x.id)) === boxOf(x.status) ? [] : [{ path: x.card.path, item: x.card.item, box: boxOf(x.status), ...(x.status === 'completed' ? {} : { from: boxOf(before.get(x.id)) }) }])),
   ...removed.flatMap(x => (x.card === undefined || x.status !== 'in_progress' ? [] : [{ path: x.card.path, item: x.card.item, box: ' ' as const, from: '~' as const }])),
