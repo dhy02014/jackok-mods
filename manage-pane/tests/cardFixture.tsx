@@ -139,6 +139,9 @@ export const stub = (
     return { skip: WENT_THROUGH }
   })
   on('session.state', ($, e) => ({ status: e.status }))
+  // Each write the mod asked the exit to wait for, by label.
+  const waits: string[] = []
+  on('session.waitUntil', ($, e) => (waits.push(e.label ?? ''), { value: undefined }))
   on('classic.CwdChanged', () => ({}))
   // The pane, so a test can mount it beside the cards.
   const panes = new Set<string>()
@@ -280,7 +283,7 @@ export const stub = (
     }
     return done(1, `${argv[0]}: not stubbed`)
   })
-  return { files, session, runs, renames, race, put, loads, specs, registered, checks, clock, holdNextList, gitHang, writeHang, existsHang, afters, panes, lists }
+  return { files, session, runs, renames, race, put, loads, specs, registered, checks, clock, holdNextList, gitHang, writeHang, existsHang, afters, panes, lists, waits }
 }
 
 export const UPDATE = 'mcp__manage-pane__task_update'

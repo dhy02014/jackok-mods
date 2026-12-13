@@ -24,6 +24,8 @@ const SEED = `${CARDS}/2026-10-01-seed.md`
 test('a card call that waited out its time limit behind an earlier one writes nothing', async ($, on) => {
   const { files, clock, holdNextList } = stub(on, { files: { [SEED]: card({ title: 'Seed' }) } })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  // The start's own view read, left running, lists the folder first.
+  await clock.settle()
   // The first call's folder listing answers only after 39.5 s: past the second call's queue
   // limit (its 40 s budget less the margin), short of the 40 s bound that would make the first late.
   holdNextList(39_500)
@@ -45,6 +47,7 @@ const QUEUED = 'card: earlier card calls took too long, so this one did not run;
 test('calls the engine times out while queued are told to call again and never write later', { timeoutMs: 45_000 }, async ($, on) => {
   const { files, clock, holdNextList } = stub(on, { files: { [SEED]: card({ title: 'Seed' }) } })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  await clock.settle()
   holdNextList(39_500)
   const slow = $.tool.call({ tool: WRITE, tool_use_id: 's1', title: 'Slow', next: 'n' } as never)
   const queued = [

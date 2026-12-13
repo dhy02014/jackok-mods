@@ -7,7 +7,8 @@ import { loadAll, where } from './workspace'
 
 // The workspace's open cards as the pane's Handoff section last read them. Another session may
 // write or close a card at any time, so the view is read again at session start, on a cwd
-// change, when the session stops being busy, and after this session's own card writes. A
+// change, when the session stops being busy, and after this session's own card writes; none of
+// those waits on the git probe. A
 // non-interactive session draws no pane: it reads nothing here and runs no git.
 
 const cardView = atom({ plugin: 'manage-pane', key: 'cardView' } as const, { root: null, cards: [] }, { shape: 'v1' })
@@ -36,12 +37,14 @@ export async function reloadShown($: EngineInterface) {
   if (root !== null) await reloadCards($, root)
 }
 
-// A git run past its limit leaves the root unknown and the view as it was.
+// A git run past its limit leaves the root unknown: the last known root is read again, under a
+// sequence of its own, since this refresh's sequence has already put any reload still out aside.
 export async function refreshCards($: EngineInterface, cwd?: string) {
   if (!interactive()) return
   const seq = ++refreshSeq
   const at = await where($, cwd)
-  if (!at.isTimedOut) await reloadCards($, at.root, seq)
+  if (at.isTimedOut) await reloadShown($)
+  else await reloadCards($, at.root, seq)
 }
 
 export function cardsOnStart($: EngineInterface, cwd: string | undefined) {

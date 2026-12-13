@@ -24,6 +24,7 @@ test('a background refresh that ends after a newer one leaves the newer cards in
 test('the Handoff section refreshes when the session turns idle or waiting, once per change, never while busy', async ($, on) => {
   const { files, clock } = stub(on, { files: { [`${CARDS}/2026-10-10-seen.md`]: card({ title: 'Seen' }) } })
   await $.session.start(START)
+  await clock.settle()
   const ui = await mountDock($, 30)
   const state = async (e: { status: 'busy' | 'waiting' | 'idle'; waitingFor?: 'permission prompt' }) => {
     await $.session.state(e)
@@ -49,32 +50,40 @@ test('the Handoff section refreshes when the session turns idle or waiting, once
 
 test('a cwd change reads the cards of the workspace the session moved to; a card_list call changes nothing drawn', async ($, on) => {
   const OUT = '/home/u/other'
-  stub(on, { files: { [`${CARDS}/2026-10-10-main.md`]: card({ title: 'Main card' }), [`${OUT}/handoff/2026-10-10-out.md`]: card({ title: 'Outside card' }) } })
+  const { clock } = stub(on, { files: { [`${CARDS}/2026-10-10-main.md`]: card({ title: 'Main card' }), [`${OUT}/handoff/2026-10-10-out.md`]: card({ title: 'Outside card' }) } })
   await $.session.start(START)
+  await clock.settle()
   const ui = await mountDock($, 30)
   expect(await shows(ui, 'Main card')).toBe(true)
   // A worktree of the repo keeps the main checkout's cards.
   await $.classic.CwdChanged({ old_cwd: MAIN, new_cwd: WORKTREE })
+  await clock.settle()
   expect(await shows(ui, 'Main card')).toBe(true)
   await $.classic.CwdChanged({ old_cwd: WORKTREE, new_cwd: OUT })
+  await clock.settle()
   expect(await shows(ui, 'Outside card')).toBe(true)
   expect(await shows(ui, 'Main card')).toBe(false)
   await $.tool.call({ tool: LIST })
   expect(await shows(ui, 'Outside card')).toBe(true)
 })
 
-test('a git that does not answer within its limit leaves the view as it was and holds no turn', async ($, on) => {
+test('a git that does not answer within its limit holds no turn; the view keeps its workspace, read again only once git gave up', async ($, on) => {
   const { files, clock, gitHang } = stub(on, { files: { [`${CARDS}/2026-10-10-seen.md`]: card({ title: 'Seen' }) } })
   await $.session.start(START)
+  await clock.settle()
   const ui = await mountDock($, 30)
   gitHang.ms = 6000
   files.set(`${CARDS}/2026-10-11-new.md`, card({ title: 'Newer' }))
   // The state change returns at once, the probe still out.
   await $.session.state({ status: 'busy' })
   await $.session.state({ status: 'idle' })
-  await clock.advance(6000)
+  await clock.advance(5999)
   expect(await shows(ui, 'Seen')).toBe(true)
   expect(await shows(ui, 'Newer')).toBe(false)
+  // The root is unknown, so the last known one is listed again: no card of another folder shows.
+  await clock.advance(1)
+  expect(await shows(ui, 'Seen')).toBe(true)
+  expect(await shows(ui, 'Newer')).toBe(true)
 })
 
 test('a non-interactive session reads no cards for a pane: no git, no listing, no timer, on start, a state change, a cwd change or a card write', async ($, on) => {
@@ -92,4 +101,39 @@ test('a non-interactive session reads no cards for a pane: no git, no listing, n
   await $.tool.call({ tool: WRITE, title: 'Quiet', next: 'n' })
   expect(lists).toHaveLength(1)
   expect(afters).toEqual([])
+})
+
+test('a session start and a cwd change do not wait on the git probe: both return while git hangs', async ($, on) => {
+  const { clock, gitHang, runs } = stub(on, { files: { [`${CARDS}/2026-10-10-seen.md`]: card({ title: 'Seen' }) } })
+  gitHang.ms = 5000
+  // No clock advance: a start that awaited the probe would never return here.
+  await $.session.start(START)
+  await $.classic.CwdChanged({ old_cwd: MAIN, new_cwd: WORKTREE })
+  await clock.settle()
+  expect(runs.filter(a => a.includes('rev-parse'))).toHaveLength(2)
+  const ui = await mountDock($, 30)
+  expect(await shows(ui, 'Seen')).toBe(false)
+  await clock.advance(5000)
+})
+
+test('a refresh whose git timed out reads the last known workspace again, so a reload it overtook is not lost', async ($, on) => {
+  const { files, clock, gitHang, holdNextList } = stub(on, { files: { [`${CARDS}/2026-10-10-seen.md`]: card({ title: 'Seen' }) } })
+  await $.session.start(START)
+  await clock.settle()
+  const ui = await mountDock($, 30)
+  expect(await shows(ui, 'Seen')).toBe(true)
+  // Another session writes a card; this one's refresh finds the root and its listing is slow.
+  files.set(`${CARDS}/2026-10-11-new.md`, card({ title: 'Newer' }))
+  holdNextList(6000)
+  await $.session.state({ status: 'busy' })
+  await $.session.state({ status: 'idle' })
+  await clock.settle()
+  // A later refresh takes the newer sequence and its git never answers.
+  gitHang.ms = 5000
+  await $.session.state({ status: 'waiting' })
+  await clock.advance(5000)
+  expect(await shows(ui, 'Newer')).toBe(true)
+  // The overtaken reload lands last and changes nothing.
+  await clock.advance(1000)
+  expect(await shows(ui, 'Newer')).toBe(true)
 })

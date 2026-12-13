@@ -208,6 +208,10 @@ test('create, update and delete keep the list in the store alone: no file write,
   const cli = `${HOME}/.claude/tasks/sid-1`
   const { files, writes, reads, argvs, json, storeSets } = stub(on, { files: { [`${cli}/5.json`]: '{}', [`${cli}/.highwatermark`]: '7' } })
   await $.session.start(START)
+  // The start leaves one run going, the Handoff section's workspace probe: it has landed before the task calls.
+  await new Promise(r => setTimeout(r, 0))
+  const atStart = argvs.length
+  expect(atStart).toBe(1)
   expect(said(await $.tool.call({ tool: CREATE, tasks: [{ subject: 'One' }, { subject: 'Two' }] }))).toBe(created(['1', 'One'], ['2', 'Two']))
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
   await $.tool.call({ tool: UPDATE, taskId: '2', status: 'deleted' })
@@ -217,18 +221,21 @@ test('create, update and delete keep the list in the store alone: no file write,
   expect(writes).toEqual([])
   expect(reads.filter(p => p.includes('/tasks/'))).toEqual([])
   expect([...files.keys()]).toEqual([`${cli}/5.json`, `${cli}/.highwatermark`])
-  // The one run is the Handoff section's workspace probe at session start.
-  expect(argvs.filter(a => a[0] !== 'git')).toEqual([])
+  // No task call runs a process, git included.
+  expect(argvs.slice(atStart)).toEqual([])
   expect(argvs.every(a => a[1] === '--no-optional-locks')).toBe(true)
 })
 
 test('on a Windows home with no HOME, a list runs no process and leaves no file, temp or otherwise', async ($, on) => {
   const { files, writes, argvs } = stub(on, { env: { USERPROFILE: 'C:\\Users\\u' } })
   await $.session.start(START)
+  await new Promise(r => setTimeout(r, 0))
+  const atStart = argvs.length
+  expect(atStart).toBe(1)
   await $.tool.call({ tool: CREATE, tasks: [{ subject: 'One' }, { subject: 'Two' }] })
   await $.tool.call({ tool: UPDATE, taskId: '2', status: 'deleted' })
   expect(argvs.flat().filter(a => a.includes('/bin/'))).toEqual([])
-  expect(argvs.filter(a => a[0] !== 'git')).toEqual([])
+  expect(argvs.slice(atStart)).toEqual([])
   expect(writes).toEqual([])
   expect([...files.keys()].filter(p => p.endsWith('.tmp'))).toEqual([])
 })

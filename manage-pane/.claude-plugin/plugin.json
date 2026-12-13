@@ -14,7 +14,7 @@
     "hold_on_exit": {
       "type": "boolean",
       "title": "Hold leaving a conversation with uncommitted changes",
-      "description": "When the repo has uncommitted changes and no card was written or closed in this conversation, the first /clear, /resume, /branch, /rewind or /exit is held with a reminder; running it again goes through. Off: none of them is ever held.",
+      "description": "When the repo has uncommitted changes and no card was written or closed in this conversation, the first /clear, /resume, /branch or /exit is held with a reminder (a /rewind never is); running it again goes through. Off: none of them is ever held.",
       "default": false
     }
   }

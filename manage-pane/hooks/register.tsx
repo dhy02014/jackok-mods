@@ -12,7 +12,7 @@ import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolve
 import { bankIfShrunk, diskBody, mergeLoads, scanLoads } from './instructions'
 import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
 import { slashed } from './platform'
-import { failedOrQueued, HOOK_LIMIT_MS, taskBody } from './queue'
+import { failedOrQueued, HOOK_LIMIT_MS, QUEUE_MARGIN_MS, taskBody } from './queue'
 import { planKey, selectMoveOf, visibleIds } from './select'
 import { asStored, BOARDS_KEPT, merged, MERGE_TRIES, STORE_PREFIX, type Stored, stamped, type Write } from './store'
 import { EN } from './strings'
@@ -375,12 +375,21 @@ const flushMarks = async ($: EngineInterface, limitMs = HOOK_LIMIT_MS) => {
   marksDue = []
   if (marks.length === 0) return
   const work = checkCards($, marks, limitMs).catch(ignore)
-  // A non-interactive session starts no timer: its exit waits on the write itself.
-  if (!isInteractive) return work
+  // A non-interactive session starts no timer: the write is handed to the exit, which waits on
+  // it (the engine caps that wait), and the call is answered now.
+  if (!isInteractive) {
+    try {
+      $.session.waitUntil(work, { label: 'card checkbox write' })
+    } catch {
+      // An engine with no waitUntil: the write runs on unwaited.
+    }
+    return
+  }
   let timer: { cancel: () => void } | undefined
   const waited = new Promise<void>(resolve => {
     try {
-      timer = $.clock.after(MARK_WAIT_MS, resolve)
+      // Under the hook's own limit: a call whose list is written is never answered as timed out.
+      timer = $.clock.after(Math.max(0, Math.min(MARK_WAIT_MS, limitMs - QUEUE_MARGIN_MS)), resolve)
     } catch {
       // No clock: the write alone ends the wait.
     }
@@ -585,7 +594,8 @@ export const register: Register = (on, options) => {
     await scanInstructions($).catch(ignore)
     if (openOnStart && isInteractive) await openPane($).catch(ignore)
     // A non-interactive session runs no git here; the card tools find the root on their own call.
-    await cardsOnStart($, e.cwd).catch(ignore)
+    // Left running: the git probe must not hold the start.
+    void cardsOnStart($, e.cwd).catch(ignore)
     return started
   })
 
@@ -637,7 +647,7 @@ export const register: Register = (on, options) => {
   // EnterWorktree, ExitWorktree and a `cd` the session follows all land here.
   on('classic.CwdChanged', async ($, e, next) => {
     const done = await next(e)
-    await refreshCards($, e.new_cwd).catch(ignore)
+    void refreshCards($, e.new_cwd).catch(ignore)
     return done
   }).catch(($, e, next) => next(e))
 

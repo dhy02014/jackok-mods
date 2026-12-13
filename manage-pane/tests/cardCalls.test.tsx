@@ -591,3 +591,31 @@ test('a box write the file system refuses leaves the file as it was; opening the
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: no new tasks, 2 already in the list, 1 already checked.`)
   expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계'))
 })
+
+test('a non-interactive session answers a card task at once while its box write hangs: the write is handed to the exit, no timer', async ($, on) => {
+  const { files, writeHang, afters, waits } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: false })
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  const opened = files.get(PLAN)
+  writeHang.isOn = true
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status')
+  expect(files.get(PLAN)).toBe(opened)
+  expect(waits).toContain('card checkbox write')
+  expect(afters).toEqual([])
+})
+
+test('an interactive session holds a card task’s answer on a box write that hangs for 2 s, no longer', async ($, on) => {
+  const { clock, writeHang, afters } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  writeHang.isOn = true
+  let answer: string | undefined
+  const call = $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }).then(r => (answer = said(r)))
+  await clock.settle()
+  expect(afters.some(a => (a as { ms?: number }).ms === 2000)).toBe(true)
+  await clock.advance(1999)
+  expect(answer).toBeUndefined()
+  await clock.advance(1)
+  await call
+  expect(answer).toBe('Updated task #1 status')
+})
