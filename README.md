@@ -1,20 +1,19 @@
 # jackok-mods
 
-A Claude Code plugin marketplace of [mods](https://code.claude.com/docs/en/plugins/mods/overview): plugins with a hooks module that change Claude Code's own interface. It has three mods: a session state band, a task pane, and handoff cards for work left to a later session.
+A Claude Code plugin marketplace of [mods](https://code.claude.com/docs/en/plugins/mods/overview): plugins with a hooks module that change Claude Code's own interface. It has two mods: a session state band, and a task pane that also holds handoff cards for work left to a later session.
 
 | Plugin | What it adds |
 | :-- | :-- |
 | `state` | A band above the prompt with context trend, model and effort, cwd, the branch and changed-file counts on the top line, 5-hour and 7-day rate limits, cost, tool and subagent tallies, advisor calls, and threshold toasts. `/state` hides or shows it. |
-| `manage-pane` | Task tools (`task_create`, `task_update`, `task_list`) and a pane with the session's tasks, the subagents working them, and the loaded instruction files. `/pane` or Ctrl+Q opens or closes it. |
-| `handoff` | Handoff cards as local, uncommitted markdown notes in the repo, `card` and `list` tools, and a band of cards above the prompt. `/handoff` hides or shows it. |
+| `manage-pane` | Task tools (`task_create`, `task_update`, `task_list`), handoff card tools (`card`, `card_list`), and a pane with the session's tasks, the subagents working them, the open handoff cards, and the loaded instruction files. `/pane` or Ctrl+Q opens or closes it. |
 
 ## Requirements
 
 The plugins need Claude Code v2.1.299 or later; the `manage-pane` pane uses text props that earlier releases do not draw. Check with `claude --version`.
 
-Nothing else is required. git is optional: without it, `state` shows no branch or status and `handoff` uses the session directory. `handoff` runs git (`rev-parse`, `ls-files`, `status`, `check-ignore`) when it is available; it moves and creates files through Claude Code's own file API.
+Nothing else is required. git is optional: without it, `state` shows no branch or status and `manage-pane` uses the session directory for cards. `manage-pane` runs git (`rev-parse`, `ls-files`, `status`, `check-ignore`) when it is available; it moves and creates files through Claude Code's own file API.
 
-Where an organization manages Claude Code, some hooks do not run in a plugin a person installs: the compaction and model-switch toasts of `state`, and the cwd-change refresh of `handoff`.
+Where an organization manages Claude Code, some hooks do not run in a plugin a person installs: the compaction and model-switch toasts of `state`, and the cwd-change refresh of the Handoff section of `manage-pane`.
 
 ## Install
 
@@ -22,12 +21,11 @@ Where an organization manages Claude Code, some hooks do not run in a plugin a p
 claude plugin marketplace add dhy02014/jackok-mods
 claude plugin install state@jackok-mods
 claude plugin install manage-pane@jackok-mods
-claude plugin install handoff@jackok-mods
 ```
 
-Install only the plugins you want. Then run `/reload-plugins` in an open session, or start a new one.
+Install only the plugins you want. If you had `handoff` installed, uninstall it: its tools now come with `manage-pane`, and `hold_on_exit` is now a `manage-pane` option. Then run `/reload-plugins` in an open session, or start a new one.
 
-The default install tracks `main`, which holds only checked releases but may need a newer Claude Code than you run. To match your version, pin the marketplace to a tag. The repo carries annotated tags named `cc-v<claude-code-version>`, each marking the release whose mods were checked live on that Claude Code version, and the tag message lists each plugin's version (`cc-v2.1.304`: manage-pane 2.0.0, handoff 1.1.6, state 1.0.1). Check your version with `claude --version`, then pin to the tag for it, or the newest tag not above it. A moving `stable` tag points at the latest checked release. Each plugin version also carries the standard `<plugin>--v<version>` tag (e.g. `manage-pane--v2.0.0`), which Claude Code's plugin dependency resolution reads. Adding `#ref` to the marketplace source pins a branch or tag ([docs](https://code.claude.com/docs/en/plugins/install#add-a-marketplace)).
+The default install tracks `main`, which holds only checked releases but may need a newer Claude Code than you run. To match your version, pin the marketplace to a tag. The repo carries annotated tags named `cc-v<claude-code-version>`, each marking the release whose mods were checked live on that Claude Code version, and the tag message lists each plugin's version (`cc-v2.1.304`: manage-pane 2.0.0, handoff 1.1.6, state 1.0.1; tags from before `handoff` was merged into `manage-pane` list it too). Check your version with `claude --version`, then pin to the tag for it, or the newest tag not above it. A moving `stable` tag points at the latest checked release. Each plugin version also carries the standard `<plugin>--v<version>` tag (e.g. `manage-pane--v2.0.0`), which Claude Code's plugin dependency resolution reads. Adding `#ref` to the marketplace source pins a branch or tag ([docs](https://code.claude.com/docs/en/plugins/install#add-a-marketplace)).
 
 ```bash
 claude plugin marketplace add dhy02014/jackok-mods#cc-v2.1.304
@@ -61,7 +59,7 @@ What it touches: with `per_model_limits` off, no network request is made and onl
 
 ## manage-pane
 
-Adds the tools `task_create`, `task_update` and `task_list` (Claude sees them as `mcp__manage-pane__task_*`), and a pane. Its header row shows the Task title with the done/total count (e.g. "Task 2/5") and the `[all]` `[open]` filter, and under it the tasks with the subagents working them; agents tied to no task are listed under Other. A Prompt section at the pane's foot, under its own rule ("── Prompt 6 (12.3K, 840 lines) ──"), lists the instruction files loaded: the rule shows the count of files and, in parentheses, the total size of their bodies and their total line count ("1 line" for a single line), and each file shows, dim at the right, the line count of its own body ("312L", padded so the column lines up) and then its size. The Prompt section takes as many rows as it holds, at most a quarter of the pane's height (never fewer than its rule and one row; a pane too short for that leaves the Prompt section out); the tasks take the rest. With nothing loaded it shows its rule and "None loaded yet.". `/pane` opens or closes the pane.
+Adds the tools `task_create`, `task_update` and `task_list` (Claude sees them as `mcp__manage-pane__task_*`), the handoff card tools described under Handoff cards below, and a pane. Its header row shows the Task title with the done/total count (e.g. "Task 2/5") and the `[all]` `[open]` filter, and under it the tasks with the subagents working them; agents tied to no task are listed under Other. A Prompt section at the pane's foot, under its own rule ("── Prompt 6 (12.3K, 840 lines) ──"), lists the instruction files loaded: the rule shows the count of files and, in parentheses, the total size of their bodies and their total line count ("1 line" for a single line), and each file shows, dim at the right, the line count of its own body ("312L", padded so the column lines up) and then its size. The Prompt section takes as many rows as it holds, at most a quarter of the pane's height (never fewer than its rule and one row; a pane too short for that leaves the Prompt section out); the tasks take the rest. With nothing loaded it shows its rule and "None loaded yet.". `/pane` opens or closes the pane.
 
 Ctrl+Q at the prompt opens the pane, or moves the keyboard into it when it is already open; Ctrl+Q inside the focused pane closes it. `/pane` still opens or closes the pane, and an open from `/pane` takes the keyboard. The pane that opens by itself (`open_on_start`, or the first task of a list) never takes the keyboard. Claude Code grants the keyboard only while the prompt is empty. Esc in the pane hands the keyboard back to the prompt; typing a message also goes to the prompt.
 
@@ -89,35 +87,76 @@ The description of `task_create` tells the model to use these tools instead of t
 | Option | Default | Effect |
 | :-- | :-- | :-- |
 | `open_on_start` | on | Opens the pane when an interactive session starts. Off: the pane opens with the first task of a list, or with `/pane`. A non-interactive session never opens it by itself, at start or at the first task; only `/pane` does. |
+| `hold_on_exit` | off | When the repo has uncommitted changes and no card was written or closed this session, the first `/clear`, `/resume`, `/branch` or `/exit` is held with a reminder; entering it again goes through. `/rewind` stays in the same session and is never held. Every change under the repo's top-level `handoff/` folder is ignored, not just card files. |
 
 To turn manage-pane off, disable the plugin.
 
-What it touches: the plugin's own task store; it never reads or writes the CLI tasks directory and runs no processes. It reads user agent definitions (for `isolation: worktree`) from `$CLAUDE_CONFIG_DIR/agents` when set, else `~/.claude/agents`, after the project's `<cwd>/.claude/agents`. It reads back, to size them, the instruction files (CLAUDE.md, rules) the conversation loaded.
+What it touches: the plugin's own task store; it never reads or writes the CLI tasks directory. The only processes it runs are the git runs listed under Handoff cards. It reads user agent definitions (for `isolation: worktree`) from `$CLAUDE_CONFIG_DIR/agents` when set, else `~/.claude/agents`, after the project's `<cwd>/.claude/agents`. It reads back, to size them, the instruction files (CLAUDE.md, rules) the conversation loaded.
 
 Models that still ship the built-in task tools (Opus 4.7, Sonnet 4.6, Haiku 4.5 and earlier, per the [tools reference](https://code.claude.com/docs/en/tools-reference)) would see two task tool sets. To avoid that, leave the built-in task tools out of the list you pass to `--tools`.
 
-## handoff
+### Handoff cards
 
 Cards are markdown files in `<repo>/handoff/`, and closed cards are in `<repo>/handoff/closed/`. Inside a git worktree, the repo is the main checkout; without git, it is the session directory. Outside git, `card` refuses to create a card when the session's folder is the home folder or a filesystem root.
 
 Cards are local notes and are not committed by default. The mod never edits `.gitignore` or anything under `.git`. To keep cards out of `git status`, add these lines to `.gitignore` or `.git/info/exclude`: `/handoff/*.md` and `/handoff/closed/` (or simply `/handoff/`). Creating the first card in a repo's card folder runs `git check-ignore`; if the folder is not ignored, the tool result tells Claude to mention to the user that `/handoff/` can be added to `.gitignore` or `.git/info/exclude`, and not to edit either file unless asked. The note appears once per repo and never in a repo whose card folder already holds files.
 
-The `card` tool creates or updates a card, and `status: done` closes it. Its description tells Claude to call it only when the user asks for a handoff or to save work for a later session. Creating or updating a card returns the card's absolute path, then a line `slug: <slug>` (when two open cards share a slug, as with cards written by hand or by other sessions, this line gives the file name without `.md`, `<date>-<slug>`, which names only the card just written), then the not-git-ignored note when it applies. Closing returns both absolute paths, the one it was moved from and the one in `handoff/closed/`; the doc line after it still uses `~` paths. The `slug` field is an existing card's slug, which updates or closes that card, or a new slug (a-z, 0-9, `-`), which names the card being created. Card calls made at the same time run one after another. One stuck card call (a file write that never settles) holds later card calls for at most that call's hook time limit in an interactive session (40 s on Claude Code v2.1.339 or later, 10 s on earlier versions or when the engine gives none); in a non-interactive session no timer starts and later calls wait on the stuck one. If Claude Code times out a card call while it waits behind earlier card calls, the model gets "card: earlier card calls took too long, so this one did not run; no card changed. Call it again." A call whose work had already begun when it timed out still gets "handoff: the tool failed; no card changed." Titles that slug alike (every Hangul title becomes `handoff`) get separate files (`-handoff.md`, `-handoff-2.md`). The `list` tool lists cards. A band above the prompt shows the cards with each one's age and status and an all/open/hold filter; `/handoff` hides or shows it. On a session's first prompt, the model gets pointers to the cards.
-- A non-interactive session runs no git at session start, on an idle or waiting state change, or on a working-directory change. The `card` and `list` tools still find the workspace root (running git) when they are called, and the first prompt runs git once to point the model at the cards.
+Two tools, which Claude sees as `mcp__manage-pane__card` and `mcp__manage-pane__card_list`: `card` creates, updates or closes a handoff card in the workspace's `handoff/` folder, and `card_list` returns one line per card: status, title, absolute path.
 
-Each card is one band row. `card` refuses a new `title` wider than 40 terminal cells or a `next` wider than 60, where a Hangul or CJK character counts 2. A card already on disk that is longer still loads, and the band cuts its text with `…` so the age and status stay visible.
+The `card` tool creates or updates a card, and `status: done` closes it. Its description tells Claude to call it only when the user asks for a handoff or to save work for a later session. Creating or updating a card returns the card's absolute path, then a line `slug: <slug>` (when two open cards share a slug, as with cards written by hand or by other sessions, this line gives the file name without `.md`, `<date>-<slug>`, which names only the card just written), then the not-git-ignored note when it applies. Closing returns both absolute paths, the one it was moved from and the one in `handoff/closed/`; the doc line after it still uses `~` paths. The `slug` field is an existing card's slug, which updates or closes that card, or a new slug (a-z, 0-9, `-`), which names the card being created. Card calls made at the same time run one after another. One stuck card call (a file write that never settles) holds later card calls for at most that call's hook time limit in an interactive session (40 s on Claude Code v2.1.339 or later, 10 s on earlier versions or when the engine gives none); in a non-interactive session no timer starts and later calls wait on the stuck one. If Claude Code times out a card call while it waits behind earlier card calls, the model gets "card: earlier card calls took too long, so this one did not run; no card changed. Call it again." A call whose work had already begun when it timed out still gets "manage-pane: the card tool failed; no card changed." Titles that slug alike (every Hangul title becomes `handoff`) get separate files (`-handoff.md`, `-handoff-2.md`). On a session's first prompt, the model gets pointers to the cards.
 
-| Option | Default | Effect |
-| :-- | :-- | :-- |
-| `hold_on_exit` | off | When the repo has uncommitted changes and no card was written or closed this session, the first `/clear`, `/resume`, `/branch` or `/exit` is held with a reminder; entering it again goes through. `/rewind` stays in the same session and is never held. Every change under the repo's top-level `handoff/` folder is ignored, not just card files. |
+`card` refuses a new `title` wider than 40 terminal cells or a `next` wider than 60, where a Hangul or CJK character counts 2.
 
-Permissions: a deny permission rule (or a policy that denies the tool) for `mcp__handoff__card` is honoured, and no card is created, updated or closed. A `tool.check` hook for it refuses the same way, with no card written. If Claude Code cannot answer the permission check, nothing is refused. Card writes are not prompted, because a mod tool cannot open a permission dialog on this Claude Code version; a rule that would ask lets the write through. Plan mode does not refuse card writes either: the permission check answers `ask` for `card` there, and an `ask` lets the write through. A `PreToolUse` hook from a user or project settings file, or from a plugin's `hooks.json`, does not run for `card` or `list`, because the mod answers its own tools; use a deny rule instead.
+Opening a card:
 
-What it touches: closing moves the card into `handoff/closed/`, and moves its linked doc too, only when that doc is a git-tracked file in the repo that no open card still names. The closed card's `doc:` line is updated. If `handoff/closed/` is git-ignored, a moved doc shows as deleted in `git status` and its new copy is ignored, so the next commit removes it from the repo; the file itself stays on disk. Nothing is deleted or overwritten: name clashes get `-2`, `-3` and so on, and a failed move leaves the file in place. It runs only git (`rev-parse`, `ls-files`, `status`, `check-ignore`), and every git run uses `--no-optional-locks`; moving and creating files goes through Claude Code's own file API, not `mkdir` or `mv` processes. Each git run the tool makes (finding the workspace root, checking whether a doc is tracked) is capped at 5 s. If git fails only after that limit, card create, update and close are refused with "card: git did not answer within 5 s; no card written. Call it again." and nothing is written in the session's directory; `list` and the band still fall back to the session's directory. The card refresh after each turn runs in the background and never holds the turn. The home-folder refusal compares the path as given; a symlinked home is not resolved.
+- `card {slug, open: true}` turns each unchecked checkbox item (`- [ ]`, `* [ ]`, `1. [ ]`) in the card body into a task; other fields are ignored on that call.
+- Items are found by structure only; frontmatter, fenced code, plain bullets and empty boxes are not items.
+- Open appends ` <!-- tN -->` to each item lacking an id; existing ids are kept and none is reused, so reordering or inserting lines by hand keeps each task paired with its item.
+- Opening again adds nothing; items added since get tasks. The answer reads `Opened <abs path>: N tasks created (#…), K already in the list, M already checked.`
+- A card with no checkbox item is refused and left unchanged: ``card: <path> has no checklist items; nothing opened. Write its steps as `- [ ]` items in the body to make it openable.`` The mod never converts free text itself.
+
+Card tasks and the file:
+
+- Completing a card task writes `x` in its box; moving it off completed writes a space; in progress and delete write nothing. In-progress state and agent ownership are drawn in the pane only, never written to the file.
+- Only that one character changes; a version conflict (a hand edit or a second session) is re-read and re-applied up to 3 times.
+- A missing item id, or a closed or moved card file: the task still completes and the file is left alone.
+- The file is never read back into task state: a second session checking a box does not complete the first session's task; only the group header count follows the file.
+
+In the pane, card tasks draw first, grouped under `▾ <title>  checked/total` (count from the card file), indented two cells; tasks without a card follow. The header row is not selectable and does not fold; j/k walk card tasks, then the others. Under `[open]` a group with no visible task draws no header. A card closed while its tasks remain shows its slug and the session's own count.
+
+A read-only Handoff section sits between Task and Prompt: rule `── Handoff N ──`, one row per open or hold card, `●` when this session opened it, then title, age in days, status; most recently changed first. It has no selection or keys; wheel scroll only. With no open card it shows the rule `── Handoff 0 ──` and `No open cards.`
+
+Handoff takes at most a quarter of the pane's rows and shows `N more below`; a pane too short drops the Prompt section first, then Handoff. The section refreshes at session start, on a cwd change, when the session turns idle or waiting, and after this session's card write, close, open or box check. The refresh after a state change runs in the background and never holds a turn.
+
+An example 44-column pane:
+
+```
+Task 1/4                        [all] [open]
+────────────────────────────────────────────
+▾ Merge the handoff cards into the pane  2/4
+  ◐ #3 Unfold the checklist into tasks
+  ○ #4 Fix the docs
+○ #1 Task without a card
+✓ #2 Done without a card
+
+── Handoff 3 ───────────────────────────────
+● Merge the handoff cards into th…   0d hold
+  Release notes for the next tag     2d open
+  Windows path check                 5d open
+── Prompt 0 ────────────────────────────────
+None loaded yet.
+```
+
+- An interactive session runs one `git rev-parse` at start (5 s cap) for the section. A non-interactive session reads no cards for the pane and runs no git or timer for it. The `card` and `card_list` tools still find the workspace root (running git) when they are called, and the first prompt runs git once to point the model at the cards.
+- The former band of cards above the prompt and the `/handoff` command are removed; the Handoff section replaces them. `hold_on_exit` is now a manage-pane option, behaviour unchanged (see the options table above).
+
+Permissions: a deny permission rule (or a policy that denies the tool) for `mcp__manage-pane__card` is honoured, and no card is created, updated or closed; it refuses an open too. A `tool.check` hook for it refuses the same way, with no card written. If Claude Code cannot answer the permission check, nothing is refused. Card writes are not prompted, because a mod tool cannot open a permission dialog on this Claude Code version; a rule that would ask lets the write through. Plan mode does not refuse card writes either: the permission check answers `ask` for `card` there, and an `ask` lets the write through. A `PreToolUse` hook from a user or project settings file, or from a plugin's `hooks.json`, does not run for `card` or `card_list`, because the mod answers its own tools; use a deny rule instead.
+
+What cards touch: closing moves the card into `handoff/closed/`, and moves its linked doc too, only when that doc is a git-tracked file in the repo that no open card still names. The closed card's `doc:` line is updated. If `handoff/closed/` is git-ignored, a moved doc shows as deleted in `git status` and its new copy is ignored, so the next commit removes it from the repo; the file itself stays on disk. Nothing is deleted or overwritten: name clashes get `-2`, `-3` and so on, and a failed move leaves the file in place. It runs only git (`rev-parse`, `ls-files`, `status`, `check-ignore`), and every git run uses `--no-optional-locks`; moving and creating files goes through Claude Code's own file API, not `mkdir` or `mv` processes. Each git run the tool makes (finding the workspace root, checking whether a doc is tracked) is capped at 5 s. If git fails only after that limit, card create, update and close are refused with "card: git did not answer within 5 s; no card written. Call it again." and nothing is written in the session's directory; `card_list` refuses with a slow-git message ("card_list: git did not answer…") instead of falling back. The home-folder refusal compares the path as given; a symlinked home is not resolved.
 
 ## Language
 
-The plugins' own text (toasts, band and pane labels, command replies) is always English. Only content written for a person to read follows Claude Code's `language` setting: when it is set, the task tools ask the model to write task subjects and activeForm in that language, and the `card` tool asks for card text in it.
+The plugins' own text (toasts, state band and pane labels, command replies) is always English. Only content written for a person to read follows Claude Code's `language` setting: when it is set, the task tools ask the model to write task subjects and activeForm in that language, and the `card` tool asks for card text in it.
 
 ## Development
 
