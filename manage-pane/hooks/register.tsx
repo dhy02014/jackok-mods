@@ -316,9 +316,9 @@ const serial = <T,>($: EngineInterface, body: () => Promise<T>, limitMs = HOOK_L
 
 // ---- a card task's checkbox ----
 
-const doneIds = (tasks: readonly PaneTask[]) => new Set(tasks.filter(x => x.status === 'completed').map(x => x.id))
+const statusById = (tasks: readonly PaneTask[]) => new Map(tasks.map(x => [x.id, x.status]))
 
-// The boxes the task writes of a queue turn left to check or clear. They are written after that
+// The boxes the task writes of a queue turn left to check, mark in progress or clear. They are written after that
 // turn ends, never inside it: a card call holding the card queue may be waiting on the task queue.
 let marksDue: CheckMark[] = []
 // A card write that never settles holds a task call's answer no longer than this.
@@ -400,10 +400,10 @@ const patchList = async ($: EngineInterface, plan: (tasks: readonly PaneTask[]) 
   await restore($).catch(ignore)
   const sid = await sessionId($)
   let applied: AppliedMany = { error: 'unchanged' }
-  let wasDone = new Set<string>()
+  let before = statusById([])
   const local = await update($, board, b => {
     const cur = own(b, sid)
-    wasDone = doneIds(cur.tasks)
+    before = statusById(cur.tasks)
     const patches = plan(cur.tasks)
     applied = patches.length === 0 ? { error: 'unchanged' } : applyPatches(cur.tasks, patches)
     return applied.error !== undefined ? b : { ...cur, tasks: applied.tasks }
@@ -412,7 +412,7 @@ const patchList = async ($: EngineInterface, plan: (tasks: readonly PaneTask[]) 
   if (done.error !== undefined || done.touched.length === 0) return []
   const changed = local.tasks.filter(x => done.touched.includes(x.id))
   await persist($, local, { write: changed })
-  marksDue.push(...checkMarks(wasDone, changed))
+  marksDue.push(...checkMarks(before, changed))
   await syncBlink($).catch(ignore)
   return done.touched
 }
@@ -457,7 +457,7 @@ const unfold = async ($: EngineInterface, card: OpenedCard, limitMs?: number, st
       await restore($).catch(ignore)
       const tasks = own(await read($, board), await sessionId($)).tasks
       const unchecked = new Set(card.items.flatMap(x => (x.isChecked || x.id === undefined ? [] : [x.id])))
-      repairs.push(...tasks.flatMap(x => (x.card?.path === card.path && x.status === 'completed' && unchecked.has(x.card.item) ? [{ path: card.path, item: x.card.item, isChecked: true }] : [])))
+      repairs.push(...tasks.flatMap(x => (x.card?.path === card.path && x.status === 'completed' && unchecked.has(x.card.item) ? [{ path: card.path, item: x.card.item, box: 'x' as const }] : [])))
       const plan = unfoldPlan(tasks, card)
       return { made: plan.add.length === 0 ? [] : await addTasks($, plan.add), plan }
     }, limitMs)
@@ -521,7 +521,11 @@ const isolatedCalls = new Set<string>()
 // write a task_update would make. A missing or completed task is left alone: a stale
 // number must not reopen finished work, and a task another running agent works stays its.
 // True when the task is open, claimed or not: the agent is drawn under it either way.
-const claim = ($: EngineInterface, taskId: string, agentId: string, limitMs?: number) => serial($, () => claimNow($, taskId, agentId), limitMs)
+// The claimed task's box in its card reads in progress once the queue turn ends.
+const claim = async ($: EngineInterface, taskId: string, agentId: string, limitMs?: number) => {
+  const startedAt = await startOf($)
+  return thenMarks($, serial($, () => claimNow($, taskId, agentId), limitMs), limitMs, startedAt)
+}
 
 const claimNow = async ($: EngineInterface, taskId: string, agentId: string) => {
   await restore($).catch(ignore)
@@ -529,8 +533,10 @@ const claimNow = async ($: EngineInterface, taskId: string, agentId: string) => 
   const all = await read($, agents)
   let applied: AppliedMany = { error: 'unclaimed' }
   let isTaskOpen = false
+  let before = statusById([])
   await update($, board, b => {
     const cur = own(b, sid)
+    before = statusById(cur.tasks)
     const x = cur.tasks.find(y => y.id === taskId)
     if (x === undefined || x.status === 'completed') return b
     isTaskOpen = true
@@ -541,7 +547,9 @@ const claimNow = async ($: EngineInterface, taskId: string, agentId: string) => 
   const done = applied as AppliedMany
   if (done.error !== undefined || done.touched.length === 0) return isTaskOpen
   const written = own(await read($, board), sid)
-  await persist($, written, { write: written.tasks.filter(x => done.touched.includes(x.id)) })
+  const changed = written.tasks.filter(x => done.touched.includes(x.id))
+  await persist($, written, { write: changed })
+  marksDue.push(...checkMarks(before, changed))
   await syncBlink($).catch(ignore)
   follow($, taskId)
   return isTaskOpen
@@ -846,10 +854,12 @@ export const register: Register = (on, options) => {
     const sid = await sessionId($)
     let applied: AppliedMany = { error: 'task_update changed nothing.' }
     const was = new Map<string, string>()
-    let wasDone = new Set<string>()
+    let before = statusById([])
+    let prior: readonly PaneTask[] = []
     const local = await update($, board, b => {
       const cur = own(b, sid)
-      wasDone = doneIds(cur.tasks)
+      before = statusById(cur.tasks)
+      prior = cur.tasks
       for (const x of cur.tasks) was.set(x.id, x.subject)
       applied = applyPatches(cur.tasks, patches)
       return applied.error !== undefined ? b : { ...cur, tasks: applied.tasks }
@@ -858,7 +868,7 @@ export const register: Register = (on, options) => {
     if (done.error !== undefined) return { deny: done.error }
     const changed = local.tasks.filter(x => done.touched.includes(x.id))
     const written = await persist($, local, { write: changed, remove: done.removed })
-    marksDue.push(...checkMarks(wasDone, changed))
+    marksDue.push(...checkMarks(before, changed, prior.filter(x => done.removed.includes(x.id))))
     await syncBlink($).catch(ignore)
     const isLiveTask = (id: string) => written.tasks.find(x => x.id === id)?.status === 'in_progress'
     follow($, done.results.filter(r => r.fields.includes('status') && isLiveTask(r.id)).at(-1)?.id)
@@ -957,7 +967,13 @@ export const register: Register = (on, options) => {
       draw,
       t,
       { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, loads, cards, now, isHidden, isLit, picked, top },
-      { onDoneHidden: v => update($, isDoneHidden, () => v) },
+      {
+        onDoneHidden: v => update($, isDoneHidden, () => v),
+        onCopyCard: async (path, surface) => {
+          const r = await $.ui.copy({ text: path, surface })
+          $.ui.toast(r.isCopied ? t.cardCopied(path) : t.cardCopyFailed(String(r.reason)))
+        },
+      },
     )
     // Only the terminal's draw says where its windows stand: another surface draws the whole tree.
     if (e.surface === 'terminal') shownWindow = out.window

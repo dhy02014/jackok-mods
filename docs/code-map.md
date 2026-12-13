@@ -267,9 +267,10 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `checklist` | manage-pane/hooks/checklist.ts:69 | README.md § manage-pane | checkbox items of a card text |
 | `checkCounts` | manage-pane/hooks/checklist.ts:71 | — | checked and total boxes of a card body |
 | `withIds` | manage-pane/hooks/checklist.ts:82 | README.md § manage-pane | assigns item ids in a card text |
-| `setChecked` | manage-pane/hooks/checklist.ts:124 | README.md § manage-pane | checks or clears one item box in a card text |
-| `CheckMark` | manage-pane/hooks/checklist.ts:132 | — | one box to write |
-| `checkMarks` | manage-pane/hooks/checklist.ts:137 | — | boxes a task write changes |
+| `BoxMark` | manage-pane/hooks/checklist.ts:125 | — | what a box reads |
+| `setBox` | manage-pane/hooks/checklist.ts:129 | README.md § manage-pane | sets one item box in a card text |
+| `CheckMark` | manage-pane/hooks/checklist.ts:137 | — | one box to write |
+| `checkMarks` | manage-pane/hooks/checklist.ts:145 | README.md § manage-pane | boxes a task write changes |
 | `OpenedCard` | manage-pane/hooks/checklist.ts:144 | — | an opened card as the task list takes it |
 | `unfoldPlan` | manage-pane/hooks/checklist.ts:149 | README.md § manage-pane | tasks an open adds to the list |
 | `openedText` | manage-pane/hooks/checklist.ts:159 | — | card open result text |
@@ -279,7 +280,8 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `paneCards` | manage-pane/hooks/handoffTree.tsx:13 | — | listed cards as pane cards |
 | `handoffRow` | manage-pane/hooks/handoffTree.tsx:25 | README.md § manage-pane | one Handoff row as plain text |
 | `byAge` | manage-pane/hooks/handoffTree.tsx:32 | — | cards ordered by last change |
-| `handoffTree` | manage-pane/hooks/handoffTree.tsx:36 | README.md § manage-pane | Handoff section tree |
+| `copyCardKey` | manage-pane/hooks/handoffTree.tsx:38 | — | key of a Handoff row copy button |
+| `handoffTree` | manage-pane/hooks/handoffTree.tsx:40 | README.md § manage-pane | Handoff section tree |
 | `cardsShown` | manage-pane/hooks/cardView.ts:24 | — | cards the pane last read |
 | `reloadCards` | manage-pane/hooks/cardView.ts:28 | — | reads a workspace cards into the view, newest refresh wins |
 | `reloadShown` | manage-pane/hooks/cardView.ts:35 | — | reads the view again at its last root |
@@ -298,3 +300,4 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `GROUP_INDENT` | manage-pane/hooks/tasks.tsx:212 | — | indent of a card task row |
 | `groupHeader` | manage-pane/hooks/tasks.tsx:217 | README.md § manage-pane | card group header as plain text |
 | `groupKey` | manage-pane/hooks/tasks.tsx:224 | — | card group element key |
+| `copyGroupKey` | manage-pane/hooks/tasks.tsx:225 | — | key of a group header copy button |

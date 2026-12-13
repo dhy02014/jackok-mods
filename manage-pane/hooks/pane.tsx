@@ -1,3 +1,5 @@
+import type { RenderSurface } from 'claude-code'
+
 import type { PaneAgent, PaneCard, PaneTask } from '../types'
 import { liveOwners, otherAgentsTree, taskAgentsTree } from './agentsTree'
 import { handoffTree } from './handoffTree'
@@ -267,7 +269,7 @@ export const paneView = (
     picked: PaneTask | undefined
     top: ScrollTop
   },
-  cbs: { onDoneHidden: (isHidden: boolean) => unknown },
+  cbs: { onDoneHidden: (isHidden: boolean) => unknown; onCopyCard?: (path: string, surface?: RenderSurface) => unknown },
 ) => {
   const { Box, Text } = draw
   const { list, columns, isHidden } = v
@@ -282,7 +284,7 @@ export const paneView = (
   }
   const tasks = (
     <Box flexDirection="column">
-      {tasksTree(draw, t, list, v.isLit, (x, indent) => taskAgentsTree(draw, t, x, v.agents, columns - indent, liveOwners(list, isHidden)), isHidden, pick, { cards: v.cards, columns })}
+      {tasksTree(draw, t, list, v.isLit, (x, indent) => taskAgentsTree(draw, t, x, v.agents, columns - indent, liveOwners(list, isHidden)), isHidden, pick, { cards: v.cards, columns, ...(cbs.onCopyCard !== undefined ? { onCopy: cbs.onCopyCard } : {}) })}
       {otherAgentsTree(draw, t, list, v.agents, columns, isHidden)}
     </Box>
   )
@@ -290,7 +292,7 @@ export const paneView = (
   const followKey = v.top.follow === undefined ? undefined : pick !== undefined ? taskKey(pick.id) : v.top.follow
   const regions: { id: RegionId; view: JSX.Element; followKey?: string }[] = [
     { id: 'task', view: tasks, followKey },
-    { id: 'handoff', view: handoffTree(draw, t, v.cards, new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), v.now, columns) },
+    { id: 'handoff', view: handoffTree(draw, t, v.cards, new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), v.now, columns, cbs.onCopyCard) },
     { id: 'prompt', view: instructionsTree(draw, t, v.loads) },
   ]
   const controls = doneFilter(draw, t, list, { isHidden, onSet: cbs.onDoneHidden })

@@ -423,21 +423,57 @@ test('open on a card with no checklist item changes nothing and says how to make
   expect(said(await $.tool.call({ tool: WRITE, slug: 'nope', open: true }))).toBe('No handoff card "nope" in ~/repo/handoff/.')
 })
 
-test('completing a card task writes x in its box and reopening clears it, every other byte of the file unchanged; in progress writes nothing', async ($, on) => {
+test('a card task writes its state in its box: ~ in progress, x completed, a space back to pending, every other byte of the file unchanged', async ($, on) => {
   const { files } = stub(on, { files: { [PLAN]: HEAD + BODY } })
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
   const opened = files.get(PLAN)!
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'in_progress', owner: 'someone' })
-  expect(files.get(PLAN)).toBe(opened)
+  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [~] 첫 단계'))
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
   expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계'))
   expect(files.get(PLAN)!.length).toBe(opened.length)
   await $.tool.call({ tool: UPDATE, updates: [{ taskId: '2', status: 'completed' }, { taskId: '1', status: 'pending' }] })
   expect(files.get(PLAN)).toBe(opened.replace('* [ ] third step', '* [x] third step'))
-  // A deleted task leaves its box as it reads.
+  // A deleted completed task leaves its box as it reads.
   await $.tool.call({ tool: UPDATE, taskId: '2', status: 'deleted' })
   expect(files.get(PLAN)).toBe(opened.replace('* [ ] third step', '* [x] third step'))
+  // One deleted while in progress has its box cleared: nothing is working it any more.
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'in_progress' })
+  expect(files.get(PLAN)).toBe(opened.replace('* [ ] third step', '* [x] third step').replace('- [ ] 첫 단계', '- [~] 첫 단계'))
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'deleted' })
+  expect(files.get(PLAN)).toBe(opened.replace('* [ ] third step', '* [x] third step'))
+})
+
+test('a task an agent claims by #N reads in progress in its card file, with no task_update call', async ($, on) => {
+  const { files } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: 'a1' }))
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  const opened = files.get(PLAN)!
+  await $.agent.spawn({ prompt: 'p', subagentType: 'implementer', description: '#1 first step' } as never)
+  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [~] 첫 단계'))
+})
+
+test('open: true beside fields to write creates the card and opens it in one call; a card with no item is written and says why it did not open', async ($, on) => {
+  const { files } = stub(on)
+  await $.session.start(START_IN_MAIN)
+  const path = `${CARDS}/2026-10-11-plan.md`
+  expect(said(await $.tool.call({ tool: WRITE, title: 'Plan', next: 'start', slug: 'plan', body: '- [ ] one\n- [ ] two', open: true }))).toBe(
+    `Created ${path}\nslug: plan\nOpened ${path}: 2 tasks created (#1, #2).`,
+  )
+  expect(files.get(path)).toContain('- [ ] one <!-- t1 -->\n- [ ] two <!-- t2 -->')
+  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [pending] one\n#2 [pending] two')
+  // An update with open: the new item is written, then becomes a task.
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'plan', body: '- [ ] one\n- [ ] two\n- [ ] three', open: true }))).toBe(
+    `Updated ${path}\nslug: plan\nOpened ${path}: 1 task created (#3), 2 already in the list.`,
+  )
+  const free = await $.tool.call({ tool: WRITE, title: 'Free', next: 'n', slug: 'free', body: 'no items', open: true })
+  expect(free.deny).toBeUndefined()
+  expect(said(free)).toMatch(/^Created \S+free\.md\nslug: free\nNot opened: card: \S+ has no checklist items; nothing opened\./)
+  expect(files.has(`${CARDS}/2026-10-11-free.md`)).toBe(true)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'plan', status: 'done', open: true }))).toBe('card: open cannot go with status done; no card changed.')
+  expect(files.has(path)).toBe(true)
 })
 
 test('a box write that loses to another edit of the card reads the file again and checks the box in the newer text', async ($, on) => {

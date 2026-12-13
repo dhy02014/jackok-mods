@@ -331,3 +331,18 @@ test('at 44 columns a pane too short drops the Prompt section first, then Handof
     'None loaded yet.',
   ])
 })
+
+test('pressing a card’s title, on its group header or in the Handoff section, copies the card file’s path', async ($, on) => {
+  cardStub(on, { files: { [PLAN_FILE]: PLAN, ...OTHERS } })
+  const copied: string[] = []
+  on('ui.copy', async ($, e) => {
+    copied.push(e.text)
+    return { value: { isCopied: true as const } }
+  })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  const ui = await mountDock($, 24)
+  await ui.press({ key: `copy-group:${PLAN_FILE}` })
+  await ui.press({ key: 'copy-card:2026-10-09-release.md' })
+  expect(copied).toEqual([PLAN_FILE, `${CARDS}/2026-10-09-release.md`])
+})

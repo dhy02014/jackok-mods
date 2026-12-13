@@ -36,6 +36,8 @@ export const EN = {
   rowClosed: '(closed)',
   rowOpened: '(opened)',
   rowUnreadable: '(unreadable)',
+  cardCopied: (path: string) => `Card path copied: ${path}`,
+  cardCopyFailed: (reason: string) => `Could not copy the card path (${reason})`,
 }
 
 export type Strings = typeof EN

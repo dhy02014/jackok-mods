@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { PaneTask } from '../types'
-import { carryIds, checkCounts, checklist, checkMarks, itemIdsOf, openedText, setChecked, unfoldPlan, withIds } from '../hooks/checklist'
+import { carryIds, checkCounts, checklist, checkMarks, itemIdsOf, openedText, setBox, unfoldPlan, withIds } from '../hooks/checklist'
 
 const FILE = [
   '---',
@@ -79,28 +79,51 @@ test('withIds never reuses an id: one a task of the session still holds, or one 
   expect(withIds('- [ ] a\r\n- [ ] b\r\n').text).toBe('- [ ] a <!-- t1 -->\r\n- [ ] b <!-- t2 -->\r\n')
 })
 
-test('setChecked changes the one character between the brackets and nothing else; a missing id is undefined', () => {
+test('setBox changes the one character between the brackets and nothing else; a missing id is undefined', () => {
   const { text } = withIds(FILE)
-  const checked = setChecked(text, 't3', true)!
+  const checked = setBox(text, 't3', 'x')!
   expect(checked.length).toBe(text.length)
   const at = text.indexOf('[ ] 첫 단계') + 1
   expect([...checked].filter((ch, i) => ch !== [...text][i]).length).toBe(1)
   expect(checked.slice(0, at) + ' ' + checked.slice(at + 1)).toBe(text)
   expect(checked[at]).toBe('x')
-  expect(setChecked(checked, 't3', false)).toBe(text)
+  expect(setBox(checked, 't3', ' ')).toBe(text)
+  // In progress is a ~ in the same cell, and reads as an unchecked item.
+  const doing = setBox(text, 't3', '~')!
+  expect(doing[at]).toBe('~')
+  expect(doing.length).toBe(text.length)
+  expect(checklist(doing).find(x => x.id === 't3')).toEqual({ id: 't3', text: '첫 단계', isChecked: false })
+  expect(checkCounts(doing.slice(doing.indexOf('\n---\n') + 5))).toEqual(checkCounts(text.slice(text.indexOf('\n---\n') + 5)))
+  expect(setBox(doing, 't3', '~')).toBe(doing)
+  expect(setBox(doing, 't3', ' ')).toBe(text)
   // Already so: the same string back. A capital X counts as checked and is left as written.
-  expect(setChecked(text, 't5', true)).toBe(text)
-  expect(setChecked(text, 't2', true)).toBe(text)
-  expect(setChecked(text, 't99', true)).toBeUndefined()
+  expect(setBox(text, 't5', 'x')).toBe(text)
+  expect(setBox(text, 't2', 'x')).toBe(text)
+  expect(setBox(text, 't99', 'x')).toBeUndefined()
 })
 
-test('checkMarks names a box only for a card task that became completed or stopped being so; in progress writes nothing', () => {
-  const wasDone = new Set(['2', '4'])
+test('checkMarks names a box for each card task whose state moved: x completed, ~ in progress, a space pending; a task deleted in progress is cleared', () => {
+  const before = new Map([['2', 'completed'], ['4', 'completed'], ['6', 'in_progress'], ['7', 'in_progress'], ['8', 'pending']] as const)
   expect(
-    checkMarks(wasDone, [task('1', 'completed', 't1'), task('2', 'in_progress', 't2'), task('3', 'in_progress', 't3'), task('4', 'completed', 't4'), task('5', 'completed')]),
+    checkMarks(before, [
+      task('1', 'completed', 't1'),
+      task('2', 'in_progress', 't2'),
+      task('3', 'in_progress', 't3'),
+      task('4', 'completed', 't4'),
+      task('5', 'completed'),
+      task('6', 'pending', 't6'),
+      task('7', 'in_progress', 't7'),
+      task('8', 'pending', 't8'),
+    ]),
   ).toEqual([
-    { path: '/r/handoff/c.md', item: 't1', isChecked: true },
-    { path: '/r/handoff/c.md', item: 't2', isChecked: false },
+    { path: '/r/handoff/c.md', item: 't1', box: 'x' },
+    { path: '/r/handoff/c.md', item: 't2', box: '~' },
+    { path: '/r/handoff/c.md', item: 't3', box: '~' },
+    { path: '/r/handoff/c.md', item: 't6', box: ' ' },
+  ])
+  // Deleted: an in-progress task's box is cleared, a completed one's x and a pending one's space are left.
+  expect(checkMarks(before, [], [task('6', 'in_progress', 't6'), task('2', 'completed', 't2'), task('8', 'pending', 't8'), task('9', 'in_progress')])).toEqual([
+    { path: '/r/handoff/c.md', item: 't6', box: ' ' },
   ])
 })
 

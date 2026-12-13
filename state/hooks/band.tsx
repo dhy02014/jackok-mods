@@ -437,8 +437,7 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
           </Box>
         </Box>
       )}
-      {/* One row, always drawn: blank while idle, so the band never grows and
-          shrinks as calls start and finish. Parallel calls show the newest and a count. */}
+      {/* One row while a call runs and none while idle. Parallel calls show the newest and a count. */}
       {adv.inFlight !== undefined ? (
         // An advisor call runs server-side inside the model request: it takes the
         // tool row, its mark blinking while the call is open.
@@ -447,9 +446,7 @@ export const bandTree = ({ Box, Button, Text }: Draw, o: BandInput, below: JSX.E
           <Text color="cyan">advisor</Text>
           {adv.inFlight.agentId !== undefined && <Text dimColor> ({o.labels.subagent})</Text>}
         </Text>
-      ) : running === undefined ? (
-        <Text> </Text>
-      ) : (
+      ) : running === undefined ? null : (
         <Text wrap="truncate-end">
           <Text color="yellow">{'  ◐ '}</Text>
           <Text color="cyan">{toolLabel(running.name)}</Text>

@@ -1,11 +1,13 @@
+import type { RenderSurface } from 'claude-code'
+
 import type { HandoffCard, PaneCard } from '../types'
 import { cardAge, DIR } from './cards'
 import { checkCounts } from './checklist'
 import { cells, headFit, type Strings } from './strings'
 import type { Draw } from './tasks'
 
-// The pane's Handoff section, read-only: one row per open card of the workspace, the most
-// recently changed first. Plain values in, no `$`.
+// The pane's Handoff section: one row per open card of the workspace, the most recently changed
+// first. Pressing a card's title copies its file's path (`onCopy`). Plain values in, no `$`.
 
 export const OPENED_MARK = '●'
 
@@ -33,20 +35,32 @@ export const byAge = (cards: readonly PaneCard[], now: number) =>
   [...cards].sort((a, b) => cardAge(a, now) - cardAge(b, now) || (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0) || a.file.localeCompare(b.file))
 
 // `opened`: the card files a task of this session was unfolded from.
-export const handoffTree = ({ Box, Text }: Draw, t: Strings, cards: readonly PaneCard[], opened: ReadonlySet<string>, now: number, columns: number) => (
+export const copyCardKey = (file: string) => `copy-card:${file}`
+
+export const handoffTree = (
+  { Box, Text, Button }: Draw,
+  t: Strings,
+  cards: readonly PaneCard[],
+  opened: ReadonlySet<string>,
+  now: number,
+  columns: number,
+  onCopy: (path: string, surface?: RenderSurface) => unknown = () => undefined,
+) => (
   <Box key="pane-handoff" flexDirection="column">
     {cards.length === 0 && <Text dimColor>{t.noOpenCards}</Text>}
     {byAge(cards, now).map(c => {
       const r = handoffRow(c, now, opened.has(c.path), columns)
       return (
-        <Text key={`pane-handoff:${c.file}`} wrap="truncate-end">
+        <Box key={`pane-handoff:${c.file}`}>
           <Text color="green">{r.mark}</Text>
-          <Text>{r.title}</Text>
+          <Button key={copyCardKey(c.file)} plain onPress={p => onCopy(c.path, p.surface)}>
+            <Text>{r.title}</Text>
+          </Button>
           <Text dimColor>
             {r.gap}
             {r.right}
           </Text>
-        </Text>
+        </Box>
       )
     })}
   </Box>

@@ -1,6 +1,7 @@
-import type { PaneTask, PaneTaskCard } from '../types'
+import type { PaneTask, PaneTaskCard, PaneTaskStatus } from '../types'
 
-// A card's checklist, pure: the markdown checkbox list items of its body (`- [ ] text`, `- [x] text`),
+// A card's checklist, pure: the markdown checkbox list items of its body (`- [ ] text`, `- [x] text`,
+// and `- [~] text` for one in progress, which counts as unchecked),
 // found by their structure alone, never by a heading or a language. An item is paired with its
 // task by the id in a trailing HTML comment (`<!-- t3 -->`), so a line a person moves keeps its task.
 // Every edit here changes only what it names: the rest of the text is returned byte for byte.
@@ -15,7 +16,7 @@ type Found = ChecklistItem & {
   idAt?: number
 }
 
-const ITEM = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])\][ \t]+(.*)$/
+const ITEM = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX~])\][ \t]+(.*)$/
 const ID = /[ \t]*<!--[ \t]*(t\d+)[ \t]*-->[ \t]*$/
 const FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/
 
@@ -50,7 +51,7 @@ const find = (text: string, isFile: boolean): Found[] => {
         if (label !== '') {
           out.push({
             text: label,
-            isChecked: m[2] !== ' ',
+            isChecked: m[2] === 'x' || m[2] === 'X',
             mark: at + m[1]!.length,
             end,
             ...(id === null ? {} : { id: id[1]!, idAt: end - id[0].length }),
@@ -122,26 +123,31 @@ export const carryIds = (prev: string, next: string) => {
   return out
 }
 
-// The file text with item `id`'s box checked or cleared: that one character and nothing else.
+// What a box reads: unchecked, in progress, checked.
+export type BoxMark = ' ' | '~' | 'x'
+
+// The file text with item `id`'s box set to `box`: that one character and nothing else.
 // The same text when the box already reads so; undefined when no item carries the id.
-export const setChecked = (text: string, id: string, isChecked: boolean): string | undefined => {
+export const setBox = (text: string, id: string, box: BoxMark): string | undefined => {
   const x = find(text, true).find(y => y.id === id)
   if (x === undefined) return undefined
-  if (x.isChecked === isChecked) return text
-  return `${text.slice(0, x.mark)}${isChecked ? 'x' : ' '}${text.slice(x.mark + 1)}`
+  if (text[x.mark]!.toLowerCase() === box) return text
+  return `${text.slice(0, x.mark)}${box}${text.slice(x.mark + 1)}`
 }
 
 // One box to write: the card file, the item, and what it should read.
-export type CheckMark = { path: string; item: string; isChecked: boolean }
+export type CheckMark = { path: string; item: string; box: BoxMark }
 
-// The boxes a task write changes: a card task that became completed, or stopped being so.
-// `wasDone` holds the ids completed before the write. In progress is never written: both it
-// and pending read as an unchecked box.
-export const checkMarks = (wasDone: ReadonlySet<string>, changed: readonly PaneTask[]): CheckMark[] =>
-  changed.flatMap(x => {
-    const isDone = x.status === 'completed'
-    return x.card === undefined || isDone === wasDone.has(x.id) ? [] : [{ path: x.card.path, item: x.card.item, isChecked: isDone }]
-  })
+const boxOf = (status: PaneTaskStatus | undefined): BoxMark => (status === 'completed' ? 'x' : status === 'in_progress' ? '~' : ' ')
+
+// The boxes a task write changes: a card task whose status moved between pending (a space), in
+// progress (`~`) and completed (`x`). `before` holds each task's status ahead of the write; a task
+// it does not know was pending. A task deleted (`removed`, as it was) while in progress gets its
+// box cleared; a deleted completed one keeps its `x`.
+export const checkMarks = (before: ReadonlyMap<string, PaneTaskStatus>, changed: readonly PaneTask[], removed: readonly PaneTask[] = []): CheckMark[] => [
+  ...changed.flatMap(x => (x.card === undefined || boxOf(before.get(x.id)) === boxOf(x.status) ? [] : [{ path: x.card.path, item: x.card.item, box: boxOf(x.status) }])),
+  ...removed.flatMap(x => (x.card === undefined || x.status !== 'in_progress' ? [] : [{ path: x.card.path, item: x.card.item, box: ' ' as const }])),
+]
 
 // An opened card as the task list takes it.
 export type OpenedCard = { path: string; slug: string; title: string; items: ChecklistItem[] }

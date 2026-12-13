@@ -222,6 +222,7 @@ export const groupHeader = (tasks: readonly PaneTask[], card: PaneCard | undefin
 }
 
 export const groupKey = (path: string) => `pane-card:${path}`
+export const copyGroupKey = (path: string) => `copy-group:${path}`
 
 // The Task section's body: one row per task (two while in progress), and under each task
 // what `below` draws for it (its agents, if any); with the filter on `[open]` the completed ones are left out.
@@ -229,14 +230,14 @@ export const groupKey = (path: string) => `pane-card:${path}`
 // Card tasks come first, under one header row per card and GROUP_INDENT cells in (`group`: the
 // cards as last read and the pane's width); a card with no task to show draws no header.
 export const tasksTree = (
-  { Box, Text }: Draw,
+  { Box, Text, Button }: Draw,
   s: Strings,
   list: readonly PaneTask[],
   isLit: boolean,
   below: (t: PaneTask, indent: number) => JSX.Element | undefined = () => undefined,
   isDoneHidden = false,
   selected?: { id: string; block: JSX.Element; columns: number },
-  group: { cards: readonly PaneCard[]; columns: number } = { cards: [], columns: 0 },
+  group: { cards: readonly PaneCard[]; columns: number; onCopy?: (path: string, surface?: RenderSurface) => unknown } = { cards: [], columns: 0 },
 ) => {
   const open = new Set(list.filter(t => t.status !== 'completed').map(t => t.id))
   const isShown = (t: PaneTask) => !isDoneHidden || open.has(t.id)
@@ -287,17 +288,33 @@ export const tasksTree = (
       {g.groups.map(({ path, tasks }) => {
         const shown = tasks.filter(isShown)
         if (shown.length === 0) return undefined
-        const head = groupHeader(tasks, group.cards.find(c => c.path === path), group.columns)
+        const card = group.cards.find(c => c.path === path)
+        const head = groupHeader(tasks, card, group.columns)
+        const onCopy = group.onCopy
         return (
           <Box key={groupKey(path)} flexDirection="column">
-            <Text wrap="truncate-end">
-              <Text dimColor>{head.lead}</Text>
-              <Text weight="bold">{head.title}</Text>
-              <Text dimColor>
-                {head.gap}
-                {head.count}
+            {/* A listed card's title copies its file's path when pressed; a card closed meanwhile has no file there. */}
+            {card !== undefined && onCopy !== undefined ? (
+              <Box>
+                <Text dimColor>{head.lead}</Text>
+                <Button key={copyGroupKey(path)} plain onPress={p => onCopy(path, p.surface)}>
+                  <Text weight="bold">{head.title}</Text>
+                </Button>
+                <Text dimColor>
+                  {head.gap}
+                  {head.count}
+                </Text>
+              </Box>
+            ) : (
+              <Text wrap="truncate-end">
+                <Text dimColor>{head.lead}</Text>
+                <Text weight="bold">{head.title}</Text>
+                <Text dimColor>
+                  {head.gap}
+                  {head.count}
+                </Text>
               </Text>
-            </Text>
+            )}
             {shown.map(t => row(t, GROUP_INDENT))}
           </Box>
         )

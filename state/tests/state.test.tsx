@@ -1191,3 +1191,12 @@ test('rate-limit failures, compactions and warm model switches toast', async ($,
   expect(toasts).toContain('Context compacted: 150.0k → 30.0k')
   expect(toasts).toContain('Model switched Opus 5.5 → Sonnet 5.5: cache rewrite about $0.42')
 })
+
+test('an idle band draws no row for a running call: no blank line under its rows', async ($, on) => {
+  stub(on)
+  await $.session.start(START)
+  const ui = await $.ui.mount({ plugin: 'state', surface: 'terminal', ...BAND })
+  expect(await ui.find({ key: 'copy-id' })).toBeDefined()
+  // `text` matches a part of a node's text: the blank row is the one Text that is a space and nothing else.
+  expect((await ui.findAll({ type: 'Text' })).filter(n => (n as { text?: string }).text === ' ')).toEqual([])
+})

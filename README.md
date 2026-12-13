@@ -51,6 +51,8 @@ The branch and status refresh at session start, after the main session's Bash, E
 
 The session id ends the usage row (limits and cost), at its right end; with no usage row it ends the top line. Below 100 band columns it shows only its first 8 characters; pressing it still copies the full id.
 
+While a tool or advisor call runs, a row under the tallies names the newest call (`◐ Bash: <target>`, with `+N` for the others in flight). With no call running that row is not drawn, so the band is one row shorter while idle.
+
 | Option | Default | Effect |
 | :-- | :-- | :-- |
 | `per_model_limits` | off | Also shows per-model weekly limits, read every few minutes from the `https://api.anthropic.com/api/oauth/usage` endpoint with your Claude Code login. claude.ai subscriptions only. |
@@ -109,7 +111,7 @@ The `card` tool creates or updates a card, and `status: done` closes it. Its des
 
 Opening a card:
 
-- `card {slug, open: true}` turns each unchecked checkbox item (`- [ ]`, `* [ ]`, `1. [ ]`) in the card body into a task; other fields are ignored on that call.
+- `card {slug, open: true}` turns each unchecked checkbox item (`- [ ]`, `* [ ]`, `1. [ ]`) in the card body into a task. With `title`, `next`, `body` or another field to write in the same call, the card is created or updated first and then opened, so a list of steps becomes a card and its tasks in one call; a card written that way with no checkbox item stays written and the answer says it was not opened. `open: true` with `status: done` is refused.
 - Items are found by structure only; frontmatter, fenced code, plain bullets and empty boxes are not items. A fenced code block closes only on the same fence character with a run at least as long, so checklist lines inside a fence (a longer fence holding a shorter one included) get no id.
 - Open appends ` <!-- tN -->` to each item lacking an id; existing ids are kept and an id is never reused for a card file, across sessions (the highest id handed out is remembered in the mod's store), so reordering or inserting lines by hand keeps each task paired with its item.
 - Opening again adds nothing; items added since get tasks. The answer reads `Opened <abs path>: N tasks created (#…), K already in the list, M already checked.` Open also checks the box of every completed card task of that card whose item still reads unchecked; this repairs a box write that was refused or gave up, and also re-checks a box unchecked by hand while its task stays completed. When that re-checks R boxes, the answer ends with `, R boxes re-checked` (`1 box re-checked` for one); nothing is appended when none was.
@@ -117,15 +119,15 @@ Opening a card:
 
 Card tasks and the file:
 
-- Completing a card task writes `x` in its box; moving it off completed writes a space; in progress and delete write nothing. In-progress state and agent ownership are drawn in the pane only, never written to the file.
+- A card task's state is written in its box: `~` while in progress (`- [~]`), `x` when completed, a space when it goes back to pending. This covers a task an agent claims with `#N` (in progress at its spawn, completed at its report) with no task call from the model. Deleting an in-progress task clears its box; deleting any other leaves the box as it reads. A `[~]` item counts as unchecked: the next open makes a task of it and the counts leave it out. A session that ends with a task in progress leaves its `~` in the file. Agent ownership is drawn in the pane only.
 - Only that one character changes; a version conflict (a hand edit or a second session) is re-read and re-applied up to 3 times. In a non-interactive session a task completion is answered at once and the session's exit waits for the checkbox write, up to the engine's cap; in an interactive session a task call waits on its checkbox write for at most 2 s.
 - A `card` update that passes a new `body` keeps the `<!-- tN -->` id of every item it repeats verbatim (whitespace-insensitive); a reworded item gets a new id and a new task on the next open.
 - A missing item id, or a closed or moved card file: the task still completes and the file is left alone.
 - The file is never read back into task state: a second session checking a box does not complete the first session's task; only the group header count follows the file.
 
-In the pane, card tasks draw first, grouped under `▾ <title>  checked/total` (count from the card file), indented two cells; tasks without a card follow. The header row is not selectable and does not fold; j/k walk card tasks, then the others. Under `[open]` a group with no visible task draws no header. A card closed while its tasks remain shows its slug and the session's own count.
+In the pane, card tasks draw first, grouped under `▾ <title>  checked/total` (count from the card file), indented two cells; tasks without a card follow. The header row is not selectable and does not fold; j/k walk card tasks, then the others. Pressing the title on a header copies the card file's absolute path. Under `[open]` a group with no visible task draws no header. A card closed while its tasks remain shows its slug and the session's own count.
 
-A read-only Handoff section sits between Task and Prompt: rule `── Handoff N ──`, one row per open or hold card, `●` when this session opened it, then title, age in days, status; most recently changed first. It has no selection or keys; wheel scroll only. With no open card it shows the rule `── Handoff 0 ──` and `No open cards.`
+A Handoff section sits between Task and Prompt: rule `── Handoff N ──`, one row per open or hold card, `●` when this session opened it, then title, age in days, status; most recently changed first. Pressing a card's title copies its file's absolute path to the clipboard and says so in a toast. It has no selection or keys; wheel scroll only. With no open card it shows the rule `── Handoff 0 ──` and `No open cards.`
 
 Handoff takes at most a quarter of the pane's rows and shows `N more below`; a pane too short drops the Prompt section first, then Handoff. The section refreshes at session start, on a cwd change, when the session turns idle or waiting, and after this session's card write, close, open or box check. The refresh after a state change runs in the background and never holds a turn. Session start and a cwd change do not wait on the section's git probe; the section fills in when the probe lands. When that probe times out, the section re-reads the last known workspace.
 

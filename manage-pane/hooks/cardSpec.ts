@@ -42,7 +42,7 @@ export const CARD_TOOLS = [
         body: { type: 'string', description: 'Markdown, in order: current state (done, uncommitted), decisions and why, next steps as `- [ ]` items, gotchas that cost time, how to verify.' },
         doc: { type: 'string', description: '~-prefixed path of a detailed doc; "" clears it.' },
         slug: { type: 'string', description: 'An existing slug updates or closes that card; a new one (a-z, 0-9, -) names the card being created.' },
-        open: { type: 'boolean', description: 'true with `slug`: each unchecked `- [ ]` body item becomes a task; other fields are ignored.' },
+        open: { type: 'boolean', description: 'true with `slug`: each unchecked `- [ ]` body item becomes a task; other fields are written first.' },
       },
     },
   },

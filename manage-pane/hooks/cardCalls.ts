@@ -5,7 +5,7 @@ import type { HandoffCard } from '../types'
 import { moveInto, retireDoc } from './cardClosing'
 import { QUEUED, serially } from './cardQueue'
 import { reloadCards, reloadShown } from './cardView'
-import { carryIds, type CheckMark, lastIdOf, type OpenedCard, setChecked, withIds } from './checklist'
+import { carryIds, type CheckMark, lastIdOf, type OpenedCard, setBox, withIds } from './checklist'
 import {
   absDir,
   asStatus,
@@ -251,7 +251,7 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
   const slug = slugOf(card.file)
   const handle = all.some(c => c.file !== card.file && slugOf(c.file) === slug) ? card.file.replace(/\.md$/, '') : slug
   const done = `${found !== undefined ? 'Updated' : 'Created'} ${cardPath(absDir(root), card)}\nslug: ${handle}`
-  return { result: note === undefined ? done : `${done}\n${note}` }
+  return { result: note === undefined ? done : `${done}\n${note}`, slug: handle }
 }
 
 // A human or another session may edit the card between a read and its write: the write holds
@@ -319,7 +319,11 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
   return { deny: `card: ${shown} kept changing while it was read, likely in another session; nothing opened. Call it again.` }
 }
 
+const WRITES = FIELDS.filter(k => k !== 'slug')
+
 // The `card` tool: create, update, close or open one card, one call at a time (./cardQueue).
+// `open: true` beside a field to write does both in one turn of the queue: the card is written,
+// then opened. A card written but not openable is answered as written, with why it did not open.
 // An open's tasks are made after its turn of the card queue ends: a task call holding the task
 // queue may be waiting on this one to check a box.
 export async function cardCall($: EngineInterface, tool: string, e: CardInput, next: Budgeted, unfold: Unfold) {
@@ -334,12 +338,23 @@ export async function cardCall($: EngineInterface, tool: string, e: CardInput, n
       if (isAborted() || (next?.budget?.remainingMs ?? 1) <= 0 || waited >= hookLimit - QUEUE_MARGIN_MS) return { deny: QUEUED }
       if (e.tool_use_id !== undefined) begun.add(e.tool_use_id)
       if (e.open !== undefined && typeof e.open !== 'boolean') return { deny: 'card: open must be true or false.' }
-      return e.open === true ? openBody($, tool, e, () => late() || isAborted(), unfold.taken) : cardBody($, tool, e, () => late() || isAborted())
+      const isLate = () => late() || isAborted()
+      if (e.open !== true) return cardBody($, tool, e, isLate)
+      if (!WRITES.some(k => e[k] !== undefined)) return openBody($, tool, e, isLate, unfold.taken)
+      if (e.status === 'done') return { deny: 'card: open cannot go with status done; no card changed.' }
+      const wrote = await cardBody($, tool, e, isLate)
+      if (!('slug' in wrote)) return wrote
+      const then = await openBody($, tool, { ...e, slug: wrote.slug }, isLate, unfold.taken)
+      return 'deny' in then ? { result: `${wrote.result}\nNot opened: ${then.deny}` } : { ...then, wrote: wrote.result }
     })
     const opened = 'opened' in ran ? ran.opened : undefined
-    if (opened === undefined) return ran as { deny: string } | { result: string }
+    if (opened === undefined) {
+      const said = ran as { deny?: string; result?: string }
+      return said.deny !== undefined ? { deny: said.deny } : { result: said.result ?? '' }
+    }
+    const wrote = 'wrote' in ran ? `${ran.wrote}\n` : ''
     return await unfold.tasks(opened, startedAt).then(
-      result => ({ result }),
+      result => ({ result: wrote + result }),
       () => ({ deny: `card: ${opened.path} is open but its tasks could not be listed. Call it again.` }),
     )
   } finally {
@@ -352,7 +367,7 @@ export async function cardCall($: EngineInterface, tool: string, e: CardInput, n
 async function writeMark($: EngineInterface, m: CheckMark, late: () => boolean): Promise<'none' | 'written' | 'left'> {
   for (let i = 0; i < WRITE_TRIES; i++) {
     const raw = await readRaw($, m.path)
-    const text = raw === undefined ? undefined : setChecked(raw.text, m.item, m.isChecked)
+    const text = raw === undefined ? undefined : setBox(raw.text, m.item, m.box)
     if (raw === undefined || text === undefined || text === raw.text) return 'none'
     if (late() || writing.has(m.path)) return 'left'
     writing.add(m.path)
