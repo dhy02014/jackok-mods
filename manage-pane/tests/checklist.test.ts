@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { PaneTask } from '../types'
-import { checkCounts, checklist, checkMarks, itemIdsOf, openedText, setChecked, unfoldPlan, withIds } from '../hooks/checklist'
+import { carryIds, checkCounts, checklist, checkMarks, itemIdsOf, openedText, setChecked, unfoldPlan, withIds } from '../hooks/checklist'
 
 const FILE = [
   '---',
@@ -118,4 +118,28 @@ test('unfoldPlan makes a task of each unchecked item that has none yet: a second
   expect(itemIdsOf([...held, task('9', 'pending', 't9', '/other/handoff/c.md')], card.path)).toEqual(['t1', 't3'])
   expect(openedText(card, [{ id: '4' }, { id: '5' }], { kept: 0, checked: 1 })).toBe('Opened /r/handoff/c.md: 2 tasks created (#4, #5), 1 already checked.')
   expect(openedText(card, [], { kept: 2, checked: 1 })).toBe('Opened /r/handoff/c.md: no new tasks, 2 already in the list, 1 already checked.')
+})
+
+test('a longer fence holds a shorter one as text: an item inside the sample is none and gains no id', () => {
+  const inside = ['````md', '```', '- [ ] inside code', '```', '~~~', '- [ ] still inside', '````'].join('\n')
+  const body = `- [ ] outside\n${inside}\n- [ ] after\n`
+  expect(checklist(body, false).map(x => x.text)).toEqual(['outside', 'after'])
+  expect(withIds(body).text).toBe(`- [ ] outside <!-- t1 -->\n${inside}\n- [ ] after <!-- t2 -->\n`)
+  // A run of the other character, a shorter run, or a run with text after it closes nothing.
+  expect(checklist('~~~~\n````\n~~~\n~~~~ x\n- [ ] in\n~~~~~  \n- [ ] out\n', false).map(x => x.text)).toEqual(['out'])
+  // A fence indented under a list item still opens and closes.
+  expect(checklist('- [ ] a\n    ```\n    - [ ] sample\n    ```\n- [ ] b\n', false).map(x => x.text)).toEqual(['a', 'b'])
+})
+
+test('carryIds puts back the id of each item a rewritten body repeats, once each, and changes no other byte', () => {
+  const prev = '- [ ] first  step <!-- t1 -->\n- [x] second <!-- t2 -->\n- [ ] twin <!-- t3 -->\n- [ ] twin <!-- t4 -->\n- [ ] no id yet\n'
+  // Whitespace runs read alike; a reworded item and one the old body gave no id get none.
+  const next = '## Left\n\n- [ ] first step\n- [x] second, reworded\n- [ ] twin\n- [ ] twin\n- [ ] twin\n- [ ] no id yet\r\n'
+  expect(carryIds(prev, next)).toBe(
+    '## Left\n\n- [ ] first step <!-- t1 -->\n- [x] second, reworded\n- [ ] twin <!-- t3 -->\n- [ ] twin <!-- t4 -->\n- [ ] twin\n- [ ] no id yet\r\n',
+  )
+  // An id the new body already carries is not given to a second line.
+  expect(carryIds('- [ ] a <!-- t1 -->\n', '- [ ] a\n- [ ] moved <!-- t1 -->')).toBe('- [ ] a\n- [ ] moved <!-- t1 -->')
+  expect(carryIds('', '- [ ] a')).toBe('- [ ] a')
+  expect(carryIds('- [ ] a <!-- t1 -->', 'free text')).toBe('free text')
 })

@@ -271,6 +271,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `unfoldPlan` | manage-pane/hooks/checklist.ts:124 | README.md § manage-pane | tasks an open adds to the list |
 | `openedText` | manage-pane/hooks/checklist.ts:134 | — | card open result text |
 | `itemIdsOf` | manage-pane/hooks/checklist.ts:144 | — | item ids the session tasks hold for a card |
+| `carryIds` | manage-pane/hooks/checklist.ts:102 | README.md § manage-pane | item ids carried into a rewritten card body |
 | `OPENED_MARK` | manage-pane/hooks/handoffTree.tsx:10 | — | mark of a card opened in this session |
 | `paneCards` | manage-pane/hooks/handoffTree.tsx:13 | — | listed cards as pane cards |
 | `handoffRow` | manage-pane/hooks/handoffTree.tsx:25 | README.md § manage-pane | one Handoff row as plain text |

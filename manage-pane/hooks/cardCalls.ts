@@ -5,7 +5,7 @@ import type { HandoffCard } from '../types'
 import { moveInto, retireDoc } from './cardClosing'
 import { QUEUED, serially } from './cardQueue'
 import { reloadCards, reloadShown } from './cardView'
-import { type CheckMark, type OpenedCard, setChecked, withIds } from './checklist'
+import { carryIds, type CheckMark, type OpenedCard, setChecked, withIds } from './checklist'
 import {
   absDir,
   asStatus,
@@ -185,7 +185,8 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
       status: asStatus(e.status) ?? found.status,
       ...(keptSummary !== undefined ? { summary: keptSummary } : {}),
       ...(keptDoc !== undefined ? { doc: keptDoc } : {}),
-      body: body ?? found.body,
+      // A body rewritten without its id comments keeps the ids of the items it repeats.
+      body: body === undefined ? found.body : carryIds(found.body, body),
     }
   } else {
     if (!isGit && isNoProject(root, home)) {
@@ -261,6 +262,16 @@ const WRITE_TRIES = 3
 // file, and the tasks made of an opened card (the text the model reads back).
 export type Unfold = { taken: (path: string) => Promise<readonly string[]>; tasks: (card: OpenedCard) => Promise<string> }
 
+// The highest item id ever handed out for a card file, in `$.store` by the file's path: a line
+// removed from the card takes its id out of the text, and a task of another session may still
+// hold it. 0 when the store has none or cannot be read: ids then count on from the text alone.
+const IDS_PREFIX = 'card-ids:'
+
+async function idMark($: EngineInterface, path: string) {
+  const v = await $.store.get(`${IDS_PREFIX}${path}`).catch(() => undefined)
+  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : 0
+}
+
 // card with `open: true`: every checklist item of the card gets an id in the file, and the
 // card comes back for the task list to unfold. A card with no item is left as it is.
 async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: () => boolean, taken: Unfold['taken']) {
@@ -280,7 +291,8 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
   for (let i = 0; i < WRITE_TRIES; i++) {
     const raw = await readRaw($, path)
     if (raw === undefined) return { deny: `card: ${shown} could not be read again; nothing opened. Call it again.` }
-    const ided = withIds(raw.text, await taken(path))
+    const mark = await idMark($, path)
+    const ided = withIds(raw.text, [...(await taken(path)), ...(mark > 0 ? [`t${mark}`] : [])])
     if (ided.items.length === 0) {
       return { deny: `card: ${shown} has no checklist items; nothing opened. Write its steps as \`- [ ]\` items in the body to make it openable.` }
     }
@@ -296,6 +308,8 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
       if (!wrote.isSet) continue
       await reloadCards($, root).catch(ignore)
     }
+    const top = Math.max(0, ...ided.items.map(x => Number(x.id?.slice(1) ?? 0)))
+    if (top > mark) await $.store.set(`${IDS_PREFIX}${path}`, top).catch(ignore)
     await remember($, e.tool_use_id, cardLines(card, t.rowOpened))
     return { opened: { path, slug: slugOf(card.file), title: card.title, items: ided.items } satisfies OpenedCard }
   }
@@ -330,30 +344,39 @@ export async function cardCall($: EngineInterface, tool: string, e: CardInput, n
   }
 }
 
+// One box: 'none' when its file or item id is gone or the box already reads so, 'left' when the
+// write was refused, failed or lost every try.
+async function writeMark($: EngineInterface, m: CheckMark, late: () => boolean): Promise<'none' | 'written' | 'left'> {
+  for (let i = 0; i < WRITE_TRIES; i++) {
+    const raw = await readRaw($, m.path)
+    const text = raw === undefined ? undefined : setChecked(raw.text, m.item, m.isChecked)
+    if (raw === undefined || text === undefined || text === raw.text) return 'none'
+    if (late() || writing.has(m.path)) return 'left'
+    writing.add(m.path)
+    const wrote = await $.fs
+      .write(m.path, text, { ifVersion: raw.version })
+      .catch(() => undefined)
+      .finally(() => writing.delete(m.path))
+    if (wrote === undefined) return 'left'
+    if (wrote.isSet) return 'written'
+  }
+  return 'left'
+}
+
 // Each box checked or cleared in its card file, that one character and nothing else, in a turn
-// of the card queue. A file or an item id that is gone is left alone.
-export async function checkCards($: EngineInterface, marks: readonly CheckMark[], limitMs: number) {
+// of the card queue. A file or an item id that is gone is left alone. Returns the marks it could
+// not write; nothing retries them but the card's next open (`unfold` in ./register.tsx).
+export async function checkCards($: EngineInterface, marks: readonly CheckMark[], limitMs: number): Promise<CheckMark[]> {
   return serially($, limitMs, async late => {
+    const left: CheckMark[] = []
     let isWritten = false
     for (const m of marks) {
-      for (let i = 0; i < WRITE_TRIES; i++) {
-        const raw = await readRaw($, m.path)
-        const text = raw === undefined ? undefined : setChecked(raw.text, m.item, m.isChecked)
-        if (raw === undefined || text === undefined || text === raw.text) break
-        if (late() || writing.has(m.path)) return
-        writing.add(m.path)
-        const wrote = await $.fs
-          .write(m.path, text, { ifVersion: raw.version })
-          .catch(() => undefined)
-          .finally(() => writing.delete(m.path))
-        if (wrote === undefined) break
-        if (wrote.isSet) {
-          isWritten = true
-          break
-        }
-      }
+      const did = late() ? 'left' : await writeMark($, m, late)
+      if (did === 'left') left.push(m)
+      isWritten ||= did === 'written'
     }
-    if (isWritten) await reloadShown($).catch(ignore)
+    if (isWritten && !late()) await reloadShown($).catch(ignore)
+    return left
   })
 }
 

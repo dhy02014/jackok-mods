@@ -63,6 +63,8 @@ export const stub = (
     language?: string
     // 'closed': every write under handoff/closed/ fails, as in a folder that cannot be created.
     fail?: 'closed' | 'rename'
+    // What `$.store` holds before the session starts.
+    store?: Record<string, unknown>
   } = {},
 ) => {
   // Each `$.clock.after` the mod schedules, recorded on its way to the mock clock (a name
@@ -84,7 +86,7 @@ export const stub = (
   let held: { ms: number; files: Map<string, string> } | undefined
   const holdNextList = (ms: number) => (held = { ms, files: new Map(files) })
   mock.env(on, o.env ?? { HOME })
-  mock.store(on)
+  mock.store(on, o.store ?? {})
   if (o.language !== undefined) on('settings.read', () => ({ value: { language: o.language } }))
   const check = o.check ?? 'ask'
   const files = new Map(Object.entries(o.files ?? {}))

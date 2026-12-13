@@ -17,7 +17,7 @@ type Found = ChecklistItem & {
 
 const ITEM = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])\][ \t]+(.*)$/
 const ID = /[ \t]*<!--[ \t]*(t\d+)[ \t]*-->[ \t]*$/
-const FENCE = /^[ \t]*(```|~~~)/
+const FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/
 
 // Where a card file's body starts: past its frontmatter, when the file opens with one.
 const bodyStart = (text: string) => {
@@ -25,19 +25,23 @@ const bodyStart = (text: string) => {
   return m === null ? 0 : m[0].length
 }
 
-// A line inside a fenced code block is no item.
+// A line inside a fenced code block is no item. A fence closes only on a run of its own
+// character at least as long as the one that opened it, with nothing after it, so a longer
+// fence holds a shorter one as text.
 const find = (text: string, isFile: boolean): Found[] => {
   const out: Found[] = []
   let at = isFile ? bodyStart(text) : 0
-  let fence: string | undefined
+  let fence: { ch: string; length: number } | undefined
   while (at <= text.length) {
     const nl = text.indexOf('\n', at)
     const stop = nl === -1 ? text.length : nl
     const end = stop > at && text[stop - 1] === '\r' ? stop - 1 : stop
     const line = text.slice(at, end)
-    const f = FENCE.exec(line)?.[1]
-    if (f !== undefined && (fence === undefined || fence === f)) fence = fence === undefined ? f : undefined
-    else if (fence === undefined) {
+    const f = FENCE.exec(line)
+    if (fence !== undefined) {
+      if (f !== null && f[1]![0] === fence.ch && f[1]!.length >= fence.length && f[2]!.trim() === '') fence = undefined
+    } else if (f !== null) fence = { ch: f[1]![0]!, length: f[1]!.length }
+    else {
       const m = ITEM.exec(line)
       if (m !== null) {
         const id = ID.exec(m[3]!)
@@ -92,6 +96,27 @@ export const withIds = (text: string, taken: readonly string[] = []) => {
   let out = text
   for (const e of edits.reverse()) out = `${out.slice(0, e.from)} <!-- ${e.id} -->${out.slice(e.to)}`
   return { text: out, items: items.map(plain) }
+}
+
+// A card body rewritten without its id comments, with the ids of `prev` put back: each item of
+// `next` lacking one takes the id of the first item of `prev` not yet taken whose text reads the
+// same (runs of whitespace alike). A reworded item gets none, so the next open gives it a new one.
+export const carryIds = (prev: string, next: string) => {
+  const flat = (s: string) => s.replace(/\s+/g, ' ')
+  const items = find(next, false)
+  const used = new Set(items.flatMap(x => (x.id === undefined ? [] : [x.id])))
+  const old = find(prev, false)
+  const edits: { at: number; id: string }[] = []
+  for (const x of items) {
+    if (x.id !== undefined) continue
+    const from = old.find(y => y.id !== undefined && !used.has(y.id) && flat(y.text) === flat(x.text))
+    if (from?.id === undefined) continue
+    used.add(from.id)
+    edits.push({ at: x.end, id: from.id })
+  }
+  let out = next
+  for (const e of edits.reverse()) out = `${out.slice(0, e.at)} <!-- ${e.id} -->${out.slice(e.at)}`
+  return out
 }
 
 // The file text with item `id`'s box checked or cleared: that one character and nothing else.

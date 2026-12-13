@@ -467,13 +467,17 @@ const reopen = ($: EngineInterface, agentId: string, limitMs?: number) =>
 
 // An opened card's unchecked items as tasks, one per item that has none yet, in a turn of the
 // task queue; returns what the model reads.
+// A completed task whose box still reads unchecked (its write was refused or gave up) is checked now.
 const unfold = ($: EngineInterface, card: OpenedCard, limitMs?: number) =>
-  serial($, async () => {
+  thenMarks($, serial($, async () => {
     await restore($).catch(ignore)
-    const plan = unfoldPlan(own(await read($, board), await sessionId($)).tasks, card)
+    const tasks = own(await read($, board), await sessionId($)).tasks
+    const unchecked = new Set(card.items.flatMap(x => (x.isChecked || x.id === undefined ? [] : [x.id])))
+    marksDue.push(...tasks.flatMap(x => (x.card?.path === card.path && x.status === 'completed' && unchecked.has(x.card.item) ? [{ path: card.path, item: x.card.item, isChecked: true }] : [])))
+    const plan = unfoldPlan(tasks, card)
     const made = plan.add.length === 0 ? [] : await addTasks($, plan.add)
     return openedText(card, made, plan)
-  }, limitMs)
+  }, limitMs), limitMs)
 
 // ---- subagents' isolation ----
 

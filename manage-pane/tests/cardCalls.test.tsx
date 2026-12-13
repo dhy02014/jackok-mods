@@ -531,3 +531,63 @@ test('two sessions of one project open the same card on a first run: the ids are
   await $.session.start(START_IN_MAIN)
   expect(said(await $.tool.call({ tool: TASKS }))).toBe('#2 [pending] third step\n(1 completed, not listed)')
 })
+
+test('an update whose body repeats an item without its id comment keeps that id and its task; a reworded item gets a new id and a task', async ($, on) => {
+  const { files } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', body: '- [ ] 첫 단계\n- [ ] third step, reworded' }))).toMatch(/^Updated/)
+  expect(files.get(PLAN)).toContain('- [ ] 첫 단계 <!-- t8 -->\n- [ ] third step, reworded')
+  expect(files.get(PLAN)).not.toContain('t7')
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 1 task created (#3), 1 already in the list.`)
+  // Past t9 too, the id of the checked line the new body dropped.
+  expect(files.get(PLAN)).toContain('- [ ] 첫 단계 <!-- t8 -->\n- [ ] third step, reworded <!-- t10 -->')
+})
+
+const THREE = '- [ ] one\n- [ ] two\n- [ ] three\n'
+
+test('an item id is never handed out twice for a card, across sessions: a stale task of another session checks no newer item', async ($, on) => {
+  const { files, session } = stub(on, { files: { [PLAN]: HEAD + THREE } })
+  await $.session.start(START_IN_MAIN)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3).`)
+  // The first session ends; a person replaces the t3 line, so t3 is in no text any more.
+  files.set(PLAN, files.get(PLAN)!.replace('- [ ] three <!-- t3 -->', '- [ ] new'))
+  session.id = 'sid-2'
+  await $.session.start(START_IN_MAIN)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3).`)
+  const reopened = files.get(PLAN)!
+  expect(reopened).toContain('- [ ] new <!-- t4 -->')
+  // The first session resumes and completes its task of the line that is gone.
+  session.id = 'sid-1'
+  await $.session.start(START_IN_MAIN)
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '3', status: 'completed' }))).toBe('Updated task #3 status')
+  expect(files.get(PLAN)).toBe(reopened)
+})
+
+test('a store value for a card that is no id count is ignored: the open numbers from the text', async ($, on) => {
+  const { files } = stub(on, { files: { [PLAN]: HEAD + THREE }, store: { [`card-ids:${PLAN}`]: { junk: true } } })
+  await $.session.start(START_IN_MAIN)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3).`)
+  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
+})
+
+test('a count the store holds for a card is where its new ids go on from', async ($, on) => {
+  const { files } = stub(on, { files: { [PLAN]: HEAD + THREE }, store: { [`card-ids:${PLAN}`]: 50 } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t51 -->\n- [ ] two <!-- t52 -->\n- [ ] three <!-- t53 -->\n')
+})
+
+test('a box write the file system refuses leaves the file as it was; opening the card again checks the box', async ($, on) => {
+  const { files, race } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  const opened = files.get(PLAN)!
+  race.at = () => {
+    throw new Error('EACCES: permission denied')
+  }
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status')
+  expect(files.get(PLAN)).toBe(opened)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: no new tasks, 2 already in the list, 1 already checked.`)
+  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계'))
+})
