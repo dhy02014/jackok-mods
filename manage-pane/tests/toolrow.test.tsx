@@ -219,10 +219,13 @@ test('updatedLines takes the subject the patch set, else the written task, else 
   const was = new Map([['1', 'Was'], ['3', 'Gone']])
   const p = (id: string, subject?: string) => ({ id, subject, status: 'completed' as const, addBlockedBy: [] })
   expect(updatedLines([p('1', 'Set'), p('1'), p('3'), p('9')], written, was)).toEqual(['#1 ✓ Set', '#1 ✓ Written', '#3 ✓ Gone', '#9 ✓ '])
+  // A task the call started by itself follows, in progress.
+  expect(updatedLines([p('1')], written, was, ['2'])).toEqual(['#1 ✓ Written', '#2 ◐ Other'])
 })
 
 test('updatedText names the fields changed, or (no changes)', () => {
   expect(updatedText([{ id: '1', fields: ['status', 'owner'] }, { id: '2', fields: [] }])).toBe('Updated task #1 status, owner\nUpdated task #2 (no changes)')
+  expect(updatedText([{ id: '1', fields: ['status'] }], ['2'])).toBe('Updated task #1 status\nStarted task #2 automatically.')
 })
 
 test('askLine draws the task line above what it is given', () => {

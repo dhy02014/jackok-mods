@@ -17,7 +17,7 @@ import { interactive, setInteractive } from './session'
 import { asStored, BOARDS_KEPT, merged, MERGE_TRIES, STORE_PREFIX, type Stored, stamped, type Write } from './store'
 import { EN } from './strings'
 import type { AppliedMany, Patch } from './tasks'
-import { applyPatches, EMPTY, listText, own, taskKey } from './tasks'
+import { applyPatches, EMPTY, listText, nextStarts, own, taskKey } from './tasks'
 import { askLine, createdLines, createLines, summary, updatedLines, updatedText, withText } from './toolrow'
 import { toolsFor } from './tools'
 import { homeOf } from './workspace'
@@ -459,7 +459,10 @@ const unfold = async ($: EngineInterface, card: OpenedCard, limitMs?: number, st
       const unchecked = new Set(card.items.flatMap(x => (x.isChecked || x.id === undefined ? [] : [x.id])))
       repairs.push(...tasks.flatMap(x => (x.card?.path === card.path && x.status === 'completed' && unchecked.has(x.card.item) ? [{ path: card.path, item: x.card.item, box: 'x' as const }] : [])))
       const plan = unfoldPlan(tasks, card)
-      return { made: plan.add.length === 0 ? [] : await addTasks($, plan.add), plan }
+      const made = plan.add.length === 0 ? [] : await addTasks($, plan.add)
+      // The task the open started reads `~` in its box, as a task_update would have set it.
+      marksDue.push(...checkMarks(statusById([]), made))
+      return { made, plan }
     }, limitMs)
   } finally {
     written = await flushMarks($, limitMs, startedAt, repairs)
@@ -856,13 +859,23 @@ export const register: Register = (on, options) => {
     const was = new Map<string, string>()
     let before = statusById([])
     let prior: readonly PaneTask[] = []
+    // The next task of a card one of whose tasks this call completed starts in the same write (`nextStarts`).
+    let started: string[] = []
     const local = await update($, board, b => {
       const cur = own(b, sid)
       before = statusById(cur.tasks)
       prior = cur.tasks
       for (const x of cur.tasks) was.set(x.id, x.subject)
       applied = applyPatches(cur.tasks, patches)
-      return applied.error !== undefined ? b : { ...cur, tasks: applied.tasks }
+      started = []
+      if (applied.error !== undefined) return b
+      const starts = nextStarts(before, applied.tasks, new Set(patches.flatMap(p => (p.status === undefined ? [] : [p.id]))))
+      const more = starts.length === 0 ? undefined : applyPatches(applied.tasks, starts.map(id => patchOf(id, { status: 'in_progress' })))
+      if (more !== undefined && more.error === undefined) {
+        applied = { ...applied, tasks: more.tasks, touched: [...new Set([...applied.touched, ...more.touched])] }
+        started = starts
+      }
+      return { ...cur, tasks: applied.tasks }
     })
     const done = applied as AppliedMany
     if (done.error !== undefined) return { deny: done.error }
@@ -871,9 +884,9 @@ export const register: Register = (on, options) => {
     marksDue.push(...checkMarks(before, changed, prior.filter(x => done.removed.includes(x.id))))
     await syncBlink($).catch(ignore)
     const isLiveTask = (id: string) => written.tasks.find(x => x.id === id)?.status === 'in_progress'
-    follow($, done.results.filter(r => r.fields.includes('status') && isLiveTask(r.id)).at(-1)?.id)
-    await remember($, e.tool_use_id, updatedLines(patches, written.tasks, was))
-    return { result: updatedText(done.results) }
+    follow($, [...done.results.filter(r => r.fields.includes('status')).map(r => r.id), ...started].filter(isLiveTask).at(-1))
+    await remember($, e.tool_use_id, updatedLines(patches, written.tasks, was, started))
+    return { result: updatedText(done.results, started) }
     }), next?.budget?.ms), next?.budget?.ms, startedAt)
   }).catch(failedOrQueued)
 

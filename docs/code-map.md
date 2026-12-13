@@ -149,15 +149,15 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `Draw` | manage-pane/hooks/tasks.tsx:176 | — | render primitives type |
 | `taskKey` | manage-pane/hooks/tasks.tsx:179 | — | task render key builder |
 | `doneFilter` | manage-pane/hooks/tasks.tsx:183 | — | completed task filter |
-| `tasksTree` | manage-pane/hooks/tasks.tsx:232 | — | task list tree render |
+| `tasksTree` | manage-pane/hooks/tasks.tsx:249 | — | task list tree render |
 | `summary` | manage-pane/hooks/toolrow.tsx:32 | — | tool call summary builder |
 | `createLines` | manage-pane/hooks/toolrow.tsx:47 | README.md § manage-pane | created task lines formatter |
 | `updateLines` | manage-pane/hooks/toolrow.tsx:51 | — | updated task lines formatter |
-| `updatedLines` | manage-pane/hooks/toolrow.tsx:56 | — | updated task row lines builder |
-| `updatedText` | manage-pane/hooks/toolrow.tsx:66 | — | task_update result text |
-| `withText` | manage-pane/hooks/toolrow.tsx:75 | — | tool output text attacher |
-| `createdLines` | manage-pane/hooks/toolrow.tsx:94 | — | created lines output parser |
-| `askLine` | manage-pane/hooks/toolrow.tsx:106 | — | task line above a permission prompt |
+| `updatedLines` | manage-pane/hooks/toolrow.tsx:57 | — | updated task row lines builder |
+| `updatedText` | manage-pane/hooks/toolrow.tsx:69 | — | task_update result text |
+| `withText` | manage-pane/hooks/toolrow.tsx:78 | — | tool output text attacher |
+| `createdLines` | manage-pane/hooks/toolrow.tsx:97 | — | created lines output parser |
+| `askLine` | manage-pane/hooks/toolrow.tsx:109 | — | task line above a permission prompt |
 | `toolsFor` | manage-pane/hooks/tools.ts:25 | README.md § manage-pane | task tool list selector |
 | `TOOLS` | manage-pane/hooks/tools.ts:38 | README.md § manage-pane | task tool definitions |
 | `cardRowLines` | manage-pane/hooks/cardCalls.ts:74 | — | kept result lines of a card call |
@@ -263,19 +263,20 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `sameJson` | state/hooks/derive.ts:19 | — | structural equality by JSON comparison |
 | `mergePulled` | state/hooks/derive.ts:22 | — | merges a pulled snapshot into the current one |
 | `parseGitStatus` | state/hooks/derive.ts:30 | README.md § state | parses git status output into HUD git state |
-| `ChecklistItem` | manage-pane/hooks/checklist.ts:9 | — | one checklist item of a card |
-| `checklist` | manage-pane/hooks/checklist.ts:71 | README.md § manage-pane | checkbox items of a card text |
-| `checkCounts` | manage-pane/hooks/checklist.ts:73 | — | checked and total boxes of a card body |
-| `withIds` | manage-pane/hooks/checklist.ts:86 | README.md § manage-pane | assigns item ids in a card text |
-| `BoxMark` | manage-pane/hooks/checklist.ts:127 | — | what a box reads |
-| `setBox` | manage-pane/hooks/checklist.ts:132 | README.md § manage-pane | sets one item box in a card text |
-| `CheckMark` | manage-pane/hooks/checklist.ts:142 | — | one box to write |
-| `checkMarks` | manage-pane/hooks/checklist.ts:152 | README.md § manage-pane | boxes a task write changes |
-| `OpenedCard` | manage-pane/hooks/checklist.ts:158 | — | an opened card as the task list takes it |
-| `unfoldPlan` | manage-pane/hooks/checklist.ts:163 | README.md § manage-pane | tasks an open adds to the list |
-| `openedText` | manage-pane/hooks/checklist.ts:174 | — | card open result text |
-| `itemIdsOf` | manage-pane/hooks/checklist.ts:185 | — | item ids the session tasks hold for a card |
-| `carryIds` | manage-pane/hooks/checklist.ts:108 | README.md § manage-pane | item ids carried into a rewritten card body |
+| `ChecklistItem` | manage-pane/hooks/checklist.ts:10 | — | one checklist item of a card |
+| `checklist` | manage-pane/hooks/checklist.ts:72 | README.md § manage-pane | checkbox items of a card text |
+| `checkCounts` | manage-pane/hooks/checklist.ts:74 | — | checked and total boxes of a card body |
+| `withIds` | manage-pane/hooks/checklist.ts:87 | README.md § manage-pane | assigns item ids in a card text |
+| `BoxMark` | manage-pane/hooks/checklist.ts:128 | — | what a box reads |
+| `relink` | manage-pane/hooks/checklist.ts:133 | README.md § manage-pane | puts a lost item id back by the item's text |
+| `setBox` | manage-pane/hooks/checklist.ts:148 | README.md § manage-pane | sets one item box in a card text |
+| `CheckMark` | manage-pane/hooks/checklist.ts:162 | — | one box to write |
+| `checkMarks` | manage-pane/hooks/checklist.ts:173 | README.md § manage-pane | boxes a task write changes |
+| `OpenedCard` | manage-pane/hooks/checklist.ts:179 | — | an opened card as the task list takes it |
+| `unfoldPlan` | manage-pane/hooks/checklist.ts:185 | README.md § manage-pane | tasks an open adds to the list |
+| `openedText` | manage-pane/hooks/checklist.ts:202 | — | card open result text |
+| `itemIdsOf` | manage-pane/hooks/checklist.ts:214 | — | item ids the session tasks hold for a card |
+| `carryIds` | manage-pane/hooks/checklist.ts:109 | README.md § manage-pane | item ids carried into a rewritten card body |
 | `OPENED_MARK` | manage-pane/hooks/handoffTree.tsx:12 | — | mark of a card opened in this session |
 | `paneCards` | manage-pane/hooks/handoffTree.tsx:15 | — | listed cards as pane cards |
 | `handoffRow` | manage-pane/hooks/handoffTree.tsx:27 | README.md § manage-pane | one Handoff row as plain text |
@@ -292,12 +293,14 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `checkCards` | manage-pane/hooks/cardCalls.ts:393 | README.md § manage-pane | writes task check marks into card files |
 | `setInteractive` | manage-pane/hooks/session.ts:6 | — | sets whether the session is interactive |
 | `interactive` | manage-pane/hooks/session.ts:10 | — | whether the session is interactive |
-| `lastIdOf` | manage-pane/hooks/checklist.ts:79 | — | highest number among item ids |
+| `lastIdOf` | manage-pane/hooks/checklist.ts:80 | — | highest number among item ids |
 | `readRaw` | manage-pane/hooks/workspace.ts:81 | — | card file text with its version |
 | `headFit` | manage-pane/hooks/strings.ts:72 | — | cell-width cut keeping the start |
 | `grouped` | manage-pane/hooks/tasks.tsx:199 | — | tasks grouped by card |
 | `drawnOrder` | manage-pane/hooks/tasks.tsx:207 | — | tasks in drawn order |
-| `GROUP_INDENT` | manage-pane/hooks/tasks.tsx:212 | — | indent of a card task row |
-| `groupHeader` | manage-pane/hooks/tasks.tsx:217 | README.md § manage-pane | card group header as plain text |
-| `groupKey` | manage-pane/hooks/tasks.tsx:224 | — | card group element key |
-| `copyGroupKey` | manage-pane/hooks/tasks.tsx:225 | — | key of a group header copy button |
+| `nextStarts` | manage-pane/hooks/tasks.tsx:216 | README.md § manage-pane | card tasks a task write starts by itself |
+| `startedLine` | manage-pane/hooks/tasks.tsx:227 | — | result line for a task started by the mod |
+| `GROUP_INDENT` | manage-pane/hooks/tasks.tsx:229 | — | indent of a card task row |
+| `groupHeader` | manage-pane/hooks/tasks.tsx:234 | README.md § manage-pane | card group header as plain text |
+| `groupKey` | manage-pane/hooks/tasks.tsx:241 | — | card group element key |
+| `copyGroupKey` | manage-pane/hooks/tasks.tsx:242 | — | key of a group header copy button |

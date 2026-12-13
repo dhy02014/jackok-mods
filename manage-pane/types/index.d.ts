@@ -20,8 +20,8 @@ export type PaneTask = {
   card?: PaneTaskCard
 }
 
-/** A task's place in a handoff card: the card file (absolute), its slug, and the item's id in the file. */
-export type PaneTaskCard = { path: string; slug: string; item: string }
+/** A task's place in a handoff card: the card file (absolute), its slug, the item's id in the file, and the item's text when the task was made (absent on a task stored before it was kept). */
+export type PaneTaskCard = { path: string; slug: string; item: string; text?: string }
 
 /** An owner's run frozen on a completed task: its agent type and how long it ran. */
 export type PaneOwnerRun = { type: string; ms: number; model?: string; effort?: string }

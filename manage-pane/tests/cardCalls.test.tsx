@@ -392,10 +392,11 @@ const START_IN_MAIN = { cwd: MAIN, surface: 'terminal', isInteractive: true } as
 test('open gives each item lacking one an id, keeps the ids there, and makes a task of every unchecked item; a second open changes nothing', async ($, on) => {
   const { files } = stub(on, { files: { [PLAN]: HEAD + BODY } })
   await $.session.start(START_IN_MAIN)
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 2 tasks created (#1, #2), 1 already checked.`)
-  const opened = HEAD + BODY.replace('- [ ] 첫 단계', '- [ ] 첫 단계 <!-- t8 -->').replace('- [x] 끝난 단계', '- [x] 끝난 단계 <!-- t9 -->')
+  // No task was in progress: the first one made starts, its box reading `~`.
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 2 tasks created (#1, #2), 1 already checked. Started task #1 automatically.`)
+  const opened = HEAD + BODY.replace('- [ ] 첫 단계', '- [~] 첫 단계 <!-- t8 -->').replace('- [x] 끝난 단계', '- [x] 끝난 단계 <!-- t9 -->')
   expect(files.get(PLAN)).toBe(opened)
-  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [pending] 첫 단계\n#2 [pending] third step')
+  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [in_progress] 첫 단계\n#2 [pending] third step')
   // Idempotent: no duplicate task, not one byte of the file changed.
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: no new tasks, 2 already in the list, 1 already checked.`)
   expect(files.get(PLAN)).toBe(opened)
@@ -403,9 +404,10 @@ test('open gives each item lacking one an id, keeps the ids there, and makes a t
   const lines = opened.split('\n')
   const at = lines.findIndex(l => l.includes('t8'))
   files.set(PLAN, [...lines.slice(0, at), '- [ ] added by hand', lines[at + 2]!, lines[at]!, lines[at + 1]!, ...lines.slice(at + 3)].join('\n'))
+  // Task #1 is in progress: the open starts none.
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 1 task created (#3), 2 already in the list, 1 already checked.`)
-  expect(files.get(PLAN)).toContain('- [ ] added by hand <!-- t10 -->\n* [ ] third step <!-- t7 -->\n- [ ] 첫 단계 <!-- t8 -->')
-  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [pending] 첫 단계\n#2 [pending] third step\n#3 [pending] added by hand')
+  expect(files.get(PLAN)).toContain('- [ ] added by hand <!-- t10 -->\n* [ ] third step <!-- t7 -->\n- [~] 첫 단계 <!-- t8 -->')
+  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [in_progress] 첫 단계\n#2 [pending] third step\n#3 [pending] added by hand')
 })
 
 test('open on a card with no checklist item changes nothing and says how to make it openable, naming no convention', async ($, on) => {
@@ -427,12 +429,16 @@ test('a card task writes its state in its box: ~ in progress, x completed, a spa
   const { files } = stub(on, { files: { [PLAN]: HEAD + BODY } })
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  const opened = files.get(PLAN)!
+  // The open started #1: its box already reads `~`.
+  const opened = files.get(PLAN)!.replace('- [~] 첫 단계', '- [ ] 첫 단계')
+  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [~] 첫 단계'))
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'in_progress', owner: 'someone' })
   expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [~] 첫 단계'))
+  // Completing #1 starts #2, the card's next task, in the same write.
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
-  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계'))
+  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계').replace('* [ ] third step', '* [~] third step'))
   expect(files.get(PLAN)!.length).toBe(opened.length)
+  // A task the same call put back to pending is not started.
   await $.tool.call({ tool: UPDATE, updates: [{ taskId: '2', status: 'completed' }, { taskId: '1', status: 'pending' }] })
   expect(files.get(PLAN)).toBe(opened.replace('* [ ] third step', '* [x] third step'))
   // A deleted completed task leaves its box as it reads.
@@ -449,7 +455,7 @@ test('an x a person wrote in a box stays when this session starts or deletes tha
   const { files, put } = stub(on, { files: { [PLAN]: HEAD + BODY } })
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  const byHand = files.get(PLAN)!.replace('- [ ] 첫 단계', '- [x] 첫 단계')
+  const byHand = files.get(PLAN)!.replace('- [~] 첫 단계', '- [x] 첫 단계')
   put(PLAN, byHand)
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'in_progress' })
   expect(files.get(PLAN)).toBe(byHand)
@@ -476,10 +482,10 @@ test('open: true beside fields to write creates the card and opens it in one cal
   await $.session.start(START_IN_MAIN)
   const path = `${CARDS}/2026-10-11-plan.md`
   expect(said(await $.tool.call({ tool: WRITE, title: 'Plan', next: 'start', slug: 'plan', body: '- [ ] one\n- [ ] two', open: true }))).toBe(
-    `Created ${path}\nslug: plan\nOpened ${path}: 2 tasks created (#1, #2).`,
+    `Created ${path}\nslug: plan\nOpened ${path}: 2 tasks created (#1, #2). Started task #1 automatically.`,
   )
-  expect(files.get(path)).toContain('- [ ] one <!-- t1 -->\n- [ ] two <!-- t2 -->')
-  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [pending] one\n#2 [pending] two')
+  expect(files.get(path)).toContain('- [~] one <!-- t1 -->\n- [ ] two <!-- t2 -->')
+  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [in_progress] one\n#2 [pending] two')
   // An update with open: the new item is written, then becomes a task.
   expect(said(await $.tool.call({ tool: WRITE, slug: 'plan', body: '- [ ] one\n- [ ] two\n- [ ] three', open: true }))).toBe(
     `Updated ${path}\nslug: plan\nOpened ${path}: 1 task created (#3), 2 already in the list.`,
@@ -511,7 +517,7 @@ test('a box write that loses to another edit of the card reads the file again an
   const theirs = opened.replace('메모: 자유 서술은 그대로 둔다.', '메모: 사람이 방금 고친 줄.')
   race.at = path => put(path, theirs)
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
-  expect(files.get(PLAN)).toBe(theirs.replace('- [ ] 첫 단계', '- [x] 첫 단계'))
+  expect(files.get(PLAN)).toBe(theirs.replace('- [~] 첫 단계', '- [x] 첫 단계').replace('* [ ] third step', '* [~] third step'))
 })
 
 test('an open that loses to another edit of the card assigns its ids in the newer text', async ($, on) => {
@@ -519,18 +525,19 @@ test('an open that loses to another edit of the card assigns its ids in the newe
   await $.session.start(START_IN_MAIN)
   const theirs = HEAD + BODY + '- [ ] 다른 세션이 더한 일\n'
   race.at = path => put(path, theirs)
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3), 1 already checked.`)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3), 1 already checked. Started task #1 automatically.`)
   expect(files.get(PLAN)).toContain('- [ ] 다른 세션이 더한 일 <!-- t10 -->')
 })
 
-test('a card task whose item id is gone from the file, or whose file is gone, still completes and the file is left alone', async ($, on) => {
+test('a card task whose item id is gone from the file and whose text no item reads, or whose file is gone, still completes and its box is left alone', async ($, on) => {
   const { files } = stub(on, { files: { [PLAN]: HEAD + BODY } })
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  const edited = files.get(PLAN)!.replace(' <!-- t8 -->', '')
+  const edited = files.get(PLAN)!.replace('- [~] 첫 단계 <!-- t8 -->', '- [~] 첫 단계, reworded')
   files.set(PLAN, edited)
-  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status')
-  expect(files.get(PLAN)).toBe(edited)
+  // Only the started #2's box is written.
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status\nStarted task #2 automatically.')
+  expect(files.get(PLAN)).toBe(edited.replace('* [ ] third step', '* [~] third step'))
   // The card closed meanwhile: its file moved, nothing is written back at the old path.
   await $.tool.call({ tool: WRITE, slug: 'merge', status: 'done' })
   expect(said(await $.tool.call({ tool: UPDATE, taskId: '2', status: 'completed' }))).toBe('Updated task #2 status')
@@ -549,8 +556,9 @@ test('an open and a task_update fired side by side both end with no clock tick: 
     $.tool.call({ tool: WRITE, slug: 'other', open: true }),
     $.tool.call({ tool: UPDATE, taskId: '2', status: 'completed' }),
   ])
-  expect(said(updated)).toBe('Updated task #1 status')
-  expect(said(opened)).toBe(`Opened ${CARDS}/2026-10-09-other.md: 1 task created (#3).`)
+  expect(said(updated)).toBe('Updated task #1 status\nStarted task #2 automatically.')
+  // Whether #3 starts depends on whether #2 is still in progress when the open makes it.
+  expect(said(opened)).toMatch(/^Opened \S+\/2026-10-09-other\.md: 1 task created \(#3\)\.( Started task #3 automatically\.)?$/)
   expect(files.get(PLAN)).toContain('- [x] 첫 단계 <!-- t8 -->')
   expect(files.get(PLAN)).toContain('* [x] third step <!-- t7 -->')
   expect(afters.length).toBeGreaterThan(0)
@@ -566,7 +574,7 @@ test('a permission rule that denies card refuses an open too: no id is written',
 test('native Windows: a card opens and its box is checked under USERPROFILE, no process but git', async ($, on) => {
   const { files, runs } = stub(on, { env: { USERPROFILE: 'C:\\Users\\u' }, cwd: 'C:\\Users\\u\\proj', files: { '/Users/u/proj/handoff/2026-10-10-merge.md': HEAD + BODY } })
   await $.session.start({ cwd: 'C:\\Users\\u\\proj', surface: 'terminal', isInteractive: true })
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe('Opened C:/Users/u/proj/handoff/2026-10-10-merge.md: 2 tasks created (#1, #2), 1 already checked.')
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe('Opened C:/Users/u/proj/handoff/2026-10-10-merge.md: 2 tasks created (#1, #2), 1 already checked. Started task #1 automatically.')
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
   expect(files.get('/Users/u/proj/handoff/2026-10-10-merge.md')).toContain('- [x] 첫 단계 <!-- t8 -->')
   expect(onlyGit(runs)).toBe(true)
@@ -578,20 +586,21 @@ test('two sessions of one project open the same card on a first run: the ids are
   const { files, session } = stub(on, { files: { [PLAN]: HEAD + BODY } })
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  const opened = files.get(PLAN)!
+  const opened = files.get(PLAN)!.replace('- [~] 첫 단계', '- [ ] 첫 단계')
+  // Completing #1 starts #2 here.
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
   session.id = 'sid-2'
   await $.session.start(START_IN_MAIN)
   // The second session finds the ids there and the first item checked: one task, numbered from 1 in its own list.
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 1 task created (#1), 2 already checked.`)
-  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계'))
-  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [pending] third step')
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 1 task created (#1), 2 already checked. Started task #1 automatically.`)
+  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계').replace('* [ ] third step', '* [~] third step'))
+  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [in_progress] third step')
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
   expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계').replace('* [ ] third step', '* [x] third step'))
   // The first session's list is its own: the other's task and write changed nothing in it.
   session.id = 'sid-1'
   await $.session.start(START_IN_MAIN)
-  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#2 [pending] third step\n(1 completed, not listed)')
+  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#2 [in_progress] third step\n(1 completed, not listed)')
 })
 
 test('an update whose body repeats an item without its id comment keeps that id and its task; a reworded item gets a new id and a task', async ($, on) => {
@@ -611,12 +620,12 @@ const THREE = '- [ ] one\n- [ ] two\n- [ ] three\n'
 test('an item id is never handed out twice for a card, across sessions: a stale task of another session checks no newer item', async ($, on) => {
   const { files, session } = stub(on, { files: { [PLAN]: HEAD + THREE } })
   await $.session.start(START_IN_MAIN)
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3).`)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3). Started task #1 automatically.`)
   // The first session ends; a person replaces the t3 line, so t3 is in no text any more.
   files.set(PLAN, files.get(PLAN)!.replace('- [ ] three <!-- t3 -->', '- [ ] new'))
   session.id = 'sid-2'
   await $.session.start(START_IN_MAIN)
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3).`)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3). Started task #1 automatically.`)
   const reopened = files.get(PLAN)!
   expect(reopened).toContain('- [ ] new <!-- t4 -->')
   // The first session resumes and completes its task of the line that is gone.
@@ -629,15 +638,15 @@ test('an item id is never handed out twice for a card, across sessions: a stale 
 test('a store value for a card that is no id count is ignored: the open numbers from the text', async ($, on) => {
   const { files } = stub(on, { files: { [PLAN]: HEAD + THREE }, store: { [`card-ids:${PLAN}`]: { junk: true } } })
   await $.session.start(START_IN_MAIN)
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3).`)
-  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3). Started task #1 automatically.`)
+  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
 })
 
 test('a count the store holds for a card is where its new ids go on from', async ($, on) => {
   const { files } = stub(on, { files: { [PLAN]: HEAD + THREE }, store: { [`card-ids:${PLAN}`]: 50 } })
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t51 -->\n- [ ] two <!-- t52 -->\n- [ ] three <!-- t53 -->\n')
+  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t51 -->\n- [ ] two <!-- t52 -->\n- [ ] three <!-- t53 -->\n')
 })
 
 test('a box write the file system refuses leaves the file as it was; opening the card again checks the box', async ($, on) => {
@@ -648,11 +657,13 @@ test('a box write the file system refuses leaves the file as it was; opening the
   race.at = () => {
     throw new Error('EACCES: permission denied')
   }
-  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status')
-  expect(files.get(PLAN)).toBe(opened)
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status\nStarted task #2 automatically.')
+  // The refused box reads as it did; the started #2's box, written after the refusal, took its `~`.
+  const after = opened.replace('* [ ] third step', '* [~] third step')
+  expect(files.get(PLAN)).toBe(after)
   // The answer says a box was checked that the call was not asked about.
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: no new tasks, 2 already in the list, 1 already checked, 1 box re-checked.`)
-  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계'))
+  expect(files.get(PLAN)).toBe(after.replace('- [~] 첫 단계', '- [x] 첫 단계'))
   // Nothing left to repair: the answer is the plain one.
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: no new tasks, 1 already in the list, 2 already checked.`)
 })
@@ -662,20 +673,20 @@ test('an id a task of the session holds is counted into the stored mark of its c
   const { files, session } = stub(on, { files: { [PLAN]: HEAD + '- [ ] one <!-- t1 -->\n' }, store: { 'board:sid-1': { at: 1, lastId: 1, tasks: [held] } } })
   await $.session.start(START_IN_MAIN)
   // Every item has its id already: the open writes no id, and still records t7 as handed out.
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 1 task created (#2).`)
-  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t1 -->\n')
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 1 task created (#2). Started task #2 automatically.`)
+  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t1 -->\n')
   files.set(PLAN, HEAD + '- [ ] one <!-- t1 -->\n- [ ] new\n')
   session.id = 'sid-2'
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t1 -->\n- [ ] new <!-- t8 -->\n')
+  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t1 -->\n- [ ] new <!-- t8 -->\n')
 })
 
 test('a stored count too large to count on from is ignored: each new item still gets an id of its own', async ($, on) => {
   const { files } = stub(on, { files: { [PLAN]: HEAD + THREE }, store: { [`card-ids:${PLAN}`]: 2 ** 53 } })
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
+  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
 })
 
 test('a non-interactive session answers a card task at once while its box write hangs: the write is handed to the exit, no timer', async ($, on) => {
@@ -684,7 +695,7 @@ test('a non-interactive session answers a card task at once while its box write 
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
   const opened = files.get(PLAN)
   writeHang.isOn = true
-  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status')
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status\nStarted task #2 automatically.')
   expect(files.get(PLAN)).toBe(opened)
   expect(waits).toContain('card checkbox write')
   expect(afters).toEqual([])
@@ -703,7 +714,7 @@ test('an interactive session holds a card task’s answer on a box write that ha
   expect(answer).toBeUndefined()
   await clock.advance(1)
   await call
-  expect(answer).toBe('Updated task #1 status')
+  expect(answer).toBe('Updated task #1 status\nStarted task #2 automatically.')
 })
 
 // The test host gives every tool call the engine's 40 s hook limit (no test sets another), so
@@ -713,6 +724,8 @@ test('a card task call that waited in the task queue holds its answer on a hung 
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
   await clock.settle()
+  // The open's own box write asked for its 2 s wait: only what comes after counts here.
+  const seen = afters.length
   // An earlier call holds the task queue: its session id answers 38.5 s later.
   idHang.ms = 38_500
   const earlier = $.tool.call({ tool: TASKS })
@@ -723,11 +736,58 @@ test('a card task call that waited in the task queue holds its answer on a hung 
   await clock.advance(38_500)
   await earlier
   await clock.settle()
-  const asked = afters.map(a => (a as { ms?: number }).ms)
+  const asked = afters.slice(seen).map(a => (a as { ms?: number }).ms)
   expect(asked).toContain(500)
   expect(asked).not.toContain(2000)
   expect(answer).toBeUndefined()
   await clock.advance(500)
   await call
-  expect(answer).toBe('Updated task #1 status')
+  expect(answer).toBe('Updated task #1 status\nStarted task #2 automatically.')
+})
+
+// ---- the next task of a card starts by itself ----
+
+test('completing a card task starts the card’s next pending task in the same write, says so, and a task it waits on holds it back', async ($, on) => {
+  const { files } = stub(on, { files: { [PLAN]: HEAD + THREE } })
+  await $.session.start(START_IN_MAIN)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3). Started task #1 automatically.`)
+  // #2 waits on #3: completing #1 skips it.
+  await $.tool.call({ tool: UPDATE, taskId: '2', addBlockedBy: ['3'] })
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status\nStarted task #3 automatically.')
+  expect(files.get(PLAN)).toBe(HEAD + '- [x] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [~] three <!-- t3 -->\n')
+  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#2 [pending] two [blocked by #3]\n#3 [in_progress] three\n(1 completed, not listed)')
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '3', status: 'completed' }))).toBe('Updated task #3 status\nStarted task #2 automatically.')
+  // The card's last task: nothing left to start.
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '2', status: 'completed' }))).toBe('Updated task #2 status')
+  expect(files.get(PLAN)).toBe(HEAD + '- [x] one <!-- t1 -->\n- [x] two <!-- t2 -->\n- [x] three <!-- t3 -->\n')
+})
+
+test('nothing starts by itself while another task of the card is in progress, for a task no card holds, or at an open while any task is in progress', async ($, on) => {
+  const CREATE = 'mcp__manage-pane__task_create'
+  const { files } = stub(on, { files: { [PLAN]: HEAD + THREE } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: CREATE, subject: 'loose', status: 'in_progress' })
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#2, #3, #4).`)
+  // The loose task completes: no card task starts.
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status')
+  expect(said(await $.tool.call({ tool: TASKS }))).toBe('#2 [pending] one\n#3 [pending] two\n#4 [pending] three\n(1 completed, not listed)')
+  // Two of the card in progress: completing one starts nothing.
+  await $.tool.call({ tool: UPDATE, updates: [{ taskId: '2', status: 'in_progress' }, { taskId: '3', status: 'in_progress' }] })
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '2', status: 'completed' }))).toBe('Updated task #2 status')
+  expect(files.get(PLAN)).toBe(HEAD + '- [x] one <!-- t1 -->\n- [~] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
+})
+
+test('an item whose id comment an edit outside the card tool dropped is found again by its text: the comment comes back with the box', async ($, on) => {
+  const { files } = stub(on, { files: { [PLAN]: HEAD + THREE } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  // Both comments of the boxes this completion writes are gone, and a line was added.
+  files.set(PLAN, HEAD + '- [~] one\n- [ ] added\n- [ ] two\n- [ ] three <!-- t3 -->\n')
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status\nStarted task #2 automatically.')
+  expect(files.get(PLAN)).toBe(HEAD + '- [x] one <!-- t1 -->\n- [ ] added\n- [~] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
+  // Two lines read the same: the box is not guessed, nothing is written.
+  files.set(PLAN, HEAD + '- [x] one <!-- t1 -->\n- [~] two\n- [ ] two\n- [ ] three <!-- t3 -->\n')
+  const twins = files.get(PLAN)
+  expect(said(await $.tool.call({ tool: UPDATE, taskId: '2', status: 'completed' }))).toBe('Updated task #2 status\nStarted task #3 automatically.')
+  expect(files.get(PLAN)).toBe(twins!.replace('- [ ] three', '- [~] three'))
 })

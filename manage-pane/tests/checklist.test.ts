@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { PaneTask } from '../types'
-import { carryIds, checkCounts, checklist, checkMarks, itemIdsOf, openedText, setBox, unfoldPlan, withIds } from '../hooks/checklist'
+import { carryIds, checkCounts, checklist, checkMarks, itemIdsOf, openedText, relink, setBox, unfoldPlan, withIds } from '../hooks/checklist'
 
 const FILE = [
   '---',
@@ -137,10 +137,13 @@ test('checkMarks names a box for each card task whose state moved: x completed, 
 test('unfoldPlan makes a task of each unchecked item that has none yet: a second open adds nothing, a new item adds one', () => {
   const card = { path: '/r/handoff/c.md', slug: 'c', title: 'C', items: [{ id: 't1', text: 'one  two', isChecked: false }, { id: 't2', text: 'done', isChecked: true }, { id: 't3', text: 'three', isChecked: false }] }
   const first = unfoldPlan([task('1', 'pending', 't1', '/other/handoff/c.md')], card)
+  // No task in progress: the first one added starts. Each records its item's text as written.
   expect(first.add).toEqual([
-    { subject: 'one two', fields: {}, card: { path: '/r/handoff/c.md', slug: 'c', item: 't1' } },
-    { subject: 'three', fields: {}, card: { path: '/r/handoff/c.md', slug: 'c', item: 't3' } },
+    { subject: 'one two', fields: { status: 'in_progress' }, card: { path: '/r/handoff/c.md', slug: 'c', item: 't1', text: 'one  two' } },
+    { subject: 'three', fields: {}, card: { path: '/r/handoff/c.md', slug: 'c', item: 't3', text: 'three' } },
   ])
+  // A task in progress anywhere in the list: none starts.
+  expect(unfoldPlan([task('1', 'in_progress')], card).add.map(x => x.fields)).toEqual([{}, {}])
   expect(first).toMatchObject({ kept: 0, checked: 1 })
   // A task of any status holds its item, completed included.
   const held = [task('2', 'completed', 't1'), task('3', 'pending', 't3')]
@@ -148,6 +151,9 @@ test('unfoldPlan makes a task of each unchecked item that has none yet: a second
   expect(itemIdsOf([...held, task('9', 'pending', 't9', '/other/handoff/c.md')], card.path)).toEqual(['t1', 't3'])
   expect(openedText(card, [{ id: '4' }, { id: '5' }], { kept: 0, checked: 1 })).toBe('Opened /r/handoff/c.md: 2 tasks created (#4, #5), 1 already checked.')
   expect(openedText(card, [], { kept: 2, checked: 1 })).toBe('Opened /r/handoff/c.md: no new tasks, 2 already in the list, 1 already checked.')
+  expect(openedText(card, [{ id: '4', status: 'in_progress' }, { id: '5', status: 'pending' }], { kept: 0, checked: 1 }, 1)).toBe(
+    'Opened /r/handoff/c.md: 2 tasks created (#4, #5), 1 already checked, 1 box re-checked. Started task #4 automatically.',
+  )
 })
 
 test('a longer fence holds a shorter one as text: an item inside the sample is none and gains no id', () => {
@@ -192,4 +198,25 @@ test('openedText counts the boxes an open checked again, after everything else i
   expect(openedText(card, [], { kept: 2, checked: 1 }, 0)).toBe(openedText(card, [], { kept: 2, checked: 1 }))
   expect(openedText(card, [], { kept: 2, checked: 1 }, 1)).toBe('Opened /r/handoff/c.md: no new tasks, 2 already in the list, 1 already checked, 1 box re-checked.')
   expect(openedText(card, [{ id: '4' }], { kept: 0, checked: 0 }, 2)).toBe('Opened /r/handoff/c.md: 1 task created (#4), 2 boxes re-checked.')
+})
+
+test('relink puts a lost id back on the one item without an id whose text reads the same; none, or two, and nothing is written', () => {
+  const text = '---\nt: x\n---\n- [ ] first  step\n- [x] done <!-- t2 -->\n- [ ] twin\n- [ ] twin\n'
+  expect(relink(text, 't1', 'first  step')).toBe(text.replace('- [ ] first  step', '- [ ] first  step <!-- t1 -->'))
+  // Verbatim: a whitespace or wording change is no match.
+  expect(relink(text, 't1', 'first step')).toBeUndefined()
+  expect(relink(text, 't1', 'first step, reworded')).toBeUndefined()
+  // Two items read the same: never guessed.
+  expect(relink(text, 't5', 'twin')).toBeUndefined()
+  // An item that carries another id is not taken; an id still in the text is not linked twice.
+  expect(relink(text, 't7', 'done')).toBeUndefined()
+  expect(relink(text, 't2', 'twin')).toBeUndefined()
+  // setBox with the item's text re-links, then sets the box; the comment comes back even when the box already reads so.
+  expect(setBox(text, 't1', 'x', undefined, 'first  step')).toBe(text.replace('- [ ] first  step', '- [x] first  step <!-- t1 -->'))
+  expect(setBox(text, 't1', ' ', '~', 'first  step')).toBe(text.replace('- [ ] first  step', '- [ ] first  step <!-- t1 -->'))
+  expect(setBox(text, 't1', 'x', undefined, 'nothing like it')).toBeUndefined()
+  expect(setBox(text, 't1', 'x')).toBeUndefined()
+  // checkMarks carries the recorded text to the write.
+  const held: PaneTask = { ...task('1', 'completed', 't1'), card: { path: '/r/handoff/c.md', slug: 'c', item: 't1', text: 'first  step' } }
+  expect(checkMarks(new Map([['1', 'in_progress']]), [held])).toEqual([{ path: '/r/handoff/c.md', item: 't1', box: 'x', text: 'first  step' }])
 })

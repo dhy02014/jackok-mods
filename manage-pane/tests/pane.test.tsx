@@ -310,7 +310,7 @@ test('at 44 columns a pane too short drops the Prompt section first, then Handof
     'Task 0/2',
     '──────────────────────────── 1 more below ──',
     '▾ 핸드오프를 pane으로 합치는 작업 마무…  2/4',
-    '  ○ #1 체크리스트를 Task로 펼치기',
+    '  ◐ #1 체크리스트를 Task로 펼치기',
     '── Handoff 3 ─────────────── 2 more below ──',
     '● 핸드오프를 pane으로 합치는 작업 …  0d hold',
   ])
@@ -319,7 +319,7 @@ test('at 44 columns a pane too short drops the Prompt section first, then Handof
     'Task 0/2',
     '──────────────────────────── 1 more below ──',
     '▾ 핸드오프를 pane으로 합치는 작업 마무…  2/4',
-    '  ○ #1 체크리스트를 Task로 펼치기',
+    '  ◐ #1 체크리스트를 Task로 펼치기',
   ])
   // Twelve rows: a quarter is three, so Handoff shows its rule and two of its three cards.
   const twelve = await shown(12)

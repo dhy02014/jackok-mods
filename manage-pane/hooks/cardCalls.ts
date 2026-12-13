@@ -372,7 +372,7 @@ export async function cardCall($: EngineInterface, tool: string, e: CardInput, n
 async function writeMark($: EngineInterface, m: CheckMark, late: () => boolean): Promise<'none' | 'written' | 'left'> {
   for (let i = 0; i < WRITE_TRIES; i++) {
     const raw = await readRaw($, m.path)
-    const text = raw === undefined ? undefined : setBox(raw.text, m.item, m.box, m.from)
+    const text = raw === undefined ? undefined : setBox(raw.text, m.item, m.box, m.from, m.text)
     if (raw === undefined || text === undefined || text === raw.text) return 'none'
     if (late() || writing.has(m.path)) return 'left'
     writing.add(m.path)

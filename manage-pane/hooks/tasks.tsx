@@ -38,8 +38,8 @@ const asRun = (v: unknown): PaneOwnerRun | undefined => {
 
 const asCard = (v: unknown): PaneTaskCard | undefined => {
   const r = v as Record<string, unknown> | null | undefined
-  const [path, slug, item] = [str(r?.path), str(r?.slug), str(r?.item)]
-  return path === undefined || slug === undefined || item === undefined ? undefined : { path, slug, item }
+  const [path, slug, item, text] = [str(r?.path), str(r?.slug), str(r?.item), str(r?.text)]
+  return path === undefined || slug === undefined || item === undefined ? undefined : { path, slug, item, ...(text !== undefined ? { text } : {}) }
 }
 
 // A task as read back from `$.store`; undefined for anything that is not one. Ids are decimal:
@@ -208,6 +208,23 @@ export const drawnOrder = (list: readonly PaneTask[]) => {
   const g = grouped(list)
   return [...g.groups.flatMap(x => x.tasks), ...g.loose]
 }
+
+// The tasks a task write starts by itself: for each card one of whose tasks the write completed
+// (`before`: each task's status ahead of it), when no task of that card is in progress, its
+// first pending task in drawn order that waits on no open task and whose status the write did not
+// set itself (`named`: a task the call put back to pending stays so). A task no card holds never starts.
+export const nextStarts = (before: ReadonlyMap<string, PaneTaskStatus>, list: readonly PaneTask[], named: ReadonlySet<string> = new Set()) => {
+  const done = new Set(list.flatMap(x => (x.card !== undefined && x.status === 'completed' && before.get(x.id) !== 'completed' ? [x.card.path] : [])))
+  const open = new Set(list.filter(x => x.status !== 'completed').map(x => x.id))
+  return grouped(list).groups.flatMap(g => {
+    if (!done.has(g.path) || g.tasks.some(x => x.status === 'in_progress')) return []
+    const next = g.tasks.find(x => x.status === 'pending' && !named.has(x.id) && !x.blockedBy.some(b => open.has(b)))
+    return next === undefined ? [] : [next.id]
+  })
+}
+
+// The line a result gains for a task the mod started.
+export const startedLine = (id: string) => `Started task #${id} automatically.`
 
 export const GROUP_INDENT = 2
 

@@ -1,4 +1,5 @@
 import type { PaneTask, PaneTaskCard, PaneTaskStatus } from '../types'
+import { startedLine } from './tasks'
 
 // A card's checklist, pure: the markdown checkbox list items of its body (`- [ ] text`, `- [x] text`,
 // and `- [~] text` for one in progress, which counts as unchecked),
@@ -126,22 +127,41 @@ export const carryIds = (prev: string, next: string) => {
 // What a box reads: unchecked, in progress, checked.
 export type BoxMark = ' ' | '~' | 'x'
 
+// The file text with id `id` put back on the one item whose text reads `text` exactly (an edit
+// of the file that went around the card tool dropped its comment); undefined when an item still
+// carries the id, or when no item without an id, or more than one, reads so: a match is never guessed.
+export const relink = (body: string, id: string, text: string): string | undefined => {
+  const items = find(body, true)
+  if (items.some(y => y.id === id)) return undefined
+  const hits = items.filter(y => y.id === undefined && y.text === text)
+  if (hits.length !== 1) return undefined
+  const at = hits[0]!.end
+  return `${body.slice(0, at)} <!-- ${id} -->${body.slice(at)}`
+}
+
 // The file text with item `id`'s box set to `box`: that one character and nothing else.
 // The same text when the box already reads so, or when the box reads `x` and `from` says this
 // session expected something else (a person or another session checked it since); undefined when
-// no item carries the id. A `~` or a space found there is written over whatever `from` says: a
-// box write of this session's own may have been lost.
-export const setBox = (text: string, id: string, box: BoxMark, from?: BoxMark): string | undefined => {
+// no item carries the id and `itemText` (the item's text when its task was made) re-links none
+// (`relink`). A `~` or a space found there is written over whatever `from` says: a box write of
+// this session's own may have been lost.
+export const setBox = (text: string, id: string, box: BoxMark, from?: BoxMark, itemText?: string): string | undefined => {
   const x = find(text, true).find(y => y.id === id)
-  if (x === undefined) return undefined
+  if (x === undefined) {
+    const linked = itemText === undefined ? undefined : relink(text, id, itemText)
+    return linked === undefined ? undefined : setBox(linked, id, box, from)
+  }
   const now = text[x.mark]!.toLowerCase()
   if (now === box || (from !== undefined && from !== 'x' && now === 'x')) return text
   return `${text.slice(0, x.mark)}${box}${text.slice(x.mark + 1)}`
 }
 
 // One box to write: the card file, the item, and what it should read. `from`: what this session
-// last meant the box to read; an `x` it did not expect is left (`setBox`).
-export type CheckMark = { path: string; item: string; box: BoxMark; from?: BoxMark }
+// last meant the box to read; an `x` it did not expect is left (`setBox`). `text`: the item's
+// text when its task was made, which finds the item again when its id comment is gone.
+export type CheckMark = { path: string; item: string; box: BoxMark; from?: BoxMark; text?: string }
+
+const textOf = (card: PaneTaskCard) => (card.text !== undefined ? { text: card.text } : {})
 
 const boxOf = (status: PaneTaskStatus | undefined): BoxMark => (status === 'completed' ? 'x' : status === 'in_progress' ? '~' : ' ')
 
@@ -151,8 +171,8 @@ const boxOf = (status: PaneTaskStatus | undefined): BoxMark => (status === 'comp
 // box cleared; a deleted completed one keeps its `x`. Only a completion writes whatever the box
 // reads: a `~` or a space never replaces an `x` this session did not write.
 export const checkMarks = (before: ReadonlyMap<string, PaneTaskStatus>, changed: readonly PaneTask[], removed: readonly PaneTask[] = []): CheckMark[] => [
-  ...changed.flatMap(x => (x.card === undefined || boxOf(before.get(x.id)) === boxOf(x.status) ? [] : [{ path: x.card.path, item: x.card.item, box: boxOf(x.status), ...(x.status === 'completed' ? {} : { from: boxOf(before.get(x.id)) }) }])),
-  ...removed.flatMap(x => (x.card === undefined || x.status !== 'in_progress' ? [] : [{ path: x.card.path, item: x.card.item, box: ' ' as const, from: '~' as const }])),
+  ...changed.flatMap(x => (x.card === undefined || boxOf(before.get(x.id)) === boxOf(x.status) ? [] : [{ path: x.card.path, item: x.card.item, box: boxOf(x.status), ...(x.status === 'completed' ? {} : { from: boxOf(before.get(x.id)) }), ...textOf(x.card) }])),
+  ...removed.flatMap(x => (x.card === undefined || x.status !== 'in_progress' ? [] : [{ path: x.card.path, item: x.card.item, box: ' ' as const, from: '~' as const, ...textOf(x.card) }])),
 ]
 
 // An opened card as the task list takes it.
@@ -160,26 +180,34 @@ export type OpenedCard = { path: string; slug: string; title: string; items: Che
 
 // What opening adds to the session's list: one task per unchecked item that has none yet
 // (a task of any status, so a second open adds nothing). `kept` counts the unchecked items
-// that already had one, `checked` the items done.
+// that already had one, `checked` the items done. When no task of the list is in progress, the
+// first task added starts in progress. Each task records its item's text (`relink`).
 export const unfoldPlan = (tasks: readonly PaneTask[], card: OpenedCard) => {
   const has = new Set(tasks.flatMap(x => (x.card?.path === card.path ? [x.card.item] : [])))
   const open = card.items.filter((x): x is ChecklistItem & { id: string } => !x.isChecked && x.id !== undefined)
+  const isIdle = !tasks.some(x => x.status === 'in_progress')
   const add = open
     .filter(x => !has.has(x.id))
-    .map(x => ({ subject: x.text.replace(/\s+/g, ' '), fields: {}, card: { path: card.path, slug: card.slug, item: x.id } satisfies PaneTaskCard }))
+    .map((x, i) => ({
+      subject: x.text.replace(/\s+/g, ' '),
+      fields: i === 0 && isIdle ? { status: 'in_progress' } : {},
+      card: { path: card.path, slug: card.slug, item: x.id, text: x.text } satisfies PaneTaskCard,
+    }))
   return { add, kept: open.length - add.length, checked: card.items.filter(x => x.isChecked).length }
 }
 
 // What the model reads after an open.
 // `rechecked`: the boxes the open found unchecked under a completed task and checked again.
-export const openedText = (card: OpenedCard, made: readonly { id: string }[], plan: { kept: number; checked: number }, rechecked = 0) => {
+// A task the open made in progress is named last.
+export const openedText = (card: OpenedCard, made: readonly { id: string; status?: PaneTaskStatus }[], plan: { kept: number; checked: number }, rechecked = 0) => {
   const parts = [
     made.length === 0 ? 'no new tasks' : `${made.length} ${made.length === 1 ? 'task' : 'tasks'} created (#${made.map(x => x.id).join(', #')})`,
     ...(plan.kept > 0 ? [`${plan.kept} already in the list`] : []),
     ...(plan.checked > 0 ? [`${plan.checked} already checked`] : []),
     ...(rechecked > 0 ? [`${rechecked} ${rechecked === 1 ? 'box' : 'boxes'} re-checked`] : []),
   ]
-  return `Opened ${card.path}: ${parts.join(', ')}.`
+  const started = made.find(x => x.status === 'in_progress')
+  return `Opened ${card.path}: ${parts.join(', ')}.${started === undefined ? '' : ` ${startedLine(started.id)}`}`
 }
 
 // The item ids this session's tasks hold for the card at `path`.

@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { START, CREATE, UPDATE, LIST, stub, mountPane, said, created, agentStub, mountRows, done, spawn, opening, prompt, rows } from './helpers'
 import type { PaneTask } from '../types'
 import { cells } from '../hooks/strings'
-import { drawnOrder, grouped, groupHeader, groupKey } from '../hooks/tasks'
+import { drawnOrder, grouped, groupHeader, groupKey, nextStarts, startedLine } from '../hooks/tasks'
 
 test('task_create takes several tasks as `tasks`: numbered in order, all or nothing', async ($, on) => {
   const { json } = stub(on)
@@ -260,4 +260,25 @@ test('card tasks group under their card in list order, loose tasks after; the he
   const gone = groupHeader([mk('3', '/a', 'completed'), mk('6', '/a')], undefined, 44)
   expect([gone.title, gone.count]).toEqual(['a', '1/2'])
   expect(groupKey('/b')).toBe('pane-card:/b')
+})
+
+test('nextStarts picks, per card a write completed a task of, its first pending unblocked task in drawn order, unless one of that card is in progress', () => {
+  const mk = (id: string, status: PaneTask['status'], path?: string, blockedBy: string[] = []): PaneTask => ({ id, subject: `T${id}`, description: '', status, blocks: [], blockedBy, ...(path !== undefined ? { card: { path, slug: 'c', item: `t${id}` } } : {}) })
+  const before = (...pairs: [string, PaneTask['status']][]) => new Map(pairs)
+  // #1 just completed; #2 waits on #9, still open; #3 is next; the loose #4 and the other card's #5 are left.
+  const list = [mk('1', 'completed', '/a'), mk('4', 'pending'), mk('2', 'pending', '/a', ['9']), mk('9', 'pending'), mk('3', 'pending', '/a'), mk('5', 'pending', '/b')]
+  expect(nextStarts(before(['1', 'in_progress']), list)).toEqual(['3'])
+  // A blocker that is completed or gone blocks nothing.
+  expect(nextStarts(before(['1', 'in_progress']), list.map(x => (x.id === '9' ? { ...x, status: 'completed' as const } : x)))).toEqual(['2'])
+  expect(nextStarts(before(['1', 'in_progress']), list.filter(x => x.id !== '9'))).toEqual(['2'])
+  // Another task of the card in progress: nothing starts.
+  expect(nextStarts(before(['1', 'in_progress']), [...list, mk('6', 'in_progress', '/a')])).toEqual([])
+  // A task already completed before the write, or a loose task completed, starts nothing.
+  expect(nextStarts(before(['1', 'completed']), list)).toEqual([])
+  expect(nextStarts(before(['4', 'in_progress']), [mk('4', 'completed'), mk('7', 'pending')])).toEqual([])
+  // The card's last task: nothing left to start.
+  expect(nextStarts(before(['1', 'in_progress']), [mk('1', 'completed', '/a'), mk('8', 'completed', '/a')])).toEqual([])
+  // A task whose status the write set itself stays as set.
+  expect(nextStarts(before(['1', 'in_progress']), list, new Set(['3']))).toEqual([])
+  expect(startedLine('3')).toBe('Started task #3 automatically.')
 })

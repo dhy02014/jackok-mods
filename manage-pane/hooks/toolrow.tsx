@@ -2,7 +2,7 @@ import type { PaneTask } from '../types'
 import { idOf } from './input'
 import type { Strings } from './strings'
 import type { Draw, Patch } from './tasks'
-import { MARK, str } from './tasks'
+import { MARK, startedLine, str } from './tasks'
 
 // What this mod's task_create / task_update rows show in the transcript, from plain values
 // (no `$`): the header's count, and the result block's one-line-per-task text. The engine
@@ -52,19 +52,22 @@ export const updateLines = (rows: { id: string; status?: string; subject: string
   rows.map(r => `#${r.id} ${r.status === undefined ? '·' : (MARKS[r.status] ?? '·')} ${cap(r.subject)}`)
 
 // task_update's kept lines: each patch's id, the status it set and the task's subject — the one
-// it set, else as written, else as it was before the call (a deleted task).
-export const updatedLines = (patches: readonly Patch[], written: readonly PaneTask[], was: ReadonlyMap<string, string>) =>
-  updateLines(
-    patches.map(p => ({
+// it set, else as written, else as it was before the call (a deleted task) — then each task the
+// call started by itself (`started`), in progress.
+export const updatedLines = (patches: readonly Patch[], written: readonly PaneTask[], was: ReadonlyMap<string, string>, started: readonly string[] = []) =>
+  updateLines([
+    ...patches.map(p => ({
       id: p.id,
       status: p.status,
       subject: p.subject ?? written.find(x => x.id === p.id)?.subject ?? was.get(p.id) ?? '',
     })),
-  )
+    ...started.map(id => ({ id, status: 'in_progress', subject: written.find(x => x.id === id)?.subject ?? was.get(id) ?? '' })),
+  ])
 
-// task_update's result to the model: one line per patch applied, naming the fields it changed.
-export const updatedText = (results: readonly { id: string; fields: readonly string[] }[]) =>
-  results.map(r => `Updated task #${r.id} ${r.fields.length > 0 ? r.fields.join(', ') : '(no changes)'}`).join('\n')
+// task_update's result to the model: one line per patch applied, naming the fields it changed,
+// then one per task the call started by itself (`started`).
+export const updatedText = (results: readonly { id: string; fields: readonly string[] }[], started: readonly string[] = []) =>
+  [...results.map(r => `Updated task #${r.id} ${r.fields.length > 0 ? r.fields.join(', ') : '(no changes)'}`), ...started.map(startedLine)].join('\n')
 
 const isBlock = (b: unknown): b is { type: string; text: string } =>
   typeof b === 'object' && b !== null && (b as Item).type === 'text' && typeof (b as Item).text === 'string'
