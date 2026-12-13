@@ -110,15 +110,16 @@ The `card` tool creates or updates a card, and `status: done` closes it. Its des
 Opening a card:
 
 - `card {slug, open: true}` turns each unchecked checkbox item (`- [ ]`, `* [ ]`, `1. [ ]`) in the card body into a task; other fields are ignored on that call.
-- Items are found by structure only; frontmatter, fenced code, plain bullets and empty boxes are not items.
-- Open appends ` <!-- tN -->` to each item lacking an id; existing ids are kept and none is reused, so reordering or inserting lines by hand keeps each task paired with its item.
-- Opening again adds nothing; items added since get tasks. The answer reads `Opened <abs path>: N tasks created (#…), K already in the list, M already checked.`
+- Items are found by structure only; frontmatter, fenced code, plain bullets and empty boxes are not items. A fenced code block closes only on the same fence character with a run at least as long, so checklist lines inside a fence (a longer fence holding a shorter one included) get no id.
+- Open appends ` <!-- tN -->` to each item lacking an id; existing ids are kept and an id is never reused for a card file, across sessions (the highest id handed out is remembered in the mod's store), so reordering or inserting lines by hand keeps each task paired with its item.
+- Opening again adds nothing; items added since get tasks. The answer reads `Opened <abs path>: N tasks created (#…), K already in the list, M already checked.` Open also checks the box of every completed card task of that card whose item still reads unchecked; this repairs a box write that was refused or gave up, and also re-checks a box unchecked by hand while its task stays completed.
 - A card with no checkbox item is refused and left unchanged: ``card: <path> has no checklist items; nothing opened. Write its steps as `- [ ]` items in the body to make it openable.`` The mod never converts free text itself.
 
 Card tasks and the file:
 
 - Completing a card task writes `x` in its box; moving it off completed writes a space; in progress and delete write nothing. In-progress state and agent ownership are drawn in the pane only, never written to the file.
-- Only that one character changes; a version conflict (a hand edit or a second session) is re-read and re-applied up to 3 times.
+- Only that one character changes; a version conflict (a hand edit or a second session) is re-read and re-applied up to 3 times. In a non-interactive session a task completion is answered at once and the checkbox write finishes before the session exits; in an interactive session a task call waits on its checkbox write for at most 2 s.
+- A `card` update that passes a new `body` keeps the `<!-- tN -->` id of every item it repeats verbatim (whitespace-insensitive); a reworded item gets a new id and a new task on the next open.
 - A missing item id, or a closed or moved card file: the task still completes and the file is left alone.
 - The file is never read back into task state: a second session checking a box does not complete the first session's task; only the group header count follows the file.
 
@@ -126,7 +127,7 @@ In the pane, card tasks draw first, grouped under `▾ <title>  checked/total` (
 
 A read-only Handoff section sits between Task and Prompt: rule `── Handoff N ──`, one row per open or hold card, `●` when this session opened it, then title, age in days, status; most recently changed first. It has no selection or keys; wheel scroll only. With no open card it shows the rule `── Handoff 0 ──` and `No open cards.`
 
-Handoff takes at most a quarter of the pane's rows and shows `N more below`; a pane too short drops the Prompt section first, then Handoff. The section refreshes at session start, on a cwd change, when the session turns idle or waiting, and after this session's card write, close, open or box check. The refresh after a state change runs in the background and never holds a turn.
+Handoff takes at most a quarter of the pane's rows and shows `N more below`; a pane too short drops the Prompt section first, then Handoff. The section refreshes at session start, on a cwd change, when the session turns idle or waiting, and after this session's card write, close, open or box check. The refresh after a state change runs in the background and never holds a turn. Session start and a cwd change do not wait on the section's git probe; the section fills in when the probe lands. When that probe times out, the section re-reads the last known workspace.
 
 An example 44-column pane:
 
@@ -147,7 +148,7 @@ Task 1/4                        [all] [open]
 None loaded yet.
 ```
 
-- An interactive session runs one `git rev-parse` at start (5 s cap) for the section. A non-interactive session reads no cards for the pane and runs no git or timer for it. The `card` and `card_list` tools still find the workspace root (running git) when they are called, and the first prompt runs git once to point the model at the cards.
+- An interactive session runs one `git rev-parse` at start (5 s cap) for the section; the start is not held by it. A non-interactive session reads no cards for the pane and runs no git or timer for it. The `card` and `card_list` tools still find the workspace root (running git) when they are called, and the first prompt runs git once to point the model at the cards.
 - The former band of cards above the prompt and the `/handoff` command are removed; the Handoff section replaces them. `hold_on_exit` is now a manage-pane option, behaviour unchanged (see the options table above).
 
 Permissions: a deny permission rule (or a policy that denies the tool) for `mcp__manage-pane__card` is honoured, and no card is created, updated or closed; it refuses an open too. A `tool.check` hook for it refuses the same way, with no card written. If Claude Code cannot answer the permission check, nothing is refused. Card writes are not prompted, because a mod tool cannot open a permission dialog on this Claude Code version; a rule that would ask lets the write through. Plan mode does not refuse card writes either: the permission check answers `ask` for `card` there, and an `ask` lets the write through. A `PreToolUse` hook from a user or project settings file, or from a plugin's `hooks.json`, does not run for `card` or `card_list`, because the mod answers its own tools; use a deny rule instead.
