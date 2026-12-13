@@ -27,7 +27,8 @@ const bodyStart = (text: string) => {
 
 // A line inside a fenced code block is no item. A fence closes only on a run of its own
 // character at least as long as the one that opened it, with nothing after it, so a longer
-// fence holds a shorter one as text.
+// fence holds a shorter one as text. A backtick run with a backtick after it opens none
+// (CommonMark: a backtick fence's info string holds no backtick): it is an inline code span.
 const find = (text: string, isFile: boolean): Found[] => {
   const out: Found[] = []
   let at = isFile ? bodyStart(text) : 0
@@ -40,7 +41,7 @@ const find = (text: string, isFile: boolean): Found[] => {
     const f = FENCE.exec(line)
     if (fence !== undefined) {
       if (f !== null && f[1]![0] === fence.ch && f[1]!.length >= fence.length && f[2]!.trim() === '') fence = undefined
-    } else if (f !== null) fence = { ch: f[1]![0]!, length: f[1]!.length }
+    } else if (f !== null && (f[1]![0] === '~' || !f[2]!.includes('`'))) fence = { ch: f[1]![0]!, length: f[1]!.length }
     else {
       const m = ITEM.exec(line)
       if (m !== null) {
@@ -73,7 +74,9 @@ export const checkCounts = (body: string) => {
   return { checked: items.filter(x => x.isChecked).length, total: items.length }
 }
 
-const numberOf = (id: string) => Number(id.slice(1))
+// The highest number among item ids (`t3`); a text that is no id, or a number too large to count on from, is passed over.
+export const lastIdOf = (ids: readonly string[]) =>
+  Math.max(0, ...ids.flatMap(x => (/^t\d+$/.test(x) && Number.isSafeInteger(Number(x.slice(1))) ? [Number(x.slice(1))] : [])))
 
 // The file text with an id on every item: one that has none gains a trailing comment, and a
 // second line carrying an id already seen gets a new one (the first keeps it). New ids count on
@@ -81,7 +84,7 @@ const numberOf = (id: string) => Number(id.slice(1))
 // gone), so none is handed out twice. The same text back when every item already has its own.
 export const withIds = (text: string, taken: readonly string[] = []) => {
   const items = find(text, true)
-  let last = Math.max(0, ...items.flatMap(x => (x.id === undefined ? [] : [numberOf(x.id)])), ...taken.filter(x => /^t\d+$/.test(x)).map(numberOf))
+  let last = lastIdOf([...items.flatMap(x => (x.id === undefined ? [] : [x.id])), ...taken])
   const seen = new Set<string>()
   const edits: { from: number; to: number; id: string }[] = []
   for (const x of items) {
@@ -156,11 +159,13 @@ export const unfoldPlan = (tasks: readonly PaneTask[], card: OpenedCard) => {
 }
 
 // What the model reads after an open.
-export const openedText = (card: OpenedCard, made: readonly { id: string }[], plan: { kept: number; checked: number }) => {
+// `rechecked`: the boxes the open found unchecked under a completed task and checked again.
+export const openedText = (card: OpenedCard, made: readonly { id: string }[], plan: { kept: number; checked: number }, rechecked = 0) => {
   const parts = [
     made.length === 0 ? 'no new tasks' : `${made.length} ${made.length === 1 ? 'task' : 'tasks'} created (#${made.map(x => x.id).join(', #')})`,
     ...(plan.kept > 0 ? [`${plan.kept} already in the list`] : []),
     ...(plan.checked > 0 ? [`${plan.checked} already checked`] : []),
+    ...(rechecked > 0 ? [`${rechecked} ${rechecked === 1 ? 'box' : 'boxes'} re-checked`] : []),
   ]
   return `Opened ${card.path}: ${parts.join(', ')}.`
 }

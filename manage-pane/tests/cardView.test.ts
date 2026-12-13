@@ -137,3 +137,28 @@ test('a refresh whose git timed out reads the last known workspace again, so a r
   await clock.advance(1000)
   expect(await shows(ui, 'Newer')).toBe(true)
 })
+
+test('a refresh whose git timed out leaves a newer refresh alone: the cards of the folder the session moved to show when that one lands', async ($, on) => {
+  const OUT = '/home/u/other'
+  const { clock, gitHang, holdNextList } = stub(on, { files: { [`${CARDS}/2026-10-10-main.md`]: card({ title: 'Main card' }), [`${OUT}/handoff/2026-10-10-out.md`]: card({ title: 'Outside card' }) } })
+  await $.session.start(START)
+  await clock.settle()
+  const ui = await mountDock($, 30)
+  expect(await shows(ui, 'Main card')).toBe(true)
+  // The state refresh's git never answers.
+  gitHang.ms = 5000
+  await $.session.state({ status: 'busy' })
+  await $.session.state({ status: 'idle' })
+  await clock.settle()
+  // The session moves: this newer refresh finds its root at once and its listing is slow.
+  gitHang.ms = 0
+  holdNextList(6000)
+  await $.classic.CwdChanged({ old_cwd: MAIN, new_cwd: OUT })
+  await clock.settle()
+  // The older refresh gives up on git while the newer one is still out, and reads nothing.
+  await clock.advance(5000)
+  expect(await shows(ui, 'Main card')).toBe(true)
+  await clock.advance(1000)
+  expect(await shows(ui, 'Outside card')).toBe(true)
+  expect(await shows(ui, 'Main card')).toBe(false)
+})

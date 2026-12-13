@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import { interactive } from './cardQueue'
 import { paneCards } from './handoffTree'
+import { interactive } from './session'
 import { loadAll, where } from './workspace'
 
 // The workspace's open cards as the pane's Handoff section last read them. Another session may
@@ -37,14 +37,16 @@ export async function reloadShown($: EngineInterface) {
   if (root !== null) await reloadCards($, root)
 }
 
-// A git run past its limit leaves the root unknown: the last known root is read again, under a
-// sequence of its own, since this refresh's sequence has already put any reload still out aside.
+// A git run past its limit leaves the root unknown: the last known root is read again, since this
+// refresh's sequence has already put any reload still out aside. Under that same sequence, and
+// only while it is still the newest: a refresh begun since has the newer answer.
 export async function refreshCards($: EngineInterface, cwd?: string) {
   if (!interactive()) return
   const seq = ++refreshSeq
   const at = await where($, cwd)
-  if (at.isTimedOut) await reloadShown($)
-  else await reloadCards($, at.root, seq)
+  if (!at.isTimedOut) return reloadCards($, at.root, seq)
+  const { root } = await read($, cardView)
+  if (root !== null && seq === refreshSeq) await reloadCards($, root, seq)
 }
 
 export function cardsOnStart($: EngineInterface, cwd: string | undefined) {

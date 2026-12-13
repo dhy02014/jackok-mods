@@ -114,7 +114,15 @@ export const stub = (
   }
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: session.id }))
-  on('session.id', () => ({ value: session.id }))
+  // The next session.id answers only after this many ms (once).
+  const idHang = { ms: 0 }
+  on('session.id', () => {
+    const answer = { value: session.id }
+    if (idHang.ms === 0) return answer
+    const ms = idHang.ms
+    idHang.ms = 0
+    return clock.sleep(ms).then(() => answer)
+  })
   on('session.cwd', () => ({ value: session.cwd }))
   // What the mod registered, as it was handed over.
   const registered: { name: string; description?: string }[] = []
@@ -283,7 +291,7 @@ export const stub = (
     }
     return done(1, `${argv[0]}: not stubbed`)
   })
-  return { files, session, runs, renames, race, put, loads, specs, registered, checks, clock, holdNextList, gitHang, writeHang, existsHang, afters, panes, lists, waits }
+  return { files, session, runs, renames, race, put, loads, specs, registered, checks, clock, holdNextList, gitHang, writeHang, existsHang, idHang, afters, panes, lists, waits }
 }
 
 export const UPDATE = 'mcp__manage-pane__task_update'

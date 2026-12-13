@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import { interactive } from './cardQueue'
 import { bankIfShrunk, diskBody, mergeLoads, scanLoads } from './instructions'
+import { interactive } from './session'
 
 // The instruction files' `$` half: the list the pane's Prompt section shows, recounted from
 // the main conversation as the model is sent it. The pure half is ./instructions; the hooks that

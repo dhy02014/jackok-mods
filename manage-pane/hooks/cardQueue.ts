@@ -1,5 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
+import { interactive } from './session'
+
 const ignore = () => undefined
 
 // Card calls run one at a time: a script's concurrent calls would otherwise list the folder
@@ -9,16 +11,7 @@ const ignore = () => undefined
 export const QUEUED = 'card: earlier card calls took too long, so this one did not run; no card changed. Call it again.'
 // A later call waits on a run for at most that run's hook limit, so one `$.fs` call that never
 // settles cannot hold every later call; a non-interactive session starts no timer.
-let isInteractive = true
 let cardQueue: Promise<unknown> = Promise.resolve()
-
-export function setInteractive(value: boolean) {
-  isInteractive = value
-}
-
-export function interactive() {
-  return isInteractive
-}
 
 // The bound starts when a call's turn comes, so a slow call that is not stuck keeps the queue
 // for its full limit and never overlaps the next one.
@@ -30,7 +23,7 @@ export function serially<T>($: EngineInterface, limitMs: number, run: (late: () 
   let release: () => void = ignore
   const stalled = new Promise<void>(resolve => (release = () => { isLate = true; resolve() }))
   const turn = cardQueue.then(() => {
-    if (isInteractive) {
+    if (interactive()) {
       try {
         timer = $.clock.after(limitMs, release)
       } catch {

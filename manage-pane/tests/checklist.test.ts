@@ -143,3 +143,23 @@ test('carryIds puts back the id of each item a rewritten body repeats, once each
   expect(carryIds('', '- [ ] a')).toBe('- [ ] a')
   expect(carryIds('- [ ] a <!-- t1 -->', 'free text')).toBe('free text')
 })
+
+test('a line that starts with an inline triple-backtick span opens no fence: the items after it are found', () => {
+  expect(checklist('Run ```x``` first\n```npm test``` runs the suite\n- [ ] a\n- [ ] b\n', false).map(x => x.text)).toEqual(['a', 'b'])
+  // A tilde fence's info string may hold a backtick, and a backtick fence's a tilde.
+  expect(checklist('~~~ `sh`\n- [ ] in\n~~~\n``` ~x\n- [ ] in\n```\n- [ ] out\n', false).map(x => x.text)).toEqual(['out'])
+})
+
+test('an id in the text too large to count on from is kept and passed over: each new item gets an id of its own', () => {
+  const { text, items } = withIds('- [ ] a <!-- t9007199254740993 -->\n- [ ] b\n- [ ] c\n')
+  expect(items.map(x => x.id)).toEqual(['t9007199254740993', 't1', 't2'])
+  expect(text).toBe('- [ ] a <!-- t9007199254740993 -->\n- [ ] b <!-- t1 -->\n- [ ] c <!-- t2 -->\n')
+  expect(withIds('- [ ] a\n- [ ] b\n', ['t9007199254740993', 't4']).items.map(x => x.id)).toEqual(['t5', 't6'])
+})
+
+test('openedText counts the boxes an open checked again, after everything else it says; none adds nothing', () => {
+  const card = { path: '/r/handoff/c.md', slug: 'c', title: 'C', items: [] }
+  expect(openedText(card, [], { kept: 2, checked: 1 }, 0)).toBe(openedText(card, [], { kept: 2, checked: 1 }))
+  expect(openedText(card, [], { kept: 2, checked: 1 }, 1)).toBe('Opened /r/handoff/c.md: no new tasks, 2 already in the list, 1 already checked, 1 box re-checked.')
+  expect(openedText(card, [{ id: '4' }], { kept: 0, checked: 0 }, 2)).toBe('Opened /r/handoff/c.md: 1 task created (#4), 2 boxes re-checked.')
+})

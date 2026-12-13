@@ -170,7 +170,6 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `moveInto` | manage-pane/hooks/cardClosing.ts:20 | README.md § manage-pane | moves a file into a folder under a free name, never overwriting |
 | `retireDoc` | manage-pane/hooks/cardClosing.ts:39 | README.md § manage-pane | moves a closed card's doc into the closed folder |
 | `QUEUED` | manage-pane/hooks/cardQueue.ts:9 | — | deny text for a card call that waited too long |
-| `setInteractive` | manage-pane/hooks/cardQueue.ts:15 | — | sets whether the session is interactive |
 | `serially` | manage-pane/hooks/cardQueue.ts:23 | — | runs card calls one at a time with a time bound |
 | `TITLE_CELLS` | manage-pane/hooks/cardSpec.ts:8 | README.md § manage-pane | title width budget |
 | `NEXT_CELLS` | manage-pane/hooks/cardSpec.ts:9 | README.md § manage-pane | next-step width budget |
@@ -289,7 +288,9 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `cardsOnState` | manage-pane/hooks/cardView.ts:57 | README.md § manage-pane | card view refresh on a non-busy state change |
 | `Unfold` | manage-pane/hooks/cardCalls.ts:263 | — | what the task list gives a card open |
 | `checkCards` | manage-pane/hooks/cardCalls.ts:369 | README.md § manage-pane | writes task check marks into card files |
-| `interactive` | manage-pane/hooks/cardQueue.ts:19 | — | whether the session is interactive |
+| `setInteractive` | manage-pane/hooks/session.ts:6 | — | sets whether the session is interactive |
+| `interactive` | manage-pane/hooks/session.ts:10 | — | whether the session is interactive |
+| `lastIdOf` | manage-pane/hooks/checklist.ts:78 | — | highest number among item ids |
 | `readRaw` | manage-pane/hooks/workspace.ts:81 | — | card file text with its version |
 | `headFit` | manage-pane/hooks/strings.ts:70 | — | cell-width cut keeping the start |
 | `grouped` | manage-pane/hooks/tasks.tsx:199 | — | tasks grouped by card |

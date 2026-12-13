@@ -588,8 +588,32 @@ test('a box write the file system refuses leaves the file as it was; opening the
   }
   expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status')
   expect(files.get(PLAN)).toBe(opened)
-  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: no new tasks, 2 already in the list, 1 already checked.`)
+  // The answer says a box was checked that the call was not asked about.
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: no new tasks, 2 already in the list, 1 already checked, 1 box re-checked.`)
   expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계'))
+  // Nothing left to repair: the answer is the plain one.
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: no new tasks, 1 already in the list, 2 already checked.`)
+})
+
+test('an id a task of the session holds is counted into the stored mark of its card, though its line is gone and no new id was written', async ($, on) => {
+  const held = { id: '1', subject: 'gone', description: '', status: 'pending', blocks: [], blockedBy: [], card: { path: PLAN, slug: 'merge', item: 't7' } }
+  const { files, session } = stub(on, { files: { [PLAN]: HEAD + '- [ ] one <!-- t1 -->\n' }, store: { 'board:sid-1': { at: 1, lastId: 1, tasks: [held] } } })
+  await $.session.start(START_IN_MAIN)
+  // Every item has its id already: the open writes no id, and still records t7 as handed out.
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 1 task created (#2).`)
+  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t1 -->\n')
+  files.set(PLAN, HEAD + '- [ ] one <!-- t1 -->\n- [ ] new\n')
+  session.id = 'sid-2'
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t1 -->\n- [ ] new <!-- t8 -->\n')
+})
+
+test('a stored count too large to count on from is ignored: each new item still gets an id of its own', async ($, on) => {
+  const { files } = stub(on, { files: { [PLAN]: HEAD + THREE }, store: { [`card-ids:${PLAN}`]: 2 ** 53 } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  expect(files.get(PLAN)).toBe(HEAD + '- [ ] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
 })
 
 test('a non-interactive session answers a card task at once while its box write hangs: the write is handed to the exit, no timer', async ($, on) => {
@@ -616,6 +640,32 @@ test('an interactive session holds a card task’s answer on a box write that ha
   await clock.advance(1999)
   expect(answer).toBeUndefined()
   await clock.advance(1)
+  await call
+  expect(answer).toBe('Updated task #1 status')
+})
+
+// The test host gives every tool call the engine's 40 s hook limit (no test sets another), so
+// the queue wait here is 38.5 s of it: 500 ms are left under the 1 s margin.
+test('a card task call that waited in the task queue holds its answer on a hung box write only for what is left of its hook limit', async ($, on) => {
+  const { clock, writeHang, idHang, afters } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  await clock.settle()
+  // An earlier call holds the task queue: its session id answers 38.5 s later.
+  idHang.ms = 38_500
+  const earlier = $.tool.call({ tool: TASKS })
+  writeHang.isOn = true
+  let answer: string | undefined
+  const call = $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }).then(r => (answer = said(r)))
+  await clock.settle()
+  await clock.advance(38_500)
+  await earlier
+  await clock.settle()
+  const asked = afters.map(a => (a as { ms?: number }).ms)
+  expect(asked).toContain(500)
+  expect(asked).not.toContain(2000)
+  expect(answer).toBeUndefined()
+  await clock.advance(500)
   await call
   expect(answer).toBe('Updated task #1 status')
 })

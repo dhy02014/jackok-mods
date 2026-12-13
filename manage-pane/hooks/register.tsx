@@ -3,7 +3,6 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { PaneAgent, PaneBoard, PaneCall, PaneTask } from '../types'
 import { cardCall, cardFailure, cardListCall, cardPointers, cardRowLines, checkCards, heldExit, heldLoad } from './cardCalls'
-import { setInteractive } from './cardQueue'
 import { cardToolsFor } from './cardSpec'
 import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView'
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
@@ -14,6 +13,7 @@ import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow } fro
 import { slashed } from './platform'
 import { failedOrQueued, HOOK_LIMIT_MS, QUEUE_MARGIN_MS, taskBody } from './queue'
 import { planKey, selectMoveOf, visibleIds } from './select'
+import { interactive, setInteractive } from './session'
 import { asStored, BOARDS_KEPT, merged, MERGE_TRIES, STORE_PREFIX, type Stored, stamped, type Write } from './store'
 import { EN } from './strings'
 import type { AppliedMany, Patch } from './tasks'
@@ -40,8 +40,6 @@ type Options = {
 
 // From `register`'s options; the default is the manifest's.
 let openOnStart = true
-// From `session.start`: a non-interactive (`-p`) session opens no pane and starts no timer.
-let isInteractive = true
 
 const t = EN
 
@@ -105,7 +103,7 @@ let isWaiting = false
 
 const syncBlink = async ($: EngineInterface) => {
   const live = await isLive($)
-  const isMoving = live && isInteractive && !isWaiting
+  const isMoving = live && interactive() && !isWaiting
   if (isMoving && blinkTimer === undefined) {
     await update($, blink, () => true)
     blinkTimer = $.clock.every(BLINK_MS, () => void blinkTick($).catch(ignore))
@@ -231,7 +229,7 @@ const writeMerged = async ($: EngineInterface, sid: string, b: PaneBoard, o: Wri
 // One bar line, replaced rather than stacked when the store refuses again; a -p run shows nothing.
 const STORE_TOAST = 'store-full'
 const tellStore = ($: EngineInterface, text: string) => {
-  if (!isInteractive) return
+  if (!interactive()) return
   try {
     $.ui.toast(text, { key: STORE_TOAST, place: 'bar' })
   } catch {
@@ -257,7 +255,7 @@ const persist = async ($: EngineInterface, b: PaneBoard, o: Write): Promise<Pane
 // A task that goes in progress is brought into view, moving the pane's window the least
 // that shows it whole: the next draw places the window, and keeps it so until the person scrolls.
 const follow = ($: EngineInterface, id: string | undefined) => {
-  if (id === undefined || !isInteractive) return
+  if (id === undefined || !interactive()) return
   void update($, scrollTop, cur => ({ ...cur, follow: taskKey(id) })).catch(ignore)
   // A surface other than the terminal scrolls the whole tree itself: ask it, after the redraw.
   void $.session
@@ -291,7 +289,7 @@ const serial = <T,>($: EngineInterface, body: () => Promise<T>, limitMs = HOOK_L
   const stalled = new Promise<void>(resolve => (release = resolve))
   const run = taskQueue.then(() => {
     // No clock, or a non-interactive session: the queue waits on the run alone.
-    if (isInteractive) {
+    if (interactive()) {
       try {
         timer = $.clock.after(limitMs, release)
       } catch {
@@ -306,7 +304,7 @@ const serial = <T,>($: EngineInterface, body: () => Promise<T>, limitMs = HOOK_L
   )
   taskQueue = Promise.race([settled, stalled]).catch(ignore)
   // A -p or SDK exit waits for the run's store write (the engine caps the wait); an interactive quit never waits.
-  if (!isInteractive) {
+  if (!interactive()) {
     try {
       $.session.waitUntil(settled, { label: 'task list write' })
     } catch {
@@ -326,35 +324,46 @@ let marksDue: CheckMark[] = []
 // A card write that never settles holds a task call's answer no longer than this.
 const MARK_WAIT_MS = 2000
 
-const flushMarks = async ($: EngineInterface, limitMs = HOOK_LIMIT_MS) => {
-  const marks = marksDue
+// When a hook's own time began, for `flushMarks`; undefined with no clock.
+const startOf = ($: EngineInterface) => $.clock.now().catch(() => undefined)
+
+// Writes the boxes due and those of `extra`; returns the ones written before the wait ended.
+// `startedAt` is when the calling hook's own time began: what it has spent since, its wait in
+// the task queue included, comes off the wait.
+const flushMarks = async ($: EngineInterface, limitMs = HOOK_LIMIT_MS, startedAt?: number, extra: readonly CheckMark[] = []): Promise<readonly CheckMark[]> => {
+  const marks = [...marksDue, ...extra]
   marksDue = []
-  if (marks.length === 0) return
-  const work = checkCards($, marks, limitMs).catch(ignore)
+  if (marks.length === 0) return []
+  const work = checkCards($, marks, limitMs).then(
+    r => r.written,
+    () => [],
+  )
   // A non-interactive session starts no timer: the write is handed to the exit, which waits on
   // it (the engine caps that wait), and the call is answered now.
-  if (!isInteractive) {
+  if (!interactive()) {
     try {
       $.session.waitUntil(work, { label: 'card checkbox write' })
     } catch {
       // An engine with no waitUntil: the write runs on unwaited.
     }
-    return
+    return []
   }
+  const spent = startedAt === undefined ? 0 : await $.clock.now().then(now => now - startedAt, () => 0)
   let timer: { cancel: () => void } | undefined
-  const waited = new Promise<void>(resolve => {
+  const waited = new Promise<readonly CheckMark[]>(resolve => {
     try {
-      // Under the hook's own limit: a call whose list is written is never answered as timed out.
-      timer = $.clock.after(Math.max(0, Math.min(MARK_WAIT_MS, limitMs - QUEUE_MARGIN_MS)), resolve)
+      // Under what is left of the hook's own limit: a call whose list is written is never answered as timed out.
+      timer = $.clock.after(Math.max(0, Math.min(MARK_WAIT_MS, limitMs - QUEUE_MARGIN_MS - spent)), () => resolve([]))
     } catch {
       // No clock: the write alone ends the wait.
     }
   })
-  await Promise.race([work, waited])
+  const written = await Promise.race([work, waited])
   timer?.cancel()
+  return written
 }
 
-const thenMarks = <T,>($: EngineInterface, run: Promise<T>, limitMs?: number): Promise<T> => run.finally(() => flushMarks($, limitMs))
+const thenMarks = <T,>($: EngineInterface, run: Promise<T>, limitMs?: number, startedAt?: number): Promise<T> => run.finally(() => flushMarks($, limitMs, startedAt))
 
 // ---- a subagent's task: made at its spawn, completed at its report, reopened at its resume ----
 
@@ -380,7 +389,7 @@ const addTasks = async ($: EngineInterface, items: readonly NewItem[], owner?: s
   await persist($, local, { write: made })
   // The first task of a list reopens the pane; one the person closed mid-list stays
   // closed until the next list. /pane toggles it any time.
-  if (seen.wasIdle && isInteractive) await openPane($).catch(ignore)
+  if (seen.wasIdle && interactive()) await openPane($).catch(ignore)
   await syncBlink($).catch(ignore)
   follow($, made.filter(x => x.status === 'in_progress').at(-1)?.id)
   return made
@@ -411,38 +420,52 @@ const patchList = async ($: EngineInterface, plan: (tasks: readonly PaneTask[]) 
 // A run that ended `completed` completes every open task its agent owns, its run frozen on each.
 // A failed or stopped run reports too and leaves them open. A task another agent still works
 // waits for that agent's report (`tasksDone`).
-const finish = ($: EngineInterface, agentId: string, limitMs?: number) =>
-  thenMarks($, serial($, async () => {
+// Called after its hook's `next`, whose time is not the hook's own: the box wait counts from here.
+const finish = async ($: EngineInterface, agentId: string, limitMs?: number) => {
+  const startedAt = await startOf($)
+  return thenMarks($, serial($, async () => {
     const team = await read($, agents)
     const now = await $.clock.now().catch(() => Date.now())
     const frozen = (owner: string) => (team[owner] !== undefined ? runOf(team[owner], now) : undefined)
     return patchList($, tasks => tasksDone(tasks, team, agentId).map(x => ({ ...patchOf(x.id, { status: 'completed' }), runOf: frozen })))
-  }, limitMs), limitMs)
+  }, limitMs), limitMs, startedAt)
+}
 
 // A resumed agent's newest task goes back in progress if it was completed (which thaws its frozen
 // run); the run's report completes it again.
-const reopen = ($: EngineInterface, agentId: string, limitMs?: number) =>
-  thenMarks($, serial($, async () => {
+const reopen = async ($: EngineInterface, agentId: string, limitMs?: number) => {
+  const startedAt = await startOf($)
+  return thenMarks($, serial($, async () => {
     const touched = await patchList($, tasks => {
       const last = tasks.filter(x => x.owner === agentId).sort((x, y) => Number(x.id) - Number(y.id)).at(-1)
       return last?.status === 'completed' ? [patchOf(last.id, { status: 'in_progress' })] : []
     })
     follow($, touched[0])
-  }, limitMs), limitMs)
+  }, limitMs), limitMs, startedAt)
+}
 
 // An opened card's unchecked items as tasks, one per item that has none yet, in a turn of the
 // task queue; returns what the model reads.
-// A completed task whose box still reads unchecked (its write was refused or gave up) is checked now.
-const unfold = ($: EngineInterface, card: OpenedCard, limitMs?: number) =>
-  thenMarks($, serial($, async () => {
-    await restore($).catch(ignore)
-    const tasks = own(await read($, board), await sessionId($)).tasks
-    const unchecked = new Set(card.items.flatMap(x => (x.isChecked || x.id === undefined ? [] : [x.id])))
-    marksDue.push(...tasks.flatMap(x => (x.card?.path === card.path && x.status === 'completed' && unchecked.has(x.card.item) ? [{ path: card.path, item: x.card.item, isChecked: true }] : [])))
-    const plan = unfoldPlan(tasks, card)
-    const made = plan.add.length === 0 ? [] : await addTasks($, plan.add)
-    return openedText(card, made, plan)
-  }, limitMs), limitMs)
+// A completed task whose box still reads unchecked (its write was refused or gave up, or a person
+// cleared it) is checked now, and the answer counts the boxes that write changed.
+const unfold = async ($: EngineInterface, card: OpenedCard, limitMs?: number, startedAt?: number) => {
+  const repairs: CheckMark[] = []
+  let written: readonly CheckMark[] = []
+  let opened: { made: readonly PaneTask[]; plan: ReturnType<typeof unfoldPlan> }
+  try {
+    opened = await serial($, async () => {
+      await restore($).catch(ignore)
+      const tasks = own(await read($, board), await sessionId($)).tasks
+      const unchecked = new Set(card.items.flatMap(x => (x.isChecked || x.id === undefined ? [] : [x.id])))
+      repairs.push(...tasks.flatMap(x => (x.card?.path === card.path && x.status === 'completed' && unchecked.has(x.card.item) ? [{ path: card.path, item: x.card.item, isChecked: true }] : [])))
+      const plan = unfoldPlan(tasks, card)
+      return { made: plan.add.length === 0 ? [] : await addTasks($, plan.add), plan }
+    }, limitMs)
+  } finally {
+    written = await flushMarks($, limitMs, startedAt, repairs)
+  }
+  return openedText(card, opened.made, opened.plan, repairs.filter(m => written.includes(m)).length)
+}
 
 // ---- subagents' isolation ----
 
@@ -528,13 +551,11 @@ export const register: Register = (on, options) => {
   const o = (options ?? {}) as Options
   openOnStart = flag(o.open_on_start, true)
   const holdOnExit = o.hold_on_exit === true
-  isInteractive = true
   setInteractive(true)
   isWaiting = false
 
   on('session.start', async ($, e, next) => {
-    isInteractive = e.isInteractive !== false
-    setInteractive(isInteractive)
+    setInteractive(e.isInteractive !== false)
     await $.command.register({ name: 'pane', description: t.commandDescription }).catch(ignore)
     const { language } = (await $.settings.read().catch(() => undefined)) ?? {}
     for (const tool of toolsFor({ language })) await $.tool.register(tool).catch(ignore)
@@ -546,10 +567,10 @@ export const register: Register = (on, options) => {
     const started = await next(e)
     // Off the start's path (on the clock where timers may run); never the current session's list.
     const sid = await sessionId($)
-    if (isInteractive) $.clock.after(1, () => void prune($, BOARDS_KEPT, sid).catch(ignore))
+    if (interactive()) $.clock.after(1, () => void prune($, BOARDS_KEPT, sid).catch(ignore))
     else void prune($, BOARDS_KEPT, sid).catch(ignore)
     await scanInstructions($).catch(ignore)
-    if (openOnStart && isInteractive) await openPane($).catch(ignore)
+    if (openOnStart && interactive()) await openPane($).catch(ignore)
     // A non-interactive session runs no git here; the card tools find the root on their own call.
     // Left running: the git probe must not hold the start.
     void cardsOnStart($, e.cwd).catch(ignore)
@@ -810,7 +831,9 @@ export const register: Register = (on, options) => {
 
   // One task by the top-level fields, or several as `updates`, applied in order in one
   // board write: the first bad entry denies the call and nothing changes.
-  on('tool.call', { tool: UPDATE }, async ($, e, next) => thenMarks($, serial($, taskBody(next, e.tool_use_id, async () => {
+  on('tool.call', { tool: UPDATE }, async ($, e, next) => {
+    const startedAt = await startOf($)
+    return thenMarks($, serial($, taskBody(next, e.tool_use_id, async () => {
     const valid = updatePatches(e)
     if ('deny' in valid) return valid
     await restore($).catch(ignore)
@@ -841,7 +864,8 @@ export const register: Register = (on, options) => {
     follow($, done.results.filter(r => r.fields.includes('status') && isLiveTask(r.id)).at(-1)?.id)
     await remember($, e.tool_use_id, updatedLines(patches, written.tasks, was))
     return { result: updatedText(done.results) }
-  }), next?.budget?.ms), next?.budget?.ms)).catch(failedOrQueued)
+    }), next?.budget?.ms), next?.budget?.ms, startedAt)
+  }).catch(failedOrQueued)
 
   on('tool.call', { tool: LIST }, async ($, e, next) => serial($, taskBody(next, e.tool_use_id, async () => {
     await restore($).catch(ignore)
@@ -867,7 +891,7 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: CARD }, ($, e, next) =>
     cardCall($, CARD, e, next, {
       taken: async path => itemIdsOf(own(await read($, board), await sessionId($)).tasks, path),
-      tasks: card => unfold($, card, next?.budget?.ms),
+      tasks: (card, startedAt) => unfold($, card, next?.budget?.ms, startedAt),
     }),
   ).catch(($, e, next) => cardFailure(e, next))
 
