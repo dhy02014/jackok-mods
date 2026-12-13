@@ -95,6 +95,10 @@ test('setBox changes the one character between the brackets and nothing else; a 
   expect(checklist(doing).find(x => x.id === 't3')).toEqual({ id: 't3', text: '첫 단계', isChecked: false })
   expect(checkCounts(doing.slice(doing.indexOf('\n---\n') + 5))).toEqual(checkCounts(text.slice(text.indexOf('\n---\n') + 5)))
   expect(setBox(doing, 't3', '~')).toBe(doing)
+  // With `from`, a box that reads something else is left: an x written by hand is not taken back.
+  expect(setBox(checked, 't3', '~', ' ')).toBe(checked)
+  expect(setBox(checked, 't3', ' ', '~')).toBe(checked)
+  expect(setBox(text, 't3', '~', ' ')).toBe(doing)
   expect(setBox(doing, 't3', ' ')).toBe(text)
   // Already so: the same string back. A capital X counts as checked and is left as written.
   expect(setBox(text, 't5', 'x')).toBe(text)
@@ -117,13 +121,13 @@ test('checkMarks names a box for each card task whose state moved: x completed, 
     ]),
   ).toEqual([
     { path: '/r/handoff/c.md', item: 't1', box: 'x' },
-    { path: '/r/handoff/c.md', item: 't2', box: '~' },
-    { path: '/r/handoff/c.md', item: 't3', box: '~' },
-    { path: '/r/handoff/c.md', item: 't6', box: ' ' },
+    { path: '/r/handoff/c.md', item: 't2', box: '~', from: 'x' },
+    { path: '/r/handoff/c.md', item: 't3', box: '~', from: ' ' },
+    { path: '/r/handoff/c.md', item: 't6', box: ' ', from: '~' },
   ])
   // Deleted: an in-progress task's box is cleared, a completed one's x and a pending one's space are left.
   expect(checkMarks(before, [], [task('6', 'in_progress', 't6'), task('2', 'completed', 't2'), task('8', 'pending', 't8'), task('9', 'in_progress')])).toEqual([
-    { path: '/r/handoff/c.md', item: 't6', box: ' ' },
+    { path: '/r/handoff/c.md', item: 't6', box: ' ', from: '~' },
   ])
 })
 

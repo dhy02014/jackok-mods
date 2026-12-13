@@ -51,7 +51,7 @@ The branch and status refresh at session start, after the main session's Bash, E
 
 The session id ends the usage row (limits and cost), at its right end; with no usage row it ends the top line. Below 100 band columns it shows only its first 8 characters; pressing it still copies the full id.
 
-While a tool or advisor call runs, a row under the tallies names the newest call (`◐ Bash: <target>`, with `+N` for the others in flight). With no call running that row is not drawn, so the band is one row shorter while idle.
+While a tool or advisor call runs, a row under the tallies names the newest call (`◐ Bash: <target>`, or `◐ Bash +N: <target>` while N others are in flight). With no call running that row is not drawn, so the band is one row shorter while idle.
 
 | Option | Default | Effect |
 | :-- | :-- | :-- |
@@ -119,7 +119,7 @@ Opening a card:
 
 Card tasks and the file:
 
-- A card task's state is written in its box: `~` while in progress (`- [~]`), `x` when completed, a space when it goes back to pending. This covers a task an agent claims with `#N` (in progress at its spawn, completed at its report) with no task call from the model. Deleting an in-progress task clears its box; deleting any other leaves the box as it reads. A `[~]` item counts as unchecked: the next open makes a task of it and the counts leave it out. A session that ends with a task in progress leaves its `~` in the file. Agent ownership is drawn in the pane only.
+- A card task's state is written in its box: `~` while in progress (`- [~]`), `x` when completed, a space when it goes back to pending. This covers a task an agent claims with `#N` (in progress at its spawn, completed at its report) with no task call from the model. Deleting an in-progress task clears its box; deleting any other leaves the box as it reads. A `[~]` item counts as unchecked: the next open makes a task of it, and the header count and the open answer count it as not checked. A `~` or a space is written only over what this session last wrote in that box, so an `x` a person or another session put there stays; a completion writes `x` whatever the box reads. A session that ends with a task in progress leaves its `~` in the file. Agent ownership is drawn in the pane only.
 - Only that one character changes; a version conflict (a hand edit or a second session) is re-read and re-applied up to 3 times. In a non-interactive session a task completion is answered at once and the session's exit waits for the checkbox write, up to the engine's cap; in an interactive session a task call waits on its checkbox write for at most 2 s.
 - A `card` update that passes a new `body` keeps the `<!-- tN -->` id of every item it repeats verbatim (whitespace-insensitive); a reworded item gets a new id and a new task on the next open.
 - A missing item id, or a closed or moved card file: the task still completes and the file is left alone.

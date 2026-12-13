@@ -445,6 +445,22 @@ test('a card task writes its state in its box: ~ in progress, x completed, a spa
   expect(files.get(PLAN)).toBe(opened.replace('* [ ] third step', '* [x] third step'))
 })
 
+test('an x a person wrote in a box stays when this session starts or deletes that task; completing still checks whatever the box reads', async ($, on) => {
+  const { files, put } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  const byHand = files.get(PLAN)!.replace('- [ ] 첫 단계', '- [x] 첫 단계')
+  put(PLAN, byHand)
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'in_progress' })
+  expect(files.get(PLAN)).toBe(byHand)
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'deleted' })
+  expect(files.get(PLAN)).toBe(byHand)
+  // A box a person set in progress by hand is still checked by the completion.
+  put(PLAN, byHand.replace('* [ ] third step', '* [~] third step'))
+  await $.tool.call({ tool: UPDATE, taskId: '2', status: 'completed' })
+  expect(files.get(PLAN)).toBe(byHand.replace('* [ ] third step', '* [x] third step'))
+})
+
 test('a task an agent claims by #N reads in progress in its card file, with no task_update call', async ($, on) => {
   const { files } = stub(on, { files: { [PLAN]: HEAD + BODY } })
   on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: 'a1' }))
@@ -456,7 +472,7 @@ test('a task an agent claims by #N reads in progress in its card file, with no t
 })
 
 test('open: true beside fields to write creates the card and opens it in one call; a card with no item is written and says why it did not open', async ($, on) => {
-  const { files } = stub(on)
+  const { files, runs } = stub(on)
   await $.session.start(START_IN_MAIN)
   const path = `${CARDS}/2026-10-11-plan.md`
   expect(said(await $.tool.call({ tool: WRITE, title: 'Plan', next: 'start', slug: 'plan', body: '- [ ] one\n- [ ] two', open: true }))).toBe(
@@ -474,6 +490,16 @@ test('open: true beside fields to write creates the card and opens it in one cal
   expect(files.has(`${CARDS}/2026-10-11-free.md`)).toBe(true)
   expect(said(await $.tool.call({ tool: WRITE, slug: 'plan', status: 'done', open: true }))).toBe('card: open cannot go with status done; no card changed.')
   expect(files.has(path)).toBe(true)
+  // The open half reuses the write's workspace lookup: one git run fewer than a create and an open made apart.
+  const lookups = () => runs.filter(argv => argv.includes('rev-parse')).length
+  const spent = async (call: Record<string, unknown>) => {
+    const from = lookups()
+    await $.tool.call({ tool: WRITE, ...call } as never)
+    return lookups() - from
+  }
+  const create = await spent({ title: 'Apart', next: 'n', slug: 'apart', body: '- [ ] a' })
+  const open = await spent({ slug: 'apart', open: true })
+  expect(await spent({ title: 'Both', next: 'n', slug: 'both', body: '- [ ] b', open: true })).toBe(create + open - 1)
 })
 
 test('a box write that loses to another edit of the card reads the file again and checks the box in the newer text', async ($, on) => {

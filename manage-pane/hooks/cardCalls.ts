@@ -251,7 +251,7 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
   const slug = slugOf(card.file)
   const handle = all.some(c => c.file !== card.file && slugOf(c.file) === slug) ? card.file.replace(/\.md$/, '') : slug
   const done = `${found !== undefined ? 'Updated' : 'Created'} ${cardPath(absDir(root), card)}\nslug: ${handle}`
-  return { result: note === undefined ? done : `${done}\n${note}`, slug: handle }
+  return { result: note === undefined ? done : `${done}\n${note}`, slug: handle, root }
 }
 
 // A human or another session may edit the card between a read and its write: the write holds
@@ -275,14 +275,16 @@ async function idMark($: EngineInterface, path: string) {
 
 // card with `open: true`: every checklist item of the card gets an id in the file, and the
 // card comes back for the task list to unfold. A card with no item is left as it is.
-async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: () => boolean, taken: Unfold['taken']) {
+// `written`: the workspace of the card this same call just wrote, whose transcript row stands
+// (no second git run, and the row keeps saying what the write did).
+async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: () => boolean, taken: Unfold['taken'], written?: { root: string }) {
   const key = str(e.slug)
   if (key === undefined) return { deny: 'card: open needs slug, the card to open.' }
   const refused = await refusal($, tool, { slug: key, open: true })
   if (refused !== undefined) return { deny: refused }
   const home = await homeOf($)
-  const at = await where($)
-  if (at.isTimedOut) return { deny: GIT_SLOW }
+  const at = written ?? (await where($))
+  if ('isTimedOut' in at && at.isTimedOut) return { deny: GIT_SLOW }
   const { root } = at
   const { cards: all } = await loadAll($, root)
   const card = findCard(all, key)
@@ -313,7 +315,7 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
     // An id a task holds counts too: its line may be gone from the text with the store's mark lost.
     const top = lastIdOf([...ided.items.flatMap(x => (x.id === undefined ? [] : [x.id])), ...held])
     if (top > mark) await $.store.set(`${IDS_PREFIX}${path}`, top).catch(ignore)
-    await remember($, e.tool_use_id, cardLines(card, t.rowOpened))
+    if (written === undefined) await remember($, e.tool_use_id, cardLines(card, t.rowOpened))
     return { opened: { path, slug: slugOf(card.file), title: card.title, items: ided.items } satisfies OpenedCard }
   }
   return { deny: `card: ${shown} kept changing while it was read, likely in another session; nothing opened. Call it again.` }
@@ -342,9 +344,12 @@ export async function cardCall($: EngineInterface, tool: string, e: CardInput, n
       if (e.open !== true) return cardBody($, tool, e, isLate)
       if (!WRITES.some(k => e[k] !== undefined)) return openBody($, tool, e, isLate, unfold.taken)
       if (e.status === 'done') return { deny: 'card: open cannot go with status done; no card changed.' }
+      // The open's own verdict comes ahead of the write: a refused open writes nothing.
+      const refused = await refusal($, tool, { ...(str(e.slug) !== undefined ? { slug: str(e.slug) } : {}), open: true })
+      if (refused !== undefined) return { deny: refused }
       const wrote = await cardBody($, tool, e, isLate)
       if (!('slug' in wrote)) return wrote
-      const then = await openBody($, tool, { ...e, slug: wrote.slug }, isLate, unfold.taken)
+      const then = await openBody($, tool, { ...e, slug: wrote.slug }, isLate, unfold.taken, { root: wrote.root })
       return 'deny' in then ? { result: `${wrote.result}\nNot opened: ${then.deny}` } : { ...then, wrote: wrote.result }
     })
     const opened = 'opened' in ran ? ran.opened : undefined
@@ -367,7 +372,7 @@ export async function cardCall($: EngineInterface, tool: string, e: CardInput, n
 async function writeMark($: EngineInterface, m: CheckMark, late: () => boolean): Promise<'none' | 'written' | 'left'> {
   for (let i = 0; i < WRITE_TRIES; i++) {
     const raw = await readRaw($, m.path)
-    const text = raw === undefined ? undefined : setBox(raw.text, m.item, m.box)
+    const text = raw === undefined ? undefined : setBox(raw.text, m.item, m.box, m.from)
     if (raw === undefined || text === undefined || text === raw.text) return 'none'
     if (late() || writing.has(m.path)) return 'left'
     writing.add(m.path)

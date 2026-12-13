@@ -79,28 +79,28 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `queueScan` | manage-pane/hooks/instructionScan.ts:43 | — | instruction recount queued on the clock |
 | `loadsShown` | manage-pane/hooks/instructionScan.ts:58 | — | instruction list the pane last counted |
 | `resetInstructions` | manage-pane/hooks/instructionScan.ts:63 | — | instruction list reset |
-| `RegionId` | manage-pane/hooks/pane.tsx:12 | README.md § manage-pane | pane section id type |
-| `paneTree` | manage-pane/hooks/pane.tsx:16 | — | pane tree render |
-| `sectionTitle` | manage-pane/hooks/pane.tsx:38 | — | section title formatter |
-| `totalsLabel` | manage-pane/hooks/pane.tsx:41 | README.md § manage-pane | Prompt rule totals formatter |
-| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:49 | — | pane header row count |
-| `treeRows` | manage-pane/hooks/pane.tsx:68 | — | tree row counter |
-| `sliceRows` | manage-pane/hooks/pane.tsx:87 | — | tree row window slicer |
-| `rowOfKey` | manage-pane/hooks/pane.tsx:111 | — | row position lookup by key |
-| `clampOffset` | manage-pane/hooks/pane.tsx:125 | — | scroll offset clamp |
-| `revealOffset` | manage-pane/hooks/pane.tsx:129 | — | scroll offset reveal calculator |
-| `windowed` | manage-pane/hooks/pane.tsx:134 | — | windowed view wrapper |
-| `sectionRows` | manage-pane/hooks/pane.tsx:147 | README.md § manage-pane | pane section height split |
-| `rowsBelow` | manage-pane/hooks/pane.tsx:171 | — | rows below viewport counter |
-| `ruleLabel` | manage-pane/hooks/pane.tsx:177 | — | scroll rule label formatter |
-| `ruleParts` | manage-pane/hooks/pane.tsx:180 | — | scroll rule parts builder |
-| `sectionRule` | manage-pane/hooks/pane.tsx:208 | — | section rule render |
-| `ScrollTop` | manage-pane/hooks/pane.tsx:228 | — | pane scroll offsets type |
-| `RegionWindow` | manage-pane/hooks/pane.tsx:232 | — | drawn section window type |
-| `ShownWindow` | manage-pane/hooks/pane.tsx:235 | — | drawn pane windows type |
-| `regionAt` | manage-pane/hooks/pane.tsx:239 | README.md § manage-pane | scroll target section picker |
-| `paneView` | manage-pane/hooks/pane.tsx:249 | README.md § manage-pane | pane render composition |
-| `scrolledTop` | manage-pane/hooks/pane.tsx:328 | — | scroll offset update after a tick |
+| `RegionId` | manage-pane/hooks/pane.tsx:16 | README.md § manage-pane | pane section id type |
+| `paneTree` | manage-pane/hooks/pane.tsx:20 | — | pane tree render |
+| `sectionTitle` | manage-pane/hooks/pane.tsx:42 | — | section title formatter |
+| `totalsLabel` | manage-pane/hooks/pane.tsx:45 | README.md § manage-pane | Prompt rule totals formatter |
+| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:53 | — | pane header row count |
+| `treeRows` | manage-pane/hooks/pane.tsx:72 | — | tree row counter |
+| `sliceRows` | manage-pane/hooks/pane.tsx:91 | — | tree row window slicer |
+| `rowOfKey` | manage-pane/hooks/pane.tsx:115 | — | row position lookup by key |
+| `clampOffset` | manage-pane/hooks/pane.tsx:129 | — | scroll offset clamp |
+| `revealOffset` | manage-pane/hooks/pane.tsx:133 | — | scroll offset reveal calculator |
+| `windowed` | manage-pane/hooks/pane.tsx:138 | — | windowed view wrapper |
+| `sectionRows` | manage-pane/hooks/pane.tsx:151 | README.md § manage-pane | pane section height split |
+| `rowsBelow` | manage-pane/hooks/pane.tsx:175 | — | rows below viewport counter |
+| `ruleLabel` | manage-pane/hooks/pane.tsx:181 | — | scroll rule label formatter |
+| `ruleParts` | manage-pane/hooks/pane.tsx:184 | — | scroll rule parts builder |
+| `sectionRule` | manage-pane/hooks/pane.tsx:212 | — | section rule render |
+| `ScrollTop` | manage-pane/hooks/pane.tsx:232 | — | pane scroll offsets type |
+| `RegionWindow` | manage-pane/hooks/pane.tsx:236 | — | drawn section window type |
+| `ShownWindow` | manage-pane/hooks/pane.tsx:239 | — | drawn pane windows type |
+| `regionAt` | manage-pane/hooks/pane.tsx:243 | README.md § manage-pane | scroll target section picker |
+| `paneView` | manage-pane/hooks/pane.tsx:254 | README.md § manage-pane | pane render composition |
+| `scrolledTop` | manage-pane/hooks/pane.tsx:339 | — | scroll offset update after a tick |
 | `isWindowsPath` | manage-pane/hooks/platform.ts:6 | — | Windows path detector |
 | `slashed` | manage-pane/hooks/platform.ts:10 | — | path separator normaliser |
 | `isUnder` | manage-pane/hooks/platform.ts:16 | — | tests whether a path lies under a root |
@@ -111,7 +111,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `failureText` | manage-pane/hooks/queue.ts:18 | — | tool failure text builder |
 | `failedOrQueued` | manage-pane/hooks/queue.ts:27 | — | task hook error handler |
 | `taskBody` | manage-pane/hooks/queue.ts:33 | — | queued task call body wrapper |
-| `register` | manage-pane/hooks/register.tsx:527 | README.md § manage-pane | hook registration entry point |
+| `register` | manage-pane/hooks/register.tsx:558 | README.md § manage-pane | hook registration entry point |
 | `SelectMove` | manage-pane/hooks/select.tsx:9 | — | selection move type |
 | `selectMoveOf` | manage-pane/hooks/select.tsx:15 | — | key to selection move mapper |
 | `visibleIds` | manage-pane/hooks/select.tsx:25 | — | visible task id lister |
@@ -130,26 +130,26 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `MERGE_TRIES` | manage-pane/hooks/store.ts:47 | — | versioned write retry limit |
 | `stamped` | manage-pane/hooks/store.ts:49 | — | stored session list builder |
 | `EN` | manage-pane/hooks/strings.ts:5 | — | English string table |
-| `Strings` | manage-pane/hooks/strings.ts:39 | — | string table type |
-| `cells` | manage-pane/hooks/strings.ts:61 | — | display cell width helper |
-| `tailFit` | manage-pane/hooks/strings.ts:68 | — | tail-fit text truncation helper |
+| `Strings` | manage-pane/hooks/strings.ts:43 | — | string table type |
+| `cells` | manage-pane/hooks/strings.ts:65 | — | display cell width helper |
+| `tailFit` | manage-pane/hooks/strings.ts:86 | — | tail-fit text truncation helper |
 | `EMPTY` | manage-pane/hooks/tasks.tsx:11 | — | empty task board constant |
 | `MARK` | manage-pane/hooks/tasks.tsx:13 | — | task status marker map |
 | `asStatus` | manage-pane/hooks/tasks.tsx:16 | — | task status parser |
 | `str` | manage-pane/hooks/tasks.tsx:19 | — | non-empty string parser |
 | `strings` | manage-pane/hooks/tasks.tsx:21 | — | string array parser |
 | `own` | manage-pane/hooks/tasks.tsx:25 | — | session-owned board filter |
-| `asTask` | manage-pane/hooks/tasks.tsx:41 | — | raw task record parser |
-| `Patch` | manage-pane/hooks/tasks.tsx:61 | — | task patch type |
-| `Applied` | manage-pane/hooks/tasks.tsx:73 | — | single patch result type |
-| `applyPatch` | manage-pane/hooks/tasks.tsx:77 | — | single task patch applier |
-| `AppliedMany` | manage-pane/hooks/tasks.tsx:129 | — | multi patch result type |
-| `applyPatches` | manage-pane/hooks/tasks.tsx:134 | — | multi task patch applier |
-| `listText` | manage-pane/hooks/tasks.tsx:152 | — | task list text formatter |
-| `Draw` | manage-pane/hooks/tasks.tsx:168 | — | render primitives type |
-| `taskKey` | manage-pane/hooks/tasks.tsx:171 | — | task render key builder |
-| `doneFilter` | manage-pane/hooks/tasks.tsx:175 | — | completed task filter |
-| `tasksTree` | manage-pane/hooks/tasks.tsx:192 | — | task list tree render |
+| `asTask` | manage-pane/hooks/tasks.tsx:47 | — | raw task record parser |
+| `Patch` | manage-pane/hooks/tasks.tsx:69 | — | task patch type |
+| `Applied` | manage-pane/hooks/tasks.tsx:81 | — | single patch result type |
+| `applyPatch` | manage-pane/hooks/tasks.tsx:85 | — | single task patch applier |
+| `AppliedMany` | manage-pane/hooks/tasks.tsx:137 | — | multi patch result type |
+| `applyPatches` | manage-pane/hooks/tasks.tsx:142 | — | multi task patch applier |
+| `listText` | manage-pane/hooks/tasks.tsx:160 | — | task list text formatter |
+| `Draw` | manage-pane/hooks/tasks.tsx:176 | — | render primitives type |
+| `taskKey` | manage-pane/hooks/tasks.tsx:179 | — | task render key builder |
+| `doneFilter` | manage-pane/hooks/tasks.tsx:183 | — | completed task filter |
+| `tasksTree` | manage-pane/hooks/tasks.tsx:232 | — | task list tree render |
 | `summary` | manage-pane/hooks/toolrow.tsx:32 | — | tool call summary builder |
 | `createLines` | manage-pane/hooks/toolrow.tsx:47 | README.md § manage-pane | created task lines formatter |
 | `updateLines` | manage-pane/hooks/toolrow.tsx:51 | — | updated task lines formatter |
@@ -162,11 +162,11 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `TOOLS` | manage-pane/hooks/tools.ts:38 | README.md § manage-pane | task tool definitions |
 | `cardRowLines` | manage-pane/hooks/cardCalls.ts:74 | — | kept result lines of a card call |
 | `cardFailure` | manage-pane/hooks/cardCalls.ts:101 | — | card hook error handler |
-| `cardCall` | manage-pane/hooks/cardCalls.ts:322 | README.md § manage-pane | card tool call body |
-| `cardListCall` | manage-pane/hooks/cardCalls.ts:384 | README.md § manage-pane | card_list tool call body |
-| `cardPointers` | manage-pane/hooks/cardCalls.ts:394 | README.md § manage-pane | first-prompt card pointer line |
-| `heldLoad` | manage-pane/hooks/cardCalls.ts:416 | README.md § manage-pane | leave hold text for a load |
-| `heldExit` | manage-pane/hooks/cardCalls.ts:423 | README.md § manage-pane | leave hold text for /exit |
+| `cardCall` | manage-pane/hooks/cardCalls.ts:331 | README.md § manage-pane | card tool call body |
+| `cardListCall` | manage-pane/hooks/cardCalls.ts:408 | README.md § manage-pane | card_list tool call body |
+| `cardPointers` | manage-pane/hooks/cardCalls.ts:418 | README.md § manage-pane | first-prompt card pointer line |
+| `heldLoad` | manage-pane/hooks/cardCalls.ts:440 | README.md § manage-pane | leave hold text for a load |
+| `heldExit` | manage-pane/hooks/cardCalls.ts:447 | README.md § manage-pane | leave hold text for /exit |
 | `moveInto` | manage-pane/hooks/cardClosing.ts:20 | README.md § manage-pane | moves a file into a folder under a free name, never overwriting |
 | `retireDoc` | manage-pane/hooks/cardClosing.ts:39 | README.md § manage-pane | moves a closed card's doc into the closed folder |
 | `QUEUED` | manage-pane/hooks/cardQueue.ts:9 | — | deny text for a card call that waited too long |
@@ -175,7 +175,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `NEXT_CELLS` | manage-pane/hooks/cardSpec.ts:9 | README.md § manage-pane | next-step width budget |
 | `tooWide` | manage-pane/hooks/cardSpec.ts:12 | README.md § manage-pane | checks a title or next field against its width budget |
 | `CARD_TOOLS` | manage-pane/hooks/cardSpec.ts:21 | README.md § manage-pane | card tool definitions |
-| `cardToolsFor` | manage-pane/hooks/cardSpec.ts:62 | README.md § manage-pane | card tool list selector for a language |
+| `cardToolsFor` | manage-pane/hooks/cardSpec.ts:63 | README.md § manage-pane | card tool list selector for a language |
 | `cardLines` | manage-pane/hooks/cardToolrow.tsx:20 | — | result lines for a written card |
 | `closedLines` | manage-pane/hooks/cardToolrow.tsx:25 | README.md § manage-pane | result lines for a closed card |
 | `listLines` | manage-pane/hooks/cardToolrow.tsx:28 | — | result lines for the card list |
@@ -263,23 +263,23 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `sameJson` | state/hooks/derive.ts:19 | — | structural equality by JSON comparison |
 | `mergePulled` | state/hooks/derive.ts:22 | — | merges a pulled snapshot into the current one |
 | `parseGitStatus` | state/hooks/derive.ts:30 | README.md § state | parses git status output into HUD git state |
-| `ChecklistItem` | manage-pane/hooks/checklist.ts:8 | — | one checklist item of a card |
-| `checklist` | manage-pane/hooks/checklist.ts:69 | README.md § manage-pane | checkbox items of a card text |
-| `checkCounts` | manage-pane/hooks/checklist.ts:71 | — | checked and total boxes of a card body |
-| `withIds` | manage-pane/hooks/checklist.ts:82 | README.md § manage-pane | assigns item ids in a card text |
-| `BoxMark` | manage-pane/hooks/checklist.ts:125 | — | what a box reads |
-| `setBox` | manage-pane/hooks/checklist.ts:129 | README.md § manage-pane | sets one item box in a card text |
-| `CheckMark` | manage-pane/hooks/checklist.ts:137 | — | one box to write |
-| `checkMarks` | manage-pane/hooks/checklist.ts:145 | README.md § manage-pane | boxes a task write changes |
-| `OpenedCard` | manage-pane/hooks/checklist.ts:144 | — | an opened card as the task list takes it |
-| `unfoldPlan` | manage-pane/hooks/checklist.ts:149 | README.md § manage-pane | tasks an open adds to the list |
-| `openedText` | manage-pane/hooks/checklist.ts:159 | — | card open result text |
-| `itemIdsOf` | manage-pane/hooks/checklist.ts:169 | — | item ids the session tasks hold for a card |
-| `carryIds` | manage-pane/hooks/checklist.ts:104 | README.md § manage-pane | item ids carried into a rewritten card body |
-| `OPENED_MARK` | manage-pane/hooks/handoffTree.tsx:10 | — | mark of a card opened in this session |
-| `paneCards` | manage-pane/hooks/handoffTree.tsx:13 | — | listed cards as pane cards |
-| `handoffRow` | manage-pane/hooks/handoffTree.tsx:25 | README.md § manage-pane | one Handoff row as plain text |
-| `byAge` | manage-pane/hooks/handoffTree.tsx:32 | — | cards ordered by last change |
+| `ChecklistItem` | manage-pane/hooks/checklist.ts:9 | — | one checklist item of a card |
+| `checklist` | manage-pane/hooks/checklist.ts:71 | README.md § manage-pane | checkbox items of a card text |
+| `checkCounts` | manage-pane/hooks/checklist.ts:73 | — | checked and total boxes of a card body |
+| `withIds` | manage-pane/hooks/checklist.ts:86 | README.md § manage-pane | assigns item ids in a card text |
+| `BoxMark` | manage-pane/hooks/checklist.ts:127 | — | what a box reads |
+| `setBox` | manage-pane/hooks/checklist.ts:132 | README.md § manage-pane | sets one item box in a card text |
+| `CheckMark` | manage-pane/hooks/checklist.ts:142 | — | one box to write |
+| `checkMarks` | manage-pane/hooks/checklist.ts:152 | README.md § manage-pane | boxes a task write changes |
+| `OpenedCard` | manage-pane/hooks/checklist.ts:158 | — | an opened card as the task list takes it |
+| `unfoldPlan` | manage-pane/hooks/checklist.ts:163 | README.md § manage-pane | tasks an open adds to the list |
+| `openedText` | manage-pane/hooks/checklist.ts:174 | — | card open result text |
+| `itemIdsOf` | manage-pane/hooks/checklist.ts:185 | — | item ids the session tasks hold for a card |
+| `carryIds` | manage-pane/hooks/checklist.ts:108 | README.md § manage-pane | item ids carried into a rewritten card body |
+| `OPENED_MARK` | manage-pane/hooks/handoffTree.tsx:12 | — | mark of a card opened in this session |
+| `paneCards` | manage-pane/hooks/handoffTree.tsx:15 | — | listed cards as pane cards |
+| `handoffRow` | manage-pane/hooks/handoffTree.tsx:27 | README.md § manage-pane | one Handoff row as plain text |
+| `byAge` | manage-pane/hooks/handoffTree.tsx:34 | — | cards ordered by last change |
 | `copyCardKey` | manage-pane/hooks/handoffTree.tsx:38 | — | key of a Handoff row copy button |
 | `handoffTree` | manage-pane/hooks/handoffTree.tsx:40 | README.md § manage-pane | Handoff section tree |
 | `cardsShown` | manage-pane/hooks/cardView.ts:24 | — | cards the pane last read |
@@ -288,13 +288,13 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `refreshCards` | manage-pane/hooks/cardView.ts:42 | README.md § manage-pane | finds the workspace and reads its cards into the view |
 | `cardsOnStart` | manage-pane/hooks/cardView.ts:50 | — | session-start card view refresh |
 | `cardsOnState` | manage-pane/hooks/cardView.ts:57 | README.md § manage-pane | card view refresh on a non-busy state change |
-| `Unfold` | manage-pane/hooks/cardCalls.ts:263 | — | what the task list gives a card open |
-| `checkCards` | manage-pane/hooks/cardCalls.ts:369 | README.md § manage-pane | writes task check marks into card files |
+| `Unfold` | manage-pane/hooks/cardCalls.ts:264 | — | what the task list gives a card open |
+| `checkCards` | manage-pane/hooks/cardCalls.ts:393 | README.md § manage-pane | writes task check marks into card files |
 | `setInteractive` | manage-pane/hooks/session.ts:6 | — | sets whether the session is interactive |
 | `interactive` | manage-pane/hooks/session.ts:10 | — | whether the session is interactive |
-| `lastIdOf` | manage-pane/hooks/checklist.ts:78 | — | highest number among item ids |
+| `lastIdOf` | manage-pane/hooks/checklist.ts:79 | — | highest number among item ids |
 | `readRaw` | manage-pane/hooks/workspace.ts:81 | — | card file text with its version |
-| `headFit` | manage-pane/hooks/strings.ts:70 | — | cell-width cut keeping the start |
+| `headFit` | manage-pane/hooks/strings.ts:72 | — | cell-width cut keeping the start |
 | `grouped` | manage-pane/hooks/tasks.tsx:199 | — | tasks grouped by card |
 | `drawnOrder` | manage-pane/hooks/tasks.tsx:207 | — | tasks in drawn order |
 | `GROUP_INDENT` | manage-pane/hooks/tasks.tsx:212 | — | indent of a card task row |
