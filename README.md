@@ -84,7 +84,7 @@ These behaviours are always on:
 - The Prompt section's instruction-file list is recounted once after a burst of calls (a REPL call and its script's calls included), not once per call.
 - In the pane, a subagent's REPL script shows no row of its own; the calls it makes do.
 
-The description of `task_create` tells the model to use these tools instead of the built-in TaskCreate, TaskUpdate and TodoWrite, because only these show in the pane.
+The description of `task_create` tells the model to use these tools instead of the built-in TaskCreate, TaskUpdate and TodoWrite, because only these show in the pane. For a plan that will outlast the session, it tells the model to offer the user a handoff card holding the steps as `- [ ]` items and to write it only if they accept; the model never writes a card unasked.
 
 | Option | Default | Effect |
 | :-- | :-- | :-- |
