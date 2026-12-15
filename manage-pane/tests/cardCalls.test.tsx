@@ -523,7 +523,8 @@ test('open: true makes the card active under this session; an update without sta
   await $.tool.call({ tool: WRITE, slug: 'merge', summary: 'half done' })
   expect(files.get(PLAN)).toContain('status: active\nsession: sid-1\n')
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', status: 'active' } as never))).toBe('Unknown status "active": use open, hold or done.')
-  for (const status of ['hold', 'open'] as const) {
+  // Open first: an open on a hold card leaves it hold.
+  for (const status of ['open', 'hold'] as const) {
     await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
     expect(files.get(PLAN)).toContain('status: active\nsession: sid-1\n')
     await $.tool.call({ tool: WRITE, slug: 'merge', status })
@@ -532,7 +533,7 @@ test('open: true makes the card active under this session; an update without sta
   }
 })
 
-test('at session end a card it left active with an unchecked item goes back to open; one with every box checked or taken over by another session stays', async ($, on) => {
+test('at session end a card it left active goes back to open, every box checked or not; one taken over by another session stays', async ($, on) => {
   const ALL = `${CARDS}/2026-10-10-all.md`
   const TAKEN = `${CARDS}/2026-10-10-taken.md`
   const { files, put } = stub(on, {
@@ -549,7 +550,7 @@ test('at session end a card it left active with an unchecked item goes back to o
   await $.session.end(END)
   // Back to open with the session line gone; every id and box stays.
   expect(files.get(PLAN)).toBe(HEAD + BODY.replace('- [ ] 첫 단계', '- [~] 첫 단계 <!-- t8 -->').replace('- [x] 끝난 단계', '- [x] 끝난 단계 <!-- t9 -->'))
-  expect(files.get(ALL)).toBe(before.all)
+  expect(files.get(ALL)).toBe(before.all!.replace('status: active\nsession: sid-1\n', 'status: open\n'))
   expect(files.get(TAKEN)).toBe(before.taken)
 })
 
@@ -568,6 +569,49 @@ test('another session’s open takes an active card over, with no liveness check
   session.id = 'sid-2'
   await $.session.end({ reason: 'clear', sessionId: 'sid-2', resume: {} } as never)
   expect(files.get(PLAN)!.startsWith(HEAD)).toBe(true)
+})
+
+test('opening a hold card makes its tasks and leaves it hold, with no session line, before and after the session ends', async ($, on) => {
+  const HELD = card({ title: '핸드오프 통합', status: 'hold' })
+  const { files } = stub(on, { files: { [PLAN]: HELD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 2 tasks created (#1, #2), 1 already checked. Started task #1 automatically.`)
+  for (let i = 0; i < 2; i++) {
+    expect(files.get(PLAN)!.startsWith(HELD)).toBe(true)
+    expect(files.get(PLAN)).not.toContain('session:')
+    await $.session.end(END)
+  }
+})
+
+test('a revert that loses to another session’s takeover reads the card again and leaves it to that session', async ($, on) => {
+  const { files, race, put } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  race.at = path => put(path, files.get(path)!.replace('session: sid-1', 'session: sid-2'))
+  await $.session.end(END)
+  expect(files.get(PLAN)!.startsWith(ACTIVE('sid-2'))).toBe(true)
+})
+
+test('session end hands back a card the session opened even when none of its tasks are left on the board', async ($, on) => {
+  const { files } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  await $.tool.call({ tool: UPDATE, updates: [{ taskId: '1', status: 'deleted' }, { taskId: '2', status: 'deleted' }] })
+  expect(said(await $.tool.call({ tool: TASKS }))).not.toContain('#1')
+  await $.session.end(END)
+  expect(files.get(PLAN)!.startsWith(HEAD)).toBe(true)
+})
+
+test('a non-interactive session ends while a box write hangs: the release goes to the exit and the end goes on', async ($, on) => {
+  const { files, writeHang, waits } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: false })
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  writeHang.isOn = true
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
+  expect(await $.session.end(END)).toMatchObject({ sessionId: 'sid-1' })
+  expect(waits.at(-1)).toBe('card release')
+  // The release waits in the card queue behind the hung write, so the card still reads active.
+  expect(files.get(PLAN)!.startsWith(ACTIVE())).toBe(true)
 })
 
 test('a box write that loses to another edit of the card reads the file again and checks the box in the newer text', async ($, on) => {

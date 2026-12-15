@@ -5,7 +5,7 @@ import type { HandoffCard } from '../types'
 import { moveInto, retireDoc } from './cardClosing'
 import { QUEUED, serially } from './cardQueue'
 import { reloadCards, reloadShown } from './cardView'
-import { carryIds, type CheckMark, checklist, lastIdOf, type OpenedCard, setBox, withIds } from './checklist'
+import { carryIds, type CheckMark, lastIdOf, type OpenedCard, setBox, withIds } from './checklist'
 import {
   absDir,
   asGivenStatus,
@@ -312,7 +312,9 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
     if (ided.items.length === 0) {
       return { deny: `card: ${shown} has no checklist items; nothing opened. Write its steps as \`- [ ]\` items in the body to make it openable.` }
     }
-    const text = sid === undefined ? ided.text : (withStatusLine(ided.text, 'active', sid) ?? ided.text)
+    // A hold card gets its tasks and stays hold: no session line, nothing for the end to hand back.
+    const isActivating = sid !== undefined && parseCard(baseName(path), raw.text)?.status !== 'hold'
+    const text = isActivating ? (withStatusLine(ided.text, 'active', sid) ?? ided.text) : ided.text
     if (text !== raw.text) {
       if (isLate() || writing.has(path)) return { deny: QUEUED }
       writing.add(path)
@@ -325,11 +327,11 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
       if (!wrote.isSet) continue
       await reloadCards($, root).catch(ignore)
     }
-    if (sid !== undefined) activated.add(path)
+    if (isActivating) activated.add(path)
     // An id a task holds counts too: its line may be gone from the text with the store's mark lost.
     const top = lastIdOf([...ided.items.flatMap(x => (x.id === undefined ? [] : [x.id])), ...held])
     if (top > mark) await $.store.set(`${IDS_PREFIX}${path}`, top).catch(ignore)
-    if (written === undefined) await remember($, e.tool_use_id, cardLines(sid === undefined ? card : { ...card, status: 'active' }, t.rowOpened))
+    if (written === undefined) await remember($, e.tool_use_id, cardLines(isActivating ? { ...card, status: 'active' } : card, t.rowOpened))
     return { opened: { path, slug: slugOf(card.file), title: card.title, items: ided.items } satisfies OpenedCard }
   }
   return { deny: `card: ${shown} kept changing while it was read, likely in another session; nothing opened. Call it again.` }
@@ -419,29 +421,32 @@ export async function checkCards($: EngineInterface, marks: readonly CheckMark[]
 }
 
 // At the end of session `sessionId`: each card it made active (`paths`, with those this process
-// opened) goes back to open while it still names this session and has an unchecked item. A card
-// another session took over, or one with every box checked, is left as it reads.
+// opened) goes back to open while it still names this session, checked or not. A card another
+// session took over is left as it reads. Runs in the card queue, so no card call writes alongside.
 export async function releaseCards($: EngineInterface, sessionId: string, paths: readonly string[]) {
-  let isReleased = false
-  for (const path of new Set([...activated, ...paths])) {
-    for (let i = 0; i < WRITE_TRIES; i++) {
-      const raw = await readRaw($, path)
-      const card = raw === undefined ? undefined : parseCard(baseName(path), raw.text)
-      if (raw === undefined || card?.status !== 'active' || card.session !== sessionId) break
-      if (!checklist(raw.text).some(x => !x.isChecked)) break
-      const text = withStatusLine(raw.text, 'open')
-      if (text === undefined || writing.has(path)) break
-      writing.add(path)
-      const wrote = await $.fs
-        .write(path, text, { ifVersion: raw.version })
-        .catch(() => undefined)
-        .finally(() => writing.delete(path))
-      if (wrote?.isSet === true) isReleased = true
-      if (wrote === undefined || wrote.isSet) break
+  return serially($, HOOK_LIMIT_MS, async late => {
+    let isReleased = false
+    for (const path of new Set([...activated, ...paths])) {
+      if (late()) break
+      for (let i = 0; i < WRITE_TRIES; i++) {
+        const raw = await readRaw($, path)
+        const card = raw === undefined ? undefined : parseCard(baseName(path), raw.text)
+        if (raw === undefined || card?.status !== 'active' || card.session !== sessionId) break
+        const text = withStatusLine(raw.text, 'open')
+        if (text === undefined || late()) break
+        if (writing.has(path)) continue
+        writing.add(path)
+        const wrote = await $.fs
+          .write(path, text, { ifVersion: raw.version })
+          .catch(() => undefined)
+          .finally(() => writing.delete(path))
+        if (wrote?.isSet === true) isReleased = true
+        if (wrote === undefined || wrote.isSet) break
+      }
     }
-  }
-  activated.clear()
-  if (isReleased) await reloadShown($).catch(ignore)
+    activated.clear()
+    if (isReleased && !late()) await reloadShown($).catch(ignore)
+  })
 }
 
 // The `card_list` tool. A git run past its limit lists nothing rather than the wrong folder.

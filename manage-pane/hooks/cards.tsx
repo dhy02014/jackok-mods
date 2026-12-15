@@ -214,19 +214,34 @@ export const withDocLine = (text: string, doc: string): string | undefined => {
   return `${m[1]}${head.replace(/^doc[ \t]*:.*$/m, `doc: ${yaml(oneLine(doc))}`)}${m[3]}`
 }
 
-// The card text with its frontmatter `status:` line set to `status` and a `session:` line
-// right after it naming `session`, or none when `session` is undefined; undefined when the text
-// has no frontmatter. Nothing else in the text changes.
+// The card text with every frontmatter `status:` line replaced by one set to `status`, where the
+// last one was (the one parseCard reads), and a `session:` line right after it naming `session`,
+// or none when `session` is undefined; undefined when the text has no frontmatter. Each other line
+// keeps its own ending, so a file mixing CRLF and LF changes only in those lines.
 export const withStatusLine = (text: string, status: HandoffStatus, session?: string): string | undefined => {
-  const m = /^(---(\r?\n))([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n[\s\S]*)?)$/.exec(text)
+  const m = /^(---\r?\n)([\s\S]*?)(\r?)(\n---[ \t]*(?:\r?\n[\s\S]*)?)$/.exec(text)
   if (m === null) return undefined
-  const eol = m[2]!
-  const lines = m[3]!.split(/\r?\n/).filter(l => !/^session[ \t]*:/.test(l))
+  // Split on \n only: a line keeps its \r, the last line the one before the closing ---.
+  const lines = `${m[2]}${m[3]}`.split('\n')
+  const isStatus = (l: string) => /^status[ \t]*:/.test(l)
+  const last = lines.reduce((found, l, i) => (isStatus(l) ? i : found), -1)
+  const kept: string[] = []
+  let at = -1
+  lines.forEach((l, i) => {
+    if (i === last) at = kept.length
+    if (!isStatus(l) && !/^session[ \t]*:/.test(l)) kept.push(l)
+  })
   const set = [`status: ${status}`, ...(session !== undefined ? [`session: ${yaml(oneLine(session))}`] : [])]
-  const at = lines.findIndex(l => /^status[ \t]*:/.test(l))
-  if (at < 0) lines.push(...set)
-  else lines.splice(at, 1, ...set)
-  return `---${eol}${lines.join(eol)}${m[4]}`
+  if (at >= 0) {
+    const cr = lines[last]!.endsWith('\r') ? '\r' : ''
+    kept.splice(at, 0, ...set.map(l => l + cr))
+  } else {
+    // Appended: the new lines end as the old last line did, and that line, now inside, takes the file's ending.
+    const cr = m[3]!
+    if (kept.length > 0 && m[1]!.endsWith('\r\n') && !kept[kept.length - 1]!.endsWith('\r')) kept[kept.length - 1] += '\r'
+    kept.push(...set.map(l => l + cr))
+  }
+  return `${m[1]}${kept.join('\n')}${m[4]}`
 }
 
 // ---- dates: the local calendar day ----

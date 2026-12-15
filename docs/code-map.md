@@ -186,6 +186,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `CLOSED_MARK` | manage-pane/hooks/cards.tsx:15 | — | closed-card marker glyph |
 | `str` | manage-pane/hooks/cards.tsx:17 | — | trims unknown input to a non-empty string |
 | `asStatus` | manage-pane/hooks/cards.tsx:19 | — | narrows unknown value to a card status |
+| `asGivenStatus` | manage-pane/hooks/cards.tsx:22 | README.md § manage-pane | narrows a card call's status to open or hold |
 | `oneLine` | manage-pane/hooks/cards.tsx:22 | — | collapses text to a single line |
 | `expandHome` | manage-pane/hooks/cards.tsx:28 | — | expands home-relative path |
 | `tildify` | manage-pane/hooks/cards.tsx:31 | — | shortens home path to tilde form |
@@ -202,10 +203,11 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `findCard` | manage-pane/hooks/cards.tsx:186 | — | finds a card by key |
 | `freshFile` | manage-pane/hooks/cards.tsx:191 | — | builds a new card file name |
 | `withDocLine` | manage-pane/hooks/cards.tsx:202 | — | replaces the doc line in card text |
+| `withStatusLine` | manage-pane/hooks/cards.tsx:221 | README.md § manage-pane | sets the status and session lines in card text |
 | `today` | manage-pane/hooks/cards.tsx:214 | — | formats a local calendar date |
 | `cardAge` | manage-pane/hooks/cards.tsx:235 | — | computes card age in days |
 | `isStale` | manage-pane/hooks/cards.tsx:237 | — | tests whether a card is stale |
-| `ordered` | manage-pane/hooks/cards.tsx:240 | — | orders cards open first, newest first |
+| `ordered` | manage-pane/hooks/cards.tsx:240 | — | orders cards active, open, hold, newest first |
 | `cardPath` | manage-pane/hooks/cards.tsx:248 | — | joins directory and card file name |
 | `shownDir` | manage-pane/hooks/cards.tsx:251 | — | card folder path, ~-prefixed under home |
 | `absDir` | manage-pane/hooks/cards.tsx:257 | — | absolute card folder path for tool results |
@@ -291,6 +293,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `cardsOnState` | manage-pane/hooks/cardView.ts:57 | README.md § manage-pane | card view refresh on a non-busy state change |
 | `Unfold` | manage-pane/hooks/cardCalls.ts:264 | — | what the task list gives a card open |
 | `checkCards` | manage-pane/hooks/cardCalls.ts:393 | README.md § manage-pane | writes task check marks into card files |
+| `releaseCards` | manage-pane/hooks/cardCalls.ts:426 | README.md § manage-pane | hands a session's active cards back to open at its end |
 | `setInteractive` | manage-pane/hooks/session.ts:6 | — | sets whether the session is interactive |
 | `interactive` | manage-pane/hooks/session.ts:10 | — | whether the session is interactive |
 | `lastIdOf` | manage-pane/hooks/checklist.ts:80 | — | highest number among item ids |

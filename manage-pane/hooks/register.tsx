@@ -592,10 +592,26 @@ export const register: Register = (on, options) => {
   // its instruction files are loaded afresh. Every end first hands back the cards this session
   // made active, read off its board before the reset below and under its id before the swap.
   on('session.end', async ($, e, next) => {
-    const sid = await sessionId($)
-    if (sid !== undefined) {
-      const paths = own(await read($, board), sid).tasks.flatMap(x => (x.card === undefined ? [] : [x.card.path]))
-      await releaseCards($, sid, paths).catch(ignore)
+    try {
+      // The event names the ending session; $.session.id() may already answer the next one.
+      const given = (e as { sessionId?: unknown }).sessionId
+      const sid = typeof given === 'string' && given !== '' ? given : await sessionId($)
+      if (sid !== undefined) {
+        const paths = own(await read($, board), sid).tasks.flatMap(x => (x.card === undefined ? [] : [x.card.path]))
+        const work = releaseCards($, sid, paths).catch(ignore)
+        // A non-interactive session has no queue timer: a hung card write would hold the end, so
+        // the release goes to the exit's capped wait, as the box writes do.
+        if (interactive()) await work
+        else {
+          try {
+            $.session.waitUntil(work, { label: 'card release' })
+          } catch {
+            // An engine with no waitUntil: the release runs on unwaited.
+          }
+        }
+      }
+    } catch {
+      // The end goes on whatever the release met.
     }
     const done = await next(e)
     if (e.reason === 'resume' || e.reason === 'clear') idByName.clear()

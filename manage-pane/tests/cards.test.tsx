@@ -78,6 +78,24 @@ test('withStatusLine sets the status line, puts the session line right after it 
   expect(withStatusLine('no frontmatter', 'open')).toBeUndefined()
 })
 
+test('withStatusLine keeps each untouched line ending in a file mixing CRLF and LF; a new line ends as the line it replaced', () => {
+  const mixed = '---\ntitle: T\r\nstatus: open\nnext: N\n---\nb\n'
+  const on = withStatusLine(mixed, 'active', 's')
+  expect(on).toBe('---\ntitle: T\r\nstatus: active\nsession: s\nnext: N\n---\nb\n')
+  expect(withStatusLine(on!, 'open')).toBe(mixed)
+  expect(withStatusLine('---\ntitle: T\nstatus: open\r\nnext: N\n---\n', 'active', 's')).toBe('---\ntitle: T\nstatus: active\r\nsession: s\r\nnext: N\n---\n')
+  // Appended to a CRLF file: the old last line takes the file's ending.
+  expect(withStatusLine('---\r\ntitle: T\r\nnext: N\n---\n', 'open')).toBe('---\r\ntitle: T\r\nnext: N\r\nstatus: open\n---\n')
+})
+
+test('withStatusLine replaces every status line with one where the last stood, the one the parser reads', () => {
+  const twice = '---\ntitle: T\nstatus: hold\nnext: N\nstatus: open\n---\nb\n'
+  expect(parseCard('a.md', twice)?.status).toBe('open')
+  const on = withStatusLine(twice, 'active', 's')
+  expect(on).toBe('---\ntitle: T\nnext: N\nstatus: active\nsession: s\n---\nb\n')
+  expect(parseCard('a.md', on!)).toMatchObject({ status: 'active', session: 's' })
+})
+
 // ---- the workspace ----
 
 test('a worktree resolves to its main checkout', () => {

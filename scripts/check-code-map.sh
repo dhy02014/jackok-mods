@@ -71,8 +71,8 @@ enumerate_symbols() {
       ;;
     ts)
       find "$repo_root/$src_rel" \( -name '*.ts' -o -name '*.tsx' \) -not -name '*.d.ts' | sort | \
-        xargs -r grep -HnE '^export (default )?(abstract )?(class|function|const|interface|type) [A-Za-z_]' | \
-        sed -E 's/^([^:]+):[0-9]+:export (default )?(abstract )?(class|function|const|interface|type) ([A-Za-z_][A-Za-z0-9_]*).*$/\5\t\1/' | \
+        xargs -r grep -HnE '^export (default )?(abstract )?(async )?(class|function|const|interface|type) [A-Za-z_]' | \
+        sed -E 's/^([^:]+):[0-9]+:export (default )?(abstract )?(async )?(class|function|const|interface|type) ([A-Za-z_][A-Za-z0-9_]*).*$/\6\t\1/' | \
         sort -u
       ;;
     go)
