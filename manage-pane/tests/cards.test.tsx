@@ -84,8 +84,8 @@ test('withStatusLine keeps each untouched line ending in a file mixing CRLF and 
   expect(on).toBe('---\ntitle: T\r\nstatus: active\nsession: s\nnext: N\n---\nb\n')
   expect(withStatusLine(on!, 'open')).toBe(mixed)
   expect(withStatusLine('---\ntitle: T\nstatus: open\r\nnext: N\n---\n', 'active', 's')).toBe('---\ntitle: T\nstatus: active\r\nsession: s\r\nnext: N\n---\n')
-  // Appended to a CRLF file: the old last line takes the file's ending.
-  expect(withStatusLine('---\r\ntitle: T\r\nnext: N\n---\n', 'open')).toBe('---\r\ntitle: T\r\nnext: N\r\nstatus: open\n---\n')
+  // Appended with no status line: the new line ends as the old last line did, which keeps its own.
+  expect(withStatusLine('---\r\ntitle: T\r\nnext: N\n---\n', 'open')).toBe('---\r\ntitle: T\r\nnext: N\nstatus: open\n---\n')
 })
 
 test('withStatusLine replaces every status line with one where the last stood, the one the parser reads', () => {

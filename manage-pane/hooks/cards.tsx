@@ -236,9 +236,8 @@ export const withStatusLine = (text: string, status: HandoffStatus, session?: st
     const cr = lines[last]!.endsWith('\r') ? '\r' : ''
     kept.splice(at, 0, ...set.map(l => l + cr))
   } else {
-    // Appended: the new lines end as the old last line did, and that line, now inside, takes the file's ending.
+    // Appended: the new lines end as the old last line did.
     const cr = m[3]!
-    if (kept.length > 0 && m[1]!.endsWith('\r\n') && !kept[kept.length - 1]!.endsWith('\r')) kept[kept.length - 1] += '\r'
     kept.push(...set.map(l => l + cr))
   }
   return `${m[1]}${kept.join('\n')}${m[4]}`

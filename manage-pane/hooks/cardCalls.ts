@@ -278,8 +278,8 @@ async function idMark($: EngineInterface, path: string) {
   return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0
 }
 
-// The cards this process's `open: true` made active, for releaseCards; the board's card tasks
-// name them too, so a reload that empties this still finds them.
+// The cards this process's `open: true` made active, for releaseCards; the board's card tasks and
+// the pane's view name them too, so a reload that empties this still finds them.
 const activated = new Set<string>()
 
 // card with `open: true`: every checklist item of the card gets an id in the file, the card reads
@@ -426,7 +426,10 @@ export async function checkCards($: EngineInterface, marks: readonly CheckMark[]
 export async function releaseCards($: EngineInterface, sessionId: string, paths: readonly string[]) {
   return serially($, HOOK_LIMIT_MS, async late => {
     let isReleased = false
-    for (const path of new Set([...activated, ...paths])) {
+    // Taken before the loop: a release still running after the end must not clear what the next session opens.
+    const due = new Set([...activated, ...paths])
+    activated.clear()
+    for (const path of due) {
       if (late()) break
       for (let i = 0; i < WRITE_TRIES; i++) {
         const raw = await readRaw($, path)
@@ -444,7 +447,6 @@ export async function releaseCards($: EngineInterface, sessionId: string, paths:
         if (wrote === undefined || wrote.isSet) break
       }
     }
-    activated.clear()
     if (isReleased && !late()) await reloadShown($).catch(ignore)
   })
 }

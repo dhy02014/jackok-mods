@@ -598,11 +598,24 @@ export const register: Register = (on, options) => {
       const sid = typeof given === 'string' && given !== '' ? given : await sessionId($)
       if (sid !== undefined) {
         const paths = own(await read($, board), sid).tasks.flatMap(x => (x.card === undefined ? [] : [x.card.path]))
-        const work = releaseCards($, sid, paths).catch(ignore)
+        // The pane's view outlives a reload and names active cards no task is left for.
+        const shown = (await cardsShown($)).flatMap(c => (c.status === 'active' ? [c.path] : []))
+        const work = releaseCards($, sid, [...paths, ...shown]).catch(ignore)
         // A non-interactive session has no queue timer: a hung card write would hold the end, so
         // the release goes to the exit's capped wait, as the box writes do.
-        if (interactive()) await work
-        else {
+        // An interactive end waits for it only so long: a hung card write must not hold the end.
+        if (interactive()) {
+          let timer: { cancel: () => void } | undefined
+          const stalled = new Promise<void>(resolve => {
+            try {
+              timer = $.clock.after(MARK_WAIT_MS, () => resolve())
+            } catch {
+              // No clock: the release alone ends the wait.
+            }
+          })
+          await Promise.race([work, stalled])
+          timer?.cancel()
+        } else {
           try {
             $.session.waitUntil(work, { label: 'card release' })
           } catch {

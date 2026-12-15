@@ -602,6 +602,33 @@ test('session end hands back a card the session opened even when none of its tas
   expect(files.get(PLAN)!.startsWith(HEAD)).toBe(true)
 })
 
+test('an interactive session end waits two seconds for a release whose write hangs, then goes on', async ($, on) => {
+  const { files, clock, writeHang } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  writeHang.isOn = true
+  let isEnded = false
+  const end = $.session.end(END).then(r => {
+    isEnded = true
+    return r
+  })
+  await clock.settle()
+  await clock.advance(1999)
+  expect(isEnded).toBe(false)
+  await clock.advance(1)
+  expect(await end).toMatchObject({ sessionId: 'sid-1' })
+  expect(files.get(PLAN)!.startsWith(ACTIVE())).toBe(true)
+})
+
+test('session end hands back an active card only the pane view names, as after a plugin reload', async ($, on) => {
+  // Active under this session's id, but opened by no call this process saw and with no task.
+  const { files, clock } = stub(on, { files: { [PLAN]: ACTIVE() + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await clock.settle()
+  await $.session.end(END)
+  expect(files.get(PLAN)!.startsWith(HEAD)).toBe(true)
+})
+
 test('a non-interactive session ends while a box write hangs: the release goes to the exit and the end goes on', async ($, on) => {
   const { files, writeHang, waits } = stub(on, { files: { [PLAN]: HEAD + BODY } })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: false })
