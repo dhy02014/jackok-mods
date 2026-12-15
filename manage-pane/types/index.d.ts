@@ -85,7 +85,8 @@ export type PaneInstruction = {
   lines?: number
 }
 
-export type HandoffStatus = 'open' | 'hold'
+/** `active`: a session's `open: true` is working the card; only that call sets it. */
+export type HandoffStatus = 'open' | 'hold' | 'active'
 
 /** One card of a workspace's handoff/, as its frontmatter reads. */
 export type HandoffCard = {
@@ -93,6 +94,8 @@ export type HandoffCard = {
   file: string
   title: string
   status: HandoffStatus
+  /** The id of the session that made the card `active`; absent on any other status. */
+  session?: string
   next: string
   /** One line of the key points; `card_list` leaves it out. */
   summary?: string

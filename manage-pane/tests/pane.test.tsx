@@ -254,7 +254,7 @@ test('at 44 columns a card’s tasks sit under its header row, loose tasks after
     '',
     '',
     '── Handoff 3 ───────────────────────────────',
-    '● 핸드오프를 pane으로 합치는 작업 …  0d hold',
+    '● 핸드오프를 pane으로 합치는 작…   0d active',
     '  Release notes for the next tag     2d open',
     '  Windows 경로 점검                  5d open',
     '── Prompt 0 ────────────────────────────────',
@@ -312,7 +312,7 @@ test('at 44 columns a pane too short drops the Prompt section first, then Handof
     '▾ 핸드오프를 pane으로 합치는 작업 마무…  2/4',
     '  ◐ #1 체크리스트를 Task로 펼치기',
     '── Handoff 3 ─────────────── 2 more below ──',
-    '● 핸드오프를 pane으로 합치는 작업 …  0d hold',
+    '● 핸드오프를 pane으로 합치는 작…   0d active',
   ])
   // Four rows: Handoff goes too.
   expect(await shown(4)).toEqual([
@@ -325,7 +325,7 @@ test('at 44 columns a pane too short drops the Prompt section first, then Handof
   const twelve = await shown(12)
   expect(twelve.slice(7)).toEqual([
     '── Handoff 3 ─────────────── 1 more below ──',
-    '● 핸드오프를 pane으로 합치는 작업 …  0d hold',
+    '● 핸드오프를 pane으로 합치는 작…   0d active',
     '  Release notes for the next tag     2d open',
     '── Prompt 0 ────────────────────────────────',
     'None loaded yet.',

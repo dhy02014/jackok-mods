@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { PaneAgent, PaneBoard, PaneCall, PaneTask } from '../types'
-import { cardCall, cardFailure, cardListCall, cardPointers, cardRowLines, checkCards, heldExit, heldLoad } from './cardCalls'
+import { cardCall, cardFailure, cardListCall, cardPointers, cardRowLines, checkCards, heldExit, heldLoad, releaseCards } from './cardCalls'
 import { cardToolsFor } from './cardSpec'
 import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView'
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
@@ -589,8 +589,14 @@ export const register: Register = (on, options) => {
   })
 
   // A /clear starts a new conversation: no tasks, its agents are not this one's, and
-  // its instruction files are loaded afresh.
+  // its instruction files are loaded afresh. Every end first hands back the cards this session
+  // made active, read off its board before the reset below and under its id before the swap.
   on('session.end', async ($, e, next) => {
+    const sid = await sessionId($)
+    if (sid !== undefined) {
+      const paths = own(await read($, board), sid).tasks.flatMap(x => (x.card === undefined ? [] : [x.card.path]))
+      await releaseCards($, sid, paths).catch(ignore)
+    }
     const done = await next(e)
     if (e.reason === 'resume' || e.reason === 'clear') idByName.clear()
     if (e.reason === 'resume' || e.reason === 'clear') await update($, scrollTop, () => ({ task: 0, handoff: 0, prompt: 0 }))

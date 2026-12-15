@@ -385,6 +385,8 @@ test('fails open: a permission check the engine cannot answer refuses nothing, a
 
 const PLAN = `${CARDS}/2026-10-10-merge.md`
 const HEAD = card({ title: '핸드오프 통합' })
+// HEAD once this session's open has made the card active.
+const ACTIVE = (sid = 'sid-1') => HEAD.replace('status: open\n', `status: active\nsession: ${sid}\n`)
 // Section titles are whatever the model wrote, here Korean: only the `- [ ]` items count.
 const BODY = '## 남은 일\n\n- [ ] 첫 단계\n- [x] 끝난 단계\n* [ ] third step <!-- t7 -->\n\n메모: 자유 서술은 그대로 둔다.\n'
 const START_IN_MAIN = { cwd: MAIN, surface: 'terminal', isInteractive: true } as const
@@ -394,7 +396,7 @@ test('open gives each item lacking one an id, keeps the ids there, and makes a t
   await $.session.start(START_IN_MAIN)
   // No task was in progress: the first one made starts, its box reading `~`.
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 2 tasks created (#1, #2), 1 already checked. Started task #1 automatically.`)
-  const opened = HEAD + BODY.replace('- [ ] 첫 단계', '- [~] 첫 단계 <!-- t8 -->').replace('- [x] 끝난 단계', '- [x] 끝난 단계 <!-- t9 -->')
+  const opened = ACTIVE() + BODY.replace('- [ ] 첫 단계', '- [~] 첫 단계 <!-- t8 -->').replace('- [x] 끝난 단계', '- [x] 끝난 단계 <!-- t9 -->')
   expect(files.get(PLAN)).toBe(opened)
   expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [in_progress] 첫 단계\n#2 [pending] third step')
   // Idempotent: no duplicate task, not one byte of the file changed.
@@ -508,6 +510,66 @@ test('open: true beside fields to write creates the card and opens it in one cal
   expect(await spent({ title: 'Both', next: 'n', slug: 'both', body: '- [ ] b', open: true })).toBe(create + open - 1)
 })
 
+// ---- active: the card a session's open is working ----
+
+const END = { reason: 'prompt_input_exit', sessionId: 'sid-1', resume: {} } as never
+
+test('open: true makes the card active under this session; an update without status keeps it, a given open or hold ends it, and the model cannot give active', async ($, on) => {
+  const { files } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  expect(files.get(PLAN)!.startsWith(ACTIVE())).toBe(true)
+  expect(said(await $.tool.call({ tool: LIST }))).toBe(`[active] 핸드오프 통합 — ${PLAN}`)
+  await $.tool.call({ tool: WRITE, slug: 'merge', summary: 'half done' })
+  expect(files.get(PLAN)).toContain('status: active\nsession: sid-1\n')
+  expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', status: 'active' } as never))).toBe('Unknown status "active": use open, hold or done.')
+  for (const status of ['hold', 'open'] as const) {
+    await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+    expect(files.get(PLAN)).toContain('status: active\nsession: sid-1\n')
+    await $.tool.call({ tool: WRITE, slug: 'merge', status })
+    expect(files.get(PLAN)).toContain(`\nstatus: ${status}\nnext: `)
+    expect(files.get(PLAN)).not.toContain('session:')
+  }
+})
+
+test('at session end a card it left active with an unchecked item goes back to open; one with every box checked or taken over by another session stays', async ($, on) => {
+  const ALL = `${CARDS}/2026-10-10-all.md`
+  const TAKEN = `${CARDS}/2026-10-10-taken.md`
+  const { files, put } = stub(on, {
+    files: { [PLAN]: HEAD + BODY, [ALL]: card({ title: 'All' }) + '- [ ] only\n', [TAKEN]: card({ title: 'Taken' }) + '- [ ] x\n' },
+  })
+  await $.session.start(START_IN_MAIN)
+  for (const slug of ['merge', 'all', 'taken']) await $.tool.call({ tool: WRITE, slug, open: true })
+  // #3 is the one task of 'all': completing it checks its last box.
+  await $.tool.call({ tool: UPDATE, taskId: '3', status: 'completed' })
+  expect(files.get(ALL)).toContain('- [x] only')
+  // Another session's open took 'taken' over.
+  put(TAKEN, files.get(TAKEN)!.replace('session: sid-1', 'session: sid-2'))
+  const before = { all: files.get(ALL), taken: files.get(TAKEN) }
+  await $.session.end(END)
+  // Back to open with the session line gone; every id and box stays.
+  expect(files.get(PLAN)).toBe(HEAD + BODY.replace('- [ ] 첫 단계', '- [~] 첫 단계 <!-- t8 -->').replace('- [x] 끝난 단계', '- [x] 끝난 단계 <!-- t9 -->'))
+  expect(files.get(ALL)).toBe(before.all)
+  expect(files.get(TAKEN)).toBe(before.taken)
+})
+
+test('another session’s open takes an active card over, with no liveness check; only the session it names hands it back', async ($, on) => {
+  const { files, session } = stub(on, { files: { [PLAN]: HEAD + BODY } })
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  session.id = 'sid-2'
+  await $.session.start(START_IN_MAIN)
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  expect(files.get(PLAN)!.startsWith(ACTIVE('sid-2'))).toBe(true)
+  // The first session ends: the card names sid-2, so it stays active.
+  session.id = 'sid-1'
+  await $.session.end(END)
+  expect(files.get(PLAN)!.startsWith(ACTIVE('sid-2'))).toBe(true)
+  session.id = 'sid-2'
+  await $.session.end({ reason: 'clear', sessionId: 'sid-2', resume: {} } as never)
+  expect(files.get(PLAN)!.startsWith(HEAD)).toBe(true)
+})
+
 test('a box write that loses to another edit of the card reads the file again and checks the box in the newer text', async ($, on) => {
   const { files, race, put } = stub(on, { files: { [PLAN]: HEAD + BODY } })
   await $.session.start(START_IN_MAIN)
@@ -590,13 +652,14 @@ test('two sessions of one project open the same card on a first run: the ids are
   // Completing #1 starts #2 here.
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
   session.id = 'sid-2'
+  // Its open takes the active card over: the card names this session now.
   await $.session.start(START_IN_MAIN)
   // The second session finds the ids there and the first item checked: one task, numbered from 1 in its own list.
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 1 task created (#1), 2 already checked. Started task #1 automatically.`)
-  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계').replace('* [ ] third step', '* [~] third step'))
+  expect(files.get(PLAN)).toBe(opened.replace('session: sid-1', 'session: sid-2').replace('- [ ] 첫 단계', '- [x] 첫 단계').replace('* [ ] third step', '* [~] third step'))
   expect(said(await $.tool.call({ tool: TASKS }))).toBe('#1 [in_progress] third step')
   await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' })
-  expect(files.get(PLAN)).toBe(opened.replace('- [ ] 첫 단계', '- [x] 첫 단계').replace('* [ ] third step', '* [x] third step'))
+  expect(files.get(PLAN)).toBe(opened.replace('session: sid-1', 'session: sid-2').replace('- [ ] 첫 단계', '- [x] 첫 단계').replace('* [ ] third step', '* [x] third step'))
   // The first session's list is its own: the other's task and write changed nothing in it.
   session.id = 'sid-1'
   await $.session.start(START_IN_MAIN)
@@ -639,14 +702,14 @@ test('a store value for a card that is no id count is ignored: the open numbers 
   const { files } = stub(on, { files: { [PLAN]: HEAD + THREE }, store: { [`card-ids:${PLAN}`]: { junk: true } } })
   await $.session.start(START_IN_MAIN)
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 3 tasks created (#1, #2, #3). Started task #1 automatically.`)
-  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
+  expect(files.get(PLAN)).toBe(ACTIVE() + '- [~] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
 })
 
 test('a count the store holds for a card is where its new ids go on from', async ($, on) => {
   const { files } = stub(on, { files: { [PLAN]: HEAD + THREE }, store: { [`card-ids:${PLAN}`]: 50 } })
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t51 -->\n- [ ] two <!-- t52 -->\n- [ ] three <!-- t53 -->\n')
+  expect(files.get(PLAN)).toBe(ACTIVE() + '- [~] one <!-- t51 -->\n- [ ] two <!-- t52 -->\n- [ ] three <!-- t53 -->\n')
 })
 
 test('a box write the file system refuses leaves the file as it was; opening the card again checks the box', async ($, on) => {
@@ -674,19 +737,19 @@ test('an id a task of the session holds is counted into the stored mark of its c
   await $.session.start(START_IN_MAIN)
   // Every item has its id already: the open writes no id, and still records t7 as handed out.
   expect(said(await $.tool.call({ tool: WRITE, slug: 'merge', open: true }))).toBe(`Opened ${PLAN}: 1 task created (#2). Started task #2 automatically.`)
-  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t1 -->\n')
+  expect(files.get(PLAN)).toBe(ACTIVE() + '- [~] one <!-- t1 -->\n')
   files.set(PLAN, HEAD + '- [ ] one <!-- t1 -->\n- [ ] new\n')
   session.id = 'sid-2'
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t1 -->\n- [ ] new <!-- t8 -->\n')
+  expect(files.get(PLAN)).toBe(ACTIVE('sid-2') + '- [~] one <!-- t1 -->\n- [ ] new <!-- t8 -->\n')
 })
 
 test('a stored count too large to count on from is ignored: each new item still gets an id of its own', async ($, on) => {
   const { files } = stub(on, { files: { [PLAN]: HEAD + THREE }, store: { [`card-ids:${PLAN}`]: 2 ** 53 } })
   await $.session.start(START_IN_MAIN)
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
-  expect(files.get(PLAN)).toBe(HEAD + '- [~] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
+  expect(files.get(PLAN)).toBe(ACTIVE() + '- [~] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
 })
 
 test('a non-interactive session answers a card task at once while its box write hangs: the write is handed to the exit, no timer', async ($, on) => {
@@ -754,12 +817,12 @@ test('completing a card task starts the card’s next pending task in the same w
   // #2 waits on #3: completing #1 skips it.
   await $.tool.call({ tool: UPDATE, taskId: '2', addBlockedBy: ['3'] })
   expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status\nStarted task #3 automatically.')
-  expect(files.get(PLAN)).toBe(HEAD + '- [x] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [~] three <!-- t3 -->\n')
+  expect(files.get(PLAN)).toBe(ACTIVE() + '- [x] one <!-- t1 -->\n- [ ] two <!-- t2 -->\n- [~] three <!-- t3 -->\n')
   expect(said(await $.tool.call({ tool: TASKS }))).toBe('#2 [pending] two [blocked by #3]\n#3 [in_progress] three\n(1 completed, not listed)')
   expect(said(await $.tool.call({ tool: UPDATE, taskId: '3', status: 'completed' }))).toBe('Updated task #3 status\nStarted task #2 automatically.')
   // The card's last task: nothing left to start.
   expect(said(await $.tool.call({ tool: UPDATE, taskId: '2', status: 'completed' }))).toBe('Updated task #2 status')
-  expect(files.get(PLAN)).toBe(HEAD + '- [x] one <!-- t1 -->\n- [x] two <!-- t2 -->\n- [x] three <!-- t3 -->\n')
+  expect(files.get(PLAN)).toBe(ACTIVE() + '- [x] one <!-- t1 -->\n- [x] two <!-- t2 -->\n- [x] three <!-- t3 -->\n')
 })
 
 test('nothing starts by itself while another task of the card is in progress, for a task no card holds, or at an open while any task is in progress', async ($, on) => {
@@ -774,7 +837,7 @@ test('nothing starts by itself while another task of the card is in progress, fo
   // Two of the card in progress: completing one starts nothing.
   await $.tool.call({ tool: UPDATE, updates: [{ taskId: '2', status: 'in_progress' }, { taskId: '3', status: 'in_progress' }] })
   expect(said(await $.tool.call({ tool: UPDATE, taskId: '2', status: 'completed' }))).toBe('Updated task #2 status')
-  expect(files.get(PLAN)).toBe(HEAD + '- [x] one <!-- t1 -->\n- [~] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
+  expect(files.get(PLAN)).toBe(ACTIVE() + '- [x] one <!-- t1 -->\n- [~] two <!-- t2 -->\n- [ ] three <!-- t3 -->\n')
 })
 
 test('an item whose id comment an edit outside the card tool dropped is found again by its text: the comment comes back with the box', async ($, on) => {

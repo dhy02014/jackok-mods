@@ -5,10 +5,10 @@ import type { HandoffCard } from '../types'
 import { moveInto, retireDoc } from './cardClosing'
 import { QUEUED, serially } from './cardQueue'
 import { reloadCards, reloadShown } from './cardView'
-import { carryIds, type CheckMark, lastIdOf, type OpenedCard, setBox, withIds } from './checklist'
+import { carryIds, type CheckMark, checklist, lastIdOf, type OpenedCard, setBox, withIds } from './checklist'
 import {
   absDir,
-  asStatus,
+  asGivenStatus,
   cardPath,
   cardText,
   CLOSED_DIR,
@@ -22,19 +22,21 @@ import {
   isSlug,
   listText,
   oneLine,
+  parseCard,
   shownDir,
   slugify,
   slugOf,
   str,
   tildify,
   today,
+  withStatusLine,
 } from './cards'
 import { tooWide } from './cardSpec'
 import { cardLines, closedLines, listLines } from './cardToolrow'
 import { slashed } from './platform'
 import { HOOK_LIMIT_MS, QUEUE_MARGIN_MS } from './queue'
 import { EN } from './strings'
-import { dirtyCount, exists, GIT_SLOW, homeOf, LIST_SLOW, loadAll, readRaw, reread, unignoredNote, where } from './workspace'
+import { baseName, dirtyCount, exists, GIT_SLOW, homeOf, LIST_SLOW, loadAll, readRaw, reread, unignoredNote, where } from './workspace'
 
 // Work left for a later session is a card in the workspace's handoff/ folder: a local note,
 // not committed by default. The mod never edits .gitignore or .git; creating a card in a
@@ -141,7 +143,7 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
   const refused = await refusal($, tool, Object.fromEntries(FIELDS.filter(k => e[k] !== undefined).map(k => [k, e[k]])))
   if (refused !== undefined) return { deny: refused }
   if (e.status === 'done') return retire($, e.slug, e.tool_use_id, isLate)
-  if (e.status !== undefined && asStatus(e.status) === undefined) {
+  if (e.status !== undefined && asGivenStatus(e.status) === undefined) {
     return { deny: `Unknown status "${String(e.status)}": use open, hold or done.` }
   }
   if (typeof e.doc === 'string' && e.doc.trim() !== '' && !isPath(e.doc.trim())) {
@@ -175,14 +177,17 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
   }
   let card: HandoffCard
   if (found !== undefined) {
-    const { doc: oldDoc, summary: oldSummary, ...rest } = found
+    const { doc: oldDoc, summary: oldSummary, session: oldSession, ...rest } = found
     const keptDoc = doc === undefined ? oldDoc : (doc ?? undefined)
     const keptSummary = summary === undefined ? oldSummary : summary || undefined
+    // A given open or hold ends `active`, and the session it named goes with it.
+    const given = asGivenStatus(e.status)
     card = {
       ...rest,
       title: str(e.title) ?? found.title,
       next: str(e.next) ?? found.next,
-      status: asStatus(e.status) ?? found.status,
+      status: given ?? found.status,
+      ...(given === undefined && oldSession !== undefined ? { session: oldSession } : {}),
       ...(keptSummary !== undefined ? { summary: keptSummary } : {}),
       ...(keptDoc !== undefined ? { doc: keptDoc } : {}),
       // A body rewritten without its id comments keeps the ids of the items it repeats.
@@ -216,7 +221,7 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
     card = {
       file,
       title,
-      status: asStatus(e.status) ?? 'open',
+      status: asGivenStatus(e.status) ?? 'open',
       next: nextStep,
       ...(summary ? { summary } : {}),
       ...(doc !== undefined && doc !== null ? { doc } : {}),
@@ -273,8 +278,13 @@ async function idMark($: EngineInterface, path: string) {
   return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0
 }
 
-// card with `open: true`: every checklist item of the card gets an id in the file, and the
-// card comes back for the task list to unfold. A card with no item is left as it is.
+// The cards this process's `open: true` made active, for releaseCards; the board's card tasks
+// name them too, so a reload that empties this still finds them.
+const activated = new Set<string>()
+
+// card with `open: true`: every checklist item of the card gets an id in the file, the card reads
+// `status: active` with this session's id (taking it over from any other session, live or not),
+// and comes back for the task list to unfold. A card with no item is left as it is.
 // `written`: the workspace of the card this same call just wrote, whose transcript row stands
 // (no second git run, and the row keeps saying what the write did).
 async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: () => boolean, taken: Unfold['taken'], written?: { root: string }) {
@@ -291,6 +301,8 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
   if (card === undefined) return { deny: `No handoff card "${key}" in ${shownDir(root, home)}/.` }
   const path = `${root}/${DIR}/${card.file}`
   const shown = cardPath(shownDir(root, home), card)
+  // No session id: the card is opened without being marked active.
+  const sid = await $.session.id().catch(() => undefined)
   for (let i = 0; i < WRITE_TRIES; i++) {
     const raw = await readRaw($, path)
     if (raw === undefined) return { deny: `card: ${shown} could not be read again; nothing opened. Call it again.` }
@@ -300,22 +312,24 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
     if (ided.items.length === 0) {
       return { deny: `card: ${shown} has no checklist items; nothing opened. Write its steps as \`- [ ]\` items in the body to make it openable.` }
     }
-    if (ided.text !== raw.text) {
+    const text = sid === undefined ? ided.text : (withStatusLine(ided.text, 'active', sid) ?? ided.text)
+    if (text !== raw.text) {
       if (isLate() || writing.has(path)) return { deny: QUEUED }
       writing.add(path)
       let wrote: { isSet: boolean }
       try {
-        wrote = await $.fs.write(path, ided.text, { ifVersion: raw.version })
+        wrote = await $.fs.write(path, text, { ifVersion: raw.version })
       } finally {
         writing.delete(path)
       }
       if (!wrote.isSet) continue
       await reloadCards($, root).catch(ignore)
     }
+    if (sid !== undefined) activated.add(path)
     // An id a task holds counts too: its line may be gone from the text with the store's mark lost.
     const top = lastIdOf([...ided.items.flatMap(x => (x.id === undefined ? [] : [x.id])), ...held])
     if (top > mark) await $.store.set(`${IDS_PREFIX}${path}`, top).catch(ignore)
-    if (written === undefined) await remember($, e.tool_use_id, cardLines(card, t.rowOpened))
+    if (written === undefined) await remember($, e.tool_use_id, cardLines(sid === undefined ? card : { ...card, status: 'active' }, t.rowOpened))
     return { opened: { path, slug: slugOf(card.file), title: card.title, items: ided.items } satisfies OpenedCard }
   }
   return { deny: `card: ${shown} kept changing while it was read, likely in another session; nothing opened. Call it again.` }
@@ -402,6 +416,32 @@ export async function checkCards($: EngineInterface, marks: readonly CheckMark[]
     if (written.length > 0 && !late()) await reloadShown($).catch(ignore)
     return { written, left }
   })
+}
+
+// At the end of session `sessionId`: each card it made active (`paths`, with those this process
+// opened) goes back to open while it still names this session and has an unchecked item. A card
+// another session took over, or one with every box checked, is left as it reads.
+export async function releaseCards($: EngineInterface, sessionId: string, paths: readonly string[]) {
+  let isReleased = false
+  for (const path of new Set([...activated, ...paths])) {
+    for (let i = 0; i < WRITE_TRIES; i++) {
+      const raw = await readRaw($, path)
+      const card = raw === undefined ? undefined : parseCard(baseName(path), raw.text)
+      if (raw === undefined || card?.status !== 'active' || card.session !== sessionId) break
+      if (!checklist(raw.text).some(x => !x.isChecked)) break
+      const text = withStatusLine(raw.text, 'open')
+      if (text === undefined || writing.has(path)) break
+      writing.add(path)
+      const wrote = await $.fs
+        .write(path, text, { ifVersion: raw.version })
+        .catch(() => undefined)
+        .finally(() => writing.delete(path))
+      if (wrote?.isSet === true) isReleased = true
+      if (wrote === undefined || wrote.isSet) break
+    }
+  }
+  activated.clear()
+  if (isReleased) await reloadShown($).catch(ignore)
 }
 
 // The `card_list` tool. A git run past its limit lists nothing rather than the wrong folder.

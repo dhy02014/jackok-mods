@@ -15,6 +15,7 @@ test('a Handoff row is exactly the pane wide: the mark, the title giving way wit
   }
   expect(row(cardAt('a.md', 'Short title', 0, 'hold'), true)).toBe('● Short title                        0d hold')
   expect(row(cardAt('b.md', 'Short title', 2), false)).toBe('  Short title                        2d open')
+  expect(row(cardAt('f.md', 'Short title', 0, 'active'), true)).toBe('● Short title                      0d active')
   const wide = row(cardAt('c.md', '공개 mods 전환을 마무리하고 문서까지 정리하는 긴 제목', 12), false)
   expect(wide).toBe('  공개 mods 전환을 마무리하고 문…   12d open')
   for (const r of [row(cardAt('a.md', 'x', 0), true), wide, row(cardAt('d.md', '가'.repeat(40), 100, 'hold'), true)]) expect(cells(r)).toBe(44)

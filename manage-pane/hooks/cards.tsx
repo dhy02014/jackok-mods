@@ -11,12 +11,15 @@ export const CLOSED_DIR = 'handoff/closed'
 export const STALE_DAYS = 14
 
 // A card's status mark in the tool rows; a closed card reads `✓` there.
-export const MARK: Record<HandoffStatus, string> = { open: '●', hold: '◌' }
+export const MARK: Record<HandoffStatus, string> = { open: '●', hold: '◌', active: '◉' }
 export const CLOSED_MARK = '✓'
 
 export const str = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined)
 
-export const asStatus = (v: unknown): HandoffStatus | undefined => (v === 'open' || v === 'hold' ? v : undefined)
+export const asStatus = (v: unknown): HandoffStatus | undefined => (v === 'open' || v === 'hold' || v === 'active' ? v : undefined)
+
+// The statuses a `card` call may give: `active` is set only by `open: true`, never by the model.
+export const asGivenStatus = (v: unknown): 'open' | 'hold' | undefined => (v === 'open' || v === 'hold' ? v : undefined)
 
 // One line: a frontmatter value never spans two.
 export const oneLine = (s: string) => s.replace(/\s*\r?\n\s*/g, ' ').trim()
@@ -132,16 +135,19 @@ export const parseCard = (file: string, text: string): HandoffCard | undefined =
     }
     const title = field('title')
     const next = field('next')
-    // A card written before `hold` was named so reads `on-hold`; the tool accepts only the two names.
+    // A card written before `hold` was named so reads `on-hold`; the tool accepts only open and hold.
     const rawStatus = field('status')
     const status = !raw.has('status') ? 'open' : rawStatus === 'on-hold' ? 'hold' : asStatus(rawStatus)
     if (title === undefined || next === undefined || status === undefined) return undefined
     const doc = field('doc')
     const summary = field('summary')
+    // The session that opened an `active` card; on any other status the line means nothing.
+    const session = status === 'active' ? field('session') : undefined
     return {
       file,
       title,
       status,
+      ...(session !== undefined ? { session } : {}),
       next,
       ...(summary !== undefined ? { summary } : {}),
       ...(doc !== undefined ? { doc } : {}),
@@ -160,6 +166,7 @@ export const cardText = (c: HandoffCard) =>
     '---',
     `title: ${yaml(oneLine(c.title))}`,
     `status: ${c.status}`,
+    ...(c.status === 'active' && c.session !== undefined ? [`session: ${yaml(oneLine(c.session))}`] : []),
     `next: ${yaml(oneLine(c.next))}`,
     ...(c.summary !== undefined ? [`summary: ${yaml(oneLine(c.summary))}`] : []),
     ...(c.doc !== undefined ? [`doc: ${yaml(oneLine(c.doc))}`] : []),
@@ -207,6 +214,21 @@ export const withDocLine = (text: string, doc: string): string | undefined => {
   return `${m[1]}${head.replace(/^doc[ \t]*:.*$/m, `doc: ${yaml(oneLine(doc))}`)}${m[3]}`
 }
 
+// The card text with its frontmatter `status:` line set to `status` and a `session:` line
+// right after it naming `session`, or none when `session` is undefined; undefined when the text
+// has no frontmatter. Nothing else in the text changes.
+export const withStatusLine = (text: string, status: HandoffStatus, session?: string): string | undefined => {
+  const m = /^(---(\r?\n))([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n[\s\S]*)?)$/.exec(text)
+  if (m === null) return undefined
+  const eol = m[2]!
+  const lines = m[3]!.split(/\r?\n/).filter(l => !/^session[ \t]*:/.test(l))
+  const set = [`status: ${status}`, ...(session !== undefined ? [`session: ${yaml(oneLine(session))}`] : [])]
+  const at = lines.findIndex(l => /^status[ \t]*:/.test(l))
+  if (at < 0) lines.push(...set)
+  else lines.splice(at, 1, ...set)
+  return `---${eol}${lines.join(eol)}${m[4]}`
+}
+
 // ---- dates: the local calendar day ----
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -236,11 +258,11 @@ export const cardAge = (c: Pick<HandoffCard, 'file' | 'mtimeMs'>, now: number) =
 
 export const isStale = (c: HandoffCard, now: number) => cardAge(c, now) > STALE_DAYS
 
-// Open before hold, then the most recently changed first.
+const RANK: Record<HandoffStatus, number> = { active: 0, open: 1, hold: 2 }
+
+// Active, then open, then hold, then the most recently changed first.
 export const ordered = (cards: readonly HandoffCard[]) =>
-  [...cards].sort((a, b) =>
-    a.status !== b.status ? (a.status === 'open' ? -1 : 1) : changedAt(b) - changedAt(a) || a.file.localeCompare(b.file),
-  )
+  [...cards].sort((a, b) => RANK[a.status] - RANK[b.status] || changedAt(b) - changedAt(a) || a.file.localeCompare(b.file))
 
 // ---- what the model reads ----
 

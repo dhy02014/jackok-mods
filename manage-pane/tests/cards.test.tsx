@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { absDir, cardAge, cardText, freeName, isPath, isStale, parseCard, rootOf, shownDir } from '../hooks/cards'
+import { absDir, cardAge, cardText, freeName, isPath, isStale, listText, ordered, parseCard, rootOf, shownDir, withStatusLine } from '../hooks/cards'
 import { card, CARDS, HOME, MAIN, NOW, WORKTREE } from './cardFixture'
 
 // ---- the card format ----
@@ -53,6 +53,29 @@ test('a card missing its optional fields parses with none of them; old `updated`
   const old = parseCard('b.md', card({ title: 'T', status: 'on-hold' }))
   expect(old?.status).toBe('hold')
   expect(cardText(old!)).toContain('status: hold\n')
+})
+
+test('a card reading status: active parses with its session, writes back the same, lists first as [active]; a session line on any other status is dropped', () => {
+  const text = '---\ntitle: Live\nstatus: active\nsession: 1f0c-aa\nnext: N\n---\n- [ ] a\n'
+  const live = parseCard('2026-10-01-live.md', text)
+  expect(live).toMatchObject({ status: 'active', session: '1f0c-aa' })
+  expect(cardText(live!)).toBe(text)
+  expect(parseCard('a.md', '---\ntitle: T\nstatus: open\nsession: x\nnext: N\n---')).toEqual({ file: 'a.md', title: 'T', status: 'open', next: 'N', body: '' })
+  const held = parseCard('2026-10-02-held.md', card({ title: 'Held', status: 'hold' }))!
+  const open = parseCard('2026-10-03-open.md', card({ title: 'Open' }))!
+  expect(ordered([held, open, live!]).map(c => c.status)).toEqual(['active', 'open', 'hold'])
+  expect(listText(CARDS, [open, live!], HOME).split('\n')[0]).toBe(`[active] Live — ${CARDS}/2026-10-01-live.md`)
+})
+
+test('withStatusLine sets the status line, puts the session line right after it or drops it, and leaves every other byte', () => {
+  const text = '---\r\ntitle: T\r\nstatus: open\r\nnext: N\r\n---\r\nbody\r\n'
+  const on = withStatusLine(text, 'active', 'sid-1')
+  expect(on).toBe('---\r\ntitle: T\r\nstatus: active\r\nsession: sid-1\r\nnext: N\r\n---\r\nbody\r\n')
+  expect(withStatusLine(on!, 'active', 'sid-1')).toBe(on)
+  expect(withStatusLine(on!, 'open')).toBe(text)
+  // No status line (the default open): one is added at the end of the frontmatter.
+  expect(withStatusLine('---\ntitle: T\nnext: N\n---\n', 'active', 's')).toBe('---\ntitle: T\nnext: N\nstatus: active\nsession: s\n---\n')
+  expect(withStatusLine('no frontmatter', 'open')).toBeUndefined()
 })
 
 // ---- the workspace ----
