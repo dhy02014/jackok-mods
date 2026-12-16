@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { bankIfShrunk, diskBody, mergeLoads, scanLoads } from './instructions'
 import { interactive } from './session'
+import { homeOf } from './workspace'
 
 // The instruction files' `$` half: the list the pane's Prompt section shows, recounted from
 // the main conversation as the model is sent it. The pure half is ./instructions; the hooks that
@@ -15,12 +16,12 @@ const instructionsLast = atom({ plugin: 'manage-pane', key: 'instructionsLast' }
 const ignore = () => undefined
 
 // Each loaded file is read back so its size ends where the file does; one that cannot be read
-// is sized by its span in the conversation.
+// is sized by its span in the conversation. The same texts say which file imported which.
 async function scanOnce($: EngineInterface) {
   const messages = await $.session.messages({ as: 'api' })
   const paths = Object.keys(scanLoads(messages))
   const disk = Object.fromEntries(await Promise.all(paths.map(async p => [p, diskBody(await $.fs.read(p).catch(() => ''))] as const)))
-  const live = scanLoads(messages, disk)
+  const live = scanLoads(messages, disk, await homeOf($))
   const shown = await read($, instructions)
   const last = await read($, instructionsLast)
   const base = await update($, instructionsBase, b => bankIfShrunk(shown, b, last, messages.length))

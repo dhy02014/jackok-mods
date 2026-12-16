@@ -15,7 +15,7 @@ import type { Draw } from './tasks'
 // counts first. The hooks are in ./register.tsx.
 
 export type Loads = Record<string, PaneInstruction>
-export type Scan = Record<string, { kind: string; count: number; bytes?: number; lines?: number }>
+export type Scan = Record<string, { kind: string; count: number; bytes?: number; lines?: number; from?: string }>
 export type LastScan = { messages: number; live: Scan }
 
 // The bank after a scan of `messages` messages: the last scan's copies join it when the
@@ -53,6 +53,8 @@ export const contentsIn = (text: string): { path: string; body: string }[] => {
   })
 }
 
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+
 const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/
 
 // A file's text as the engine frames it: line ends as `\n`, its YAML frontmatter (a rule's
@@ -63,6 +65,70 @@ export const diskBody = (text: string) => text.replace(/\r\n?/g, '\n').replace(F
 // reminder counts nothing; else (no file read, or it changed since it loaded) the whole span.
 const copyOf = (body: string, disk: string | undefined) => (disk !== undefined && disk !== '' && body.startsWith(disk) ? disk : body)
 
+// The `@path` imports a body writes, as written (a `\ ` standing for a space), in order: an
+// `@` at a line's start or after whitespace, outside fenced code blocks and code spans, where
+// the engine imports nothing either.
+export const importsIn = (body: string): string[] => {
+  let fence: string | undefined
+  const prose = body
+    .split('\n')
+    .filter(line => {
+      const mark = line.match(/^\s*(`{3,}|~{3,})/)?.[1]
+      if (fence === undefined) {
+        if (mark !== undefined) fence = mark
+        return mark === undefined
+      }
+      if (mark !== undefined && mark.startsWith(fence)) fence = undefined
+      return false
+    })
+    .join('\n')
+    .replace(/(`+)[\s\S]*?\1/g, ' ')
+  return [...prose.matchAll(/(?:^|\s)@((?:\\ |\S)+)/g)].map(m => m[1]!.replace(/\\ /g, ' '))
+}
+
+// A drive-letter path folds case, as `isUnder` does.
+const keyOf = (p: string) => (/^[A-Za-z]:/.test(p) ? p.toLowerCase() : p)
+
+// An import's target as an absolute path: `~/` from `home`, an absolute one as is, any other
+// from the importing file's directory; `.` and `..` segments folded. Undefined with no home.
+const resolveImport = (target: string, from: string, home: string | undefined) => {
+  const t = slashed(target)
+  const abs = t.startsWith('~/') ? (home === undefined ? undefined : `${home}/${t.slice(2)}`) : t.startsWith('/') || /^[A-Za-z]:\//.test(t) ? t : `${parentOf(from)}/${t}`
+  if (abs === undefined) return undefined
+  const out: string[] = []
+  for (const seg of abs.split('/')) {
+    if (seg === '.') continue
+    if (seg === '..' && out.length > 1) out.pop()
+    else if (seg !== '..') out.push(seg)
+  }
+  return out.join('/')
+}
+
+// Which loaded file imported which: `bodies` holds each loaded file's text by path, in load
+// order ('' where it could not be read). A target counts only when it is itself loaded; a
+// sentence's closing punctuation after it is let go. The first importer in load order keeps a
+// file, and an import that would close a loop is left out, so every chain ends at a file
+// nothing imported.
+export const importersOf = (bodies: Readonly<Record<string, string>>, home?: string): Record<string, string> => {
+  const loaded = new Map(Object.keys(bodies).map(p => [keyOf(p), p]))
+  const from: Record<string, string> = {}
+  const loops = (importer: string, target: string) => {
+    for (let up: string | undefined = importer; up !== undefined; up = from[up]) if (up === target) return true
+    return false
+  }
+  for (const [path, body] of Object.entries(bodies)) {
+    for (const written of importsIn(body)) {
+      const hit = [written, written.replace(/[.,;:!?)\]]+$/, '')].flatMap(w => {
+        const abs = resolveImport(w, path, home)
+        const found = abs === undefined ? undefined : loaded.get(keyOf(abs))
+        return found === undefined ? [] : [found]
+      })[0]
+      if (hit !== undefined && from[hit] === undefined && !loops(path, hit)) from[hit] = path
+    }
+  }
+  return from
+}
+
 // A text's lines: an empty one has none, a last line with no newline still counts.
 export const lineCount = (s: string) => (s === '' ? 0 : s.split('\n').length)
 
@@ -72,8 +138,9 @@ type BlockLike = { type?: unknown; text?: unknown; content?: unknown }
 // Each file's copies in the live conversation, in the order they first appear: `context` at
 // a message's top level, `nested` inside a tool result. The model's own turns are skipped.
 // The newest copy's size stands for the file: a reload after an edit carries the new body.
-// `disk` holds each file's `diskBody` by path, where it could be read.
-export const scanLoads = (messages: readonly ApiLike[], disk: Readonly<Record<string, string>> = {}): Scan => {
+// `disk` holds each file's `diskBody` by path, where it could be read; a file one of the
+// others imports (see `importersOf`) carries its importer as `from`.
+export const scanLoads = (messages: readonly ApiLike[], disk: Readonly<Record<string, string>> = {}, home?: string): Scan => {
   const found: Scan = {}
   const add = (text: unknown, kind: string) => {
     if (typeof text !== 'string') return
@@ -94,12 +161,14 @@ export const scanLoads = (messages: readonly ApiLike[], disk: Readonly<Record<st
     }
   }
   for (const m of messages) if (m.role === 'user') walk(m.content, 'context')
+  const from = importersOf(Object.fromEntries(Object.keys(found).map(p => [p, disk[p] ?? ''])), home)
+  for (const [path, by] of Object.entries(from)) found[path] = { ...found[path]!, from: by }
   return found
 }
 
 // The pane's list: what earlier context windows carried (`base`) plus the live window's
 // copies. A path keeps the place it first took; a new one takes the next. Its size is the
-// live window's copy, else the last one banked.
+// live window's copy, else the last one banked; so is its importer.
 export const mergeLoads = (prev: Loads, base: Loads, live: Scan): Loads => {
   const next: Loads = {}
   let order = Math.max(0, ...[...Object.values(prev), ...Object.values(base)].map(f => f.order))
@@ -109,14 +178,15 @@ export const mergeLoads = (prev: Loads, base: Loads, live: Scan): Loads => {
     const bytes = live[path]?.bytes ?? base[path]?.bytes
     const lines = live[path]?.lines ?? base[path]?.lines
     const f: PaneInstruction = { kind, count, order: prev[path]?.order ?? base[path]?.order ?? ++order }
-    next[path] = { ...f, ...(bytes === undefined ? {} : { bytes }), ...(lines === undefined ? {} : { lines }) }
+    const from = (live[path] ?? base[path])?.from
+    next[path] = { ...f, ...(bytes === undefined ? {} : { bytes }), ...(lines === undefined ? {} : { lines }), ...(from === undefined ? {} : { from }) }
   }
   return next
 }
 
-export type LoadGroup = { dir: string; rows: { path: string; rel: string; count: number; bytes?: number; lines?: number }[] }
-
-const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+// A row's `depth` is how many imports lead to it: 0 for a file nothing listed imported.
+export type LoadRow = { path: string; rel: string; depth: number; count: number; bytes?: number; lines?: number }
+export type LoadGroup = { dir: string; rows: LoadRow[] }
 
 // The shallowest directory at or above `dir` that itself holds a loaded file.
 const rootOf = (dir: string, dirs: Set<string>) => {
@@ -128,16 +198,30 @@ const rootOf = (dir: string, dirs: Set<string>) => {
 // The files by workspace root, each written once as a header: a file at any depth below a
 // directory that itself holds a loaded file joins it (`~/.claude` + `rules/style.md`,
 // `memory/MEMORY.md`), so a config's rules and memory sit under its
-// CLAUDE.md. Groups and rows keep load order.
+// CLAUDE.md. Groups and rows keep load order, except that a file another listed file imports
+// leaves its own place and follows its importer, one `depth` further in, wherever it lives: one
+// outside the group's root is written by its whole path.
 export const groupLoads = (all: Loads): LoadGroup[] => {
-  const rows = Object.entries(all).sort(([, a], [, b]) => a.order - b.order)
-  const dirs = new Set(rows.map(([path]) => parentOf(path)))
+  const sorted = Object.entries(all).sort(([, a], [, b]) => a.order - b.order)
+  const importerOf = (path: string, f: PaneInstruction) => (f.from !== undefined && f.from !== path && all[f.from] !== undefined ? f.from : undefined)
   const groups = new Map<string, LoadGroup>()
-  for (const [path, f] of rows) {
+  const placed = new Set<string>()
+  const place = (group: LoadGroup, path: string, f: PaneInstruction, depth: number) => {
+    if (placed.has(path)) return
+    placed.add(path)
+    const rel = path.startsWith(`${group.dir}/`) ? path.slice(group.dir.length + 1) : tilde(path)
+    group.rows.push({ path, rel, depth, count: f.count, bytes: f.bytes, lines: f.lines })
+    for (const [kid, k] of sorted) if (importerOf(kid, k) === path) place(group, kid, k, depth + 1)
+  }
+  const tops = sorted.filter(([path, f]) => importerOf(path, f) === undefined)
+  const dirs = new Set(tops.map(([path]) => parentOf(path)))
+  // Stored importers that form a loop have no top above them: each such file stands as one.
+  for (const [path, f] of [...tops, ...sorted]) {
+    if (placed.has(path)) continue
     const dir = rootOf(parentOf(path), dirs)
     const group = groups.get(dir) ?? { dir, rows: [] }
-    group.rows.push({ path, rel: path.slice(dir.length + 1), count: f.count, bytes: f.bytes, lines: f.lines })
     groups.set(dir, group)
+    place(group, path, f, 0)
   }
   return [...groups.values()]
 }
@@ -170,7 +254,7 @@ const SIZE_COLUMNS = 5
 // stand in one column: `103L`, ` 23L`, `  1L`), one space either side of that column, and its
 // size dim at the right edge, right-aligned in a column that always holds `11.1K` (two digits, a
 // decimal and the unit; a longer size widens it for all rows), so the sizes' units stand in one
-// column. A file with no count keeps the column blank, so the names line up. No load count: a file goes in once and rides every request
+// column. A file with no count keeps the column blank, so the names line up. An imported file's name follows a dim `└─`, two cells further in for each import above the first. No load count: a file goes in once and rides every request
 // after, so the count says nothing. A path too wide gives way from its start, so the file name
 // and its size stay.
 export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) => {
@@ -191,6 +275,11 @@ export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) =>
               {lineWidth > 0 && (
                 <Box flexShrink={0} paddingRight={1}>
                   <Text dimColor>{(r.lines === undefined ? '' : `${r.lines}L`).padStart(lineWidth)}</Text>
+                </Box>
+              )}
+              {r.depth > 0 && (
+                <Box flexShrink={0} paddingLeft={2 * (r.depth - 1)} paddingRight={1}>
+                  <Text dimColor>└─</Text>
                 </Box>
               )}
               <Box flexGrow={1} flexShrink={1}>

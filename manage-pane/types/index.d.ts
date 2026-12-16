@@ -83,6 +83,8 @@ export type PaneInstruction = {
   bytes?: number
   /** Its body's line count, from the same copy as `bytes`. Absent on an entry kept before lines were counted. */
   lines?: number
+  /** The loaded file whose `@path` import brought it in, read off that file's text on disk. Absent on a file nothing listed imported. */
+  from?: string
 }
 
 /** `active`: a session's `open: true` is working the card; only that call sets it. */
@@ -133,7 +135,7 @@ declare module 'claude-code' {
       /** The copies a compaction or a rewind took out of the window, banked when a scan finds the conversation shorter; the pane adds the live window's to them. */
       instructionsBase: Shaped<Record<string, PaneInstruction>>
       /** The last scan: how many messages the conversation held and each file's copies in it. */
-      instructionsLast: Shaped<{ messages: number; live: Record<string, { kind: string; count: number; bytes?: number; lines?: number }> }>
+      instructionsLast: Shaped<{ messages: number; live: Record<string, { kind: string; count: number; bytes?: number; lines?: number; from?: string }> }>
       /** The result lines of each task call, by tool_use_id (the newest 200), drawn under its transcript row. */
       toolRows: Shaped<Record<string, string[]>>
       /** Where each pane section's window starts on the terminal (the Task section under the pinned header, the Prompt section under its rule), and the task key a follow keeps in view until the person scrolls. */

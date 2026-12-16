@@ -66,9 +66,12 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `utf8Bytes` | manage-pane/hooks/instructions.tsx:32 | — | UTF-8 byte counter |
 | `contentsIn` | manage-pane/hooks/instructions.tsx:46 | — | instruction file contents extractor |
 | `diskBody` | manage-pane/hooks/instructions.tsx:60 | — | instruction file body normaliser |
+| `importsIn` | manage-pane/hooks/instructions.tsx:71 | — | `@path` import extractor |
+| `importersOf` | manage-pane/hooks/instructions.tsx:112 | README.md § manage-pane | importer of each loaded file |
 | `lineCount` | manage-pane/hooks/instructions.tsx:67 | — | instruction line counter |
 | `scanLoads` | manage-pane/hooks/instructions.tsx:76 | README.md § manage-pane | instruction load scanner |
 | `mergeLoads` | manage-pane/hooks/instructions.tsx:103 | — | instruction load merger |
+| `LoadRow` | manage-pane/hooks/instructions.tsx:188 | — | instruction load row type |
 | `LoadGroup` | manage-pane/hooks/instructions.tsx:117 | — | instruction load group type |
 | `groupLoads` | manage-pane/hooks/instructions.tsx:132 | — | instruction load grouper |
 | `shortRel` | manage-pane/hooks/instructions.tsx:147 | — | relative path shortener |

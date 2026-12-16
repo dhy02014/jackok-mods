@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { importersOf, importsIn } from '../hooks/instructions'
 import { START, stub, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, promptTitle, rows, sizes, lineCounts, prompt, LINES, SIZE } from './helpers'
 
 test('each file shows its body size at the right, the newest copy counting, and the section rule their total', async ($, on) => {
@@ -89,4 +90,41 @@ test('each instruction file the model was sent shows under its root, by its path
     '~/proj', 'CLAUDE.md', 'a/b/CLAUDE.md', '…/c/d/CLAUDE.md',
     '~/lone/x', 'CLAUDE.md',
   ])
+})
+
+test('a file another loaded file imports follows its importer behind a branch, wherever it lives', async ($, on) => {
+  stub(on, {
+    files: {
+      // A code span and a fenced block import nothing.
+      '/home/u/.claude/CLAUDE.md': '# C\n\nSee @rules/a.md and `@rules/c.md`.\n\n```\n@rules/d.md\n```\n',
+      '/home/u/.claude/rules/a.md': '- notes @~/proj/notes.md\n',
+    },
+  })
+  const convo = instructionStub(on)
+  await $.session.start(START)
+  convo.messages = [
+    opening('/home/u/.claude/CLAUDE.md', '/home/u/.claude/rules/c.md', '/home/u/.claude/rules/a.md', '/home/u/.claude/rules/d.md', '/home/u/proj/notes.md', '/home/u/proj/CLAUDE.md'),
+  ]
+  await $.session.measure(MEASURE)
+  const ui = await mountPrompt($)
+  expect(await promptTitle(ui)).toMatch(/^Prompt 6 /)
+  expect(await rows(ui)).toEqual([
+    '~/.claude', 'CLAUDE.md', '└─', 'rules/a.md', '└─', '~/proj/notes.md', 'rules/c.md', 'rules/d.md',
+    '~/proj', 'CLAUDE.md',
+  ])
+  // A compaction drops the copies: the banked files keep their importers.
+  convo.messages = []
+  await $.session.measure(MEASURE)
+  expect((await rows(ui)).slice(0, 6)).toEqual(['~/.claude', 'CLAUDE.md', '└─', 'rules/a.md', '└─', '~/proj/notes.md'])
+})
+
+test('imports are read outside code, with an escaped space, and resolved against the importing file', () => {
+  expect(importsIn('a@b.c @x.md\n- @Design\\ Docs/y.md\n~~~\n@no.md\n~~~\n``@no2.md`` "@q.md"')).toEqual(['x.md', 'Design Docs/y.md'])
+  const none = ''
+  // Relative to the importer, `..` folded; a drive letter's case folded; no home, no `~/`.
+  expect(importersOf({ '/r/a/A.md': '@../b/B.md, then @./C.md.', '/r/b/B.md': none, '/r/a/C.md': none })).toEqual({ '/r/b/B.md': '/r/a/A.md', '/r/a/C.md': '/r/a/A.md' })
+  expect(importersOf({ 'C:/Users/u/A.md': '@c:/Users/u/B.md @~/D.md', 'C:/Users/u/B.md': none, 'C:/Users/u/D.md': none })).toEqual({ 'C:/Users/u/B.md': 'C:/Users/u/A.md' })
+  expect(importersOf({ 'C:/Users/u/A.md': '@~/D.md', 'C:/Users/u/D.md': none }, 'C:/Users/u')).toEqual({ 'C:/Users/u/D.md': 'C:/Users/u/A.md' })
+  // The first importer keeps a file; an import closing a loop, or of the file itself, is left out.
+  expect(importersOf({ '/r/A.md': '@B.md @A.md', '/r/B.md': '@A.md @C.md', '/r/C.md': '@B.md', '/r/D.md': '@C.md' })).toEqual({ '/r/B.md': '/r/A.md', '/r/C.md': '/r/B.md' })
 })
