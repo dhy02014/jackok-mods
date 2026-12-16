@@ -53,10 +53,10 @@ test('a rule whose reminder runs on past it is sized to its file on disk, frontm
   const ui = await mountPrompt($)
   // `body` (no file to read), `# K\n\nkeep`, `# E\n\nold`; each row shows its own lines.
   expect(await lineCounts(ui)).toEqual(['1L', '3L', '3L'])
-  // Each count stands left of its file's name, right-aligned in four columns, the size after.
+  // Each count stands left of its file's name, right-aligned to the widest count, the size after.
   const texts = await prompt(ui)
   const at = texts.flatMap((t, i) => (LINES.test(t) ? [i] : []))
-  expect(at.map(i => texts[i])).toEqual(['  1L', '  3L', '  3L'])
+  expect(at.map(i => texts[i])).toEqual(['1L', '3L', '3L'])
   expect(at.map(i => !LINES.test(texts[i + 1]) && !SIZE.test(texts[i + 1]) && SIZE.test(texts[i + 2]))).toEqual([true, true, true])
   expect(await sizes(ui)).toEqual(['4B', '9B', '8B'])
   // `body` 1 line, `# K\n\nkeep` 3, `# E\n\nold` 3.

@@ -162,19 +162,16 @@ export const loadsTotal = (all: Loads) => {
   return { bytes: sum(f => f.bytes), lines: sum(f => f.lines) }
 }
 
-// The line-count column's width: three digits and the `L`. A longer count widens it for all rows.
-const LINE_COLUMNS = 4
-
 // The Prompt section's body: per directory a dim header, then its files indented, each with its
-// body's line count dim at its left (`312L`, right-aligned in a fixed four columns — three digits
-// and the `L` — so the `L`s stand in one column: `103L`, ` 23L`, `  1L`) and its size dim at the
-// right edge. A file with no count keeps the column blank, so the names still line up. No load count: a file goes in once and rides every request
+// body's line count dim at its left (`312L`, right-aligned to the widest count shown so the `L`s
+// stand in one column: `103L`, ` 23L`, `  1L`), one space either side of that column, and its
+// size dim at the right edge. A file with no count keeps the column blank, so the names line up. No load count: a file goes in once and rides every request
 // after, so the count says nothing. A path too wide gives way from its start, so the file name
 // and its size stay.
 export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) => {
   const groups = groupLoads(all)
   const counted = Object.values(all).flatMap(f => (f.lines === undefined ? [] : [`${f.lines}L`.length]))
-  const lineWidth = counted.length === 0 ? 0 : Math.max(LINE_COLUMNS, ...counted)
+  const lineWidth = Math.max(0, ...counted)
   return (
     <Box key="pane-instructions" flexDirection="column">
       {groups.length === 0 && <Text dimColor>{t.noInstructions}</Text>}
@@ -184,7 +181,7 @@ export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) =>
             {tilde(g.dir)}
           </Text>
           {g.rows.map(r => (
-            <Box key={`pane-instruction:${r.path}`} paddingLeft={2} flexDirection="row">
+            <Box key={`pane-instruction:${r.path}`} paddingLeft={lineWidth > 0 ? 1 : 2} flexDirection="row">
               {lineWidth > 0 && (
                 <Box flexShrink={0} paddingRight={1}>
                   <Text dimColor>{(r.lines === undefined ? '' : `${r.lines}L`).padStart(lineWidth)}</Text>
