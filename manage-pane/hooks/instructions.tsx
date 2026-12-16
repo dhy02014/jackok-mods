@@ -162,14 +162,19 @@ export const loadsTotal = (all: Loads) => {
   return { bytes: sum(f => f.bytes), lines: sum(f => f.lines) }
 }
 
+// The line-count column's width: three digits and the `L`. A longer count widens it for all rows.
+const LINE_COLUMNS = 4
+
 // The Prompt section's body: per directory a dim header, then its files indented, each with its
-// body's line count (`312L`, padded to the widest so the column lines up) and size dim at the
-// right edge. No load count: a file goes in once and rides every request
+// body's line count dim at its left (`312L`, right-aligned in a fixed four columns — three digits
+// and the `L` — so the `L`s stand in one column: `103L`, ` 23L`, `  1L`) and its size dim at the
+// right edge. A file with no count keeps the column blank, so the names still line up. No load count: a file goes in once and rides every request
 // after, so the count says nothing. A path too wide gives way from its start, so the file name
 // and its size stay.
 export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) => {
   const groups = groupLoads(all)
-  const lineWidth = Math.max(0, ...Object.values(all).map(f => (f.lines === undefined ? 0 : `${f.lines}L`.length)))
+  const counted = Object.values(all).flatMap(f => (f.lines === undefined ? [] : [`${f.lines}L`.length]))
+  const lineWidth = counted.length === 0 ? 0 : Math.max(LINE_COLUMNS, ...counted)
   return (
     <Box key="pane-instructions" flexDirection="column">
       {groups.length === 0 && <Text dimColor>{t.noInstructions}</Text>}
@@ -180,14 +185,14 @@ export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) =>
           </Text>
           {g.rows.map(r => (
             <Box key={`pane-instruction:${r.path}`} paddingLeft={2} flexDirection="row">
+              {lineWidth > 0 && (
+                <Box flexShrink={0} paddingRight={1}>
+                  <Text dimColor>{(r.lines === undefined ? '' : `${r.lines}L`).padStart(lineWidth)}</Text>
+                </Box>
+              )}
               <Box flexGrow={1} flexShrink={1}>
                 <Text wrap="truncate-start">{shortRel(r.rel)}</Text>
               </Box>
-              {r.lines !== undefined && (
-                <Box flexShrink={0} paddingLeft={1}>
-                  <Text dimColor>{`${r.lines}L`.padStart(lineWidth)}</Text>
-                </Box>
-              )}
               {r.bytes !== undefined && (
                 <Box flexShrink={0} paddingLeft={1}>
                   <Text key={`pane-instruction-size:${r.path}`} dimColor>
