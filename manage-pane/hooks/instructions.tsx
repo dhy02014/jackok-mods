@@ -162,16 +162,22 @@ export const loadsTotal = (all: Loads) => {
   return { bytes: sum(f => f.bytes), lines: sum(f => f.lines) }
 }
 
+// The size column's least width: `11.1K`.
+const SIZE_COLUMNS = 5
+
 // The Prompt section's body: per directory a dim header, then its files indented, each with its
 // body's line count dim at its left (`312L`, right-aligned to the widest count shown so the `L`s
 // stand in one column: `103L`, ` 23L`, `  1L`), one space either side of that column, and its
-// size dim at the right edge. A file with no count keeps the column blank, so the names line up. No load count: a file goes in once and rides every request
+// size dim at the right edge, right-aligned in a column that always holds `11.1K` (two digits, a
+// decimal and the unit; a longer size widens it for all rows), so the sizes' units stand in one
+// column. A file with no count keeps the column blank, so the names line up. No load count: a file goes in once and rides every request
 // after, so the count says nothing. A path too wide gives way from its start, so the file name
 // and its size stay.
 export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) => {
   const groups = groupLoads(all)
   const counted = Object.values(all).flatMap(f => (f.lines === undefined ? [] : [`${f.lines}L`.length]))
   const lineWidth = Math.max(0, ...counted)
+  const sizeWidth = Math.max(SIZE_COLUMNS, ...Object.values(all).map(f => (f.bytes === undefined ? 0 : formatBytes(f.bytes).length)))
   return (
     <Box key="pane-instructions" flexDirection="column">
       {groups.length === 0 && <Text dimColor>{t.noInstructions}</Text>}
@@ -193,7 +199,7 @@ export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) =>
               {r.bytes !== undefined && (
                 <Box flexShrink={0} paddingLeft={1}>
                   <Text key={`pane-instruction-size:${r.path}`} dimColor>
-                    {formatBytes(r.bytes)}
+                    {formatBytes(r.bytes).padStart(sizeWidth)}
                   </Text>
                 </Box>
               )}

@@ -24,6 +24,8 @@ test('each file shows its body size at the right, the newest copy counting, and 
   const ui = await mountPrompt($)
   expect(await rows(ui)).toEqual(['~/.claude', 'CLAUDE.md', 'rules/k.md', 'rules/style.md'])
   expect(await sizes(ui)).toEqual(['2.0K', '9B', '4B'])
+  // The size column always holds `11.1K`: each size is right-aligned in five columns.
+  expect((await prompt(ui)).filter(t => SIZE.test(t))).toEqual([' 2.0K', '   9B', '   4B'])
   // Lines count the same copy the size does: one line each here.
   expect(await promptTitle(ui)).toBe('Prompt 3 (2.0K, 3 lines)')
   // A compaction drops the copies; the banked size stays.

@@ -319,7 +319,8 @@ export const mountPrompt = ($: Parameters<typeof mountPane>[0]) => mountRows($, 
 
 // The Prompt section's body in reading order: a directory header, then each file (sizes left
 // out; `sizes` reads those). The total rides the section's rule: `promptTitle` reads it.
-export const SIZE = /^\d+(\.\d)?[BK]$/
+// A file's size as its row shows it, padded: `   9B`.
+export const SIZE = /^\s*\d+(\.\d)?[BK]$/
 
 export const prompt = async (ui: Awaited<ReturnType<typeof mountPane>>) => {
   if ((await ui.find({ key: 'pane-instructions' })) === undefined) return []
@@ -378,4 +379,4 @@ export const inverseTasks = async (ui: { drawn: () => Promise<unknown> }) => {
   return ids
 }
 
-export const sizes = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => SIZE.test(t))
+export const sizes = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => SIZE.test(t)).map(t => t.trim())
