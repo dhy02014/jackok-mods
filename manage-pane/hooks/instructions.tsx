@@ -68,20 +68,21 @@ const copyOf = (body: string, disk: string | undefined) => (disk !== undefined &
 // The `@path` imports a body writes, as written (a `\ ` standing for a space), in order: an
 // `@` at a line's start or after whitespace, outside fenced code blocks and code spans, where
 // the engine imports nothing either. A fence opens on a line with no later backtick and closes
-// on a bare run of its own mark at least as long; a code span closes within its paragraph.
+// on a bare run of its own mark at least as long; a code span closes within its paragraph, and a
+// fenced block ends one (its lines are left blank).
 export const importsIn = (body: string): string[] => {
   let fence: string | undefined
   const prose = body
     .split('\n')
-    .filter(line => {
+    .map(line => {
       if (fence === undefined) {
         const open = line.match(/^\s*(?:(`{3,})(?!.*`)|(~{3,}))/)
         fence = open?.[1] ?? open?.[2]
-        return fence === undefined
+        return fence === undefined ? line : ''
       }
       const close = line.match(/^\s*(`{3,}|~{3,})[ \t]*$/)?.[1]
       if (close !== undefined && close[0] === fence[0] && close.length >= fence.length) fence = undefined
-      return false
+      return ''
     })
     .join('\n')
     .split(/\n[ \t]*\n/)
@@ -232,11 +233,13 @@ export const groupLoads = (all: Loads): LoadGroup[] => {
   return [...groups.values()]
 }
 
-// A path below its root shows at most its last three segments, `…/` standing for the rest.
+// A path below its root shows at most its last three segments, `…/` standing for the rest; an
+// absolute path's leading `/` is no segment.
 const MAX_DEPTH = 3
 export const shortRel = (rel: string) => {
   const parts = rel.split('/')
-  return parts.length > MAX_DEPTH ? `…/${parts.slice(-MAX_DEPTH).join('/')}` : rel
+  const segments = parts[0] === '' ? parts.length - 1 : parts.length
+  return segments > MAX_DEPTH ? `…/${parts.slice(-MAX_DEPTH).join('/')}` : rel
 }
 
 // A size in the pane's column: bytes under 1 KiB, else KiB with one decimal, whole from 100K.

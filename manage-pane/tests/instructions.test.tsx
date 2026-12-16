@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { importersOf, importsIn } from '../hooks/instructions'
+import { importersOf, importsIn, shortRel } from '../hooks/instructions'
 import { START, stub, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, promptTitle, rows, sizes, lineCounts, prompt, LINES, SIZE } from './helpers'
 
 test('each file shows its body size at the right, the newest copy counting, and the section rule their total', async ($, on) => {
@@ -124,6 +124,9 @@ test('imports are read outside code, with an escaped space, and resolved against
   expect(importsIn('Press the ` key.\n\n@a.md\n\nRun `make`.')).toEqual(['a.md'])
   expect(importsIn('```md\nx\n```js\n@in.md\n```\n@after.md')).toEqual(['after.md'])
   expect(importsIn('``` npm test ``` runs tests.\n\n@a.md')).toEqual(['a.md'])
+  expect(importsIn('Press the ` key\n```\ncode\n```\n@a.md and `b`')).toEqual(['a.md'])
+  // An absolute path's leading slash is no segment.
+  expect([shortRel('/a/b/c.md'), shortRel('/a/b/c/d.md'), shortRel('~/a/b/c.md')]).toEqual(['/a/b/c.md', '…/b/c/d.md', '…/a/b/c.md'])
   const none = ''
   // A home of `/` and a doubled slash leave no empty segment.
   expect(importersOf({ '/A.md': '@~/B.md @d//C.md', '/B.md': none, '/d/C.md': none }, '/')).toEqual({ '/B.md': '/A.md', '/d/C.md': '/A.md' })
