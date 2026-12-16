@@ -67,22 +67,26 @@ const copyOf = (body: string, disk: string | undefined) => (disk !== undefined &
 
 // The `@path` imports a body writes, as written (a `\ ` standing for a space), in order: an
 // `@` at a line's start or after whitespace, outside fenced code blocks and code spans, where
-// the engine imports nothing either.
+// the engine imports nothing either. A fence opens on a line with no later backtick and closes
+// on a bare run of its own mark at least as long; a code span closes within its paragraph.
 export const importsIn = (body: string): string[] => {
   let fence: string | undefined
   const prose = body
     .split('\n')
     .filter(line => {
-      const mark = line.match(/^\s*(`{3,}|~{3,})/)?.[1]
       if (fence === undefined) {
-        if (mark !== undefined) fence = mark
-        return mark === undefined
+        const open = line.match(/^\s*(?:(`{3,})(?!.*`)|(~{3,}))/)
+        fence = open?.[1] ?? open?.[2]
+        return fence === undefined
       }
-      if (mark !== undefined && mark.startsWith(fence)) fence = undefined
+      const close = line.match(/^\s*(`{3,}|~{3,})[ \t]*$/)?.[1]
+      if (close !== undefined && close[0] === fence[0] && close.length >= fence.length) fence = undefined
       return false
     })
     .join('\n')
-    .replace(/(`+)[\s\S]*?\1/g, ' ')
+    .split(/\n[ \t]*\n/)
+    .map(p => p.replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, ' '))
+    .join('\n\n')
   return [...prose.matchAll(/(?:^|\s)@((?:\\ |\S)+)/g)].map(m => m[1]!.replace(/\\ /g, ' '))
 }
 
@@ -90,14 +94,16 @@ export const importsIn = (body: string): string[] => {
 const keyOf = (p: string) => (/^[A-Za-z]:/.test(p) ? p.toLowerCase() : p)
 
 // An import's target as an absolute path: `~/` from `home`, an absolute one as is, any other
-// from the importing file's directory; `.` and `..` segments folded. Undefined with no home.
+// from the importing file's directory; `.`, `..` and empty segments folded (a UNC path keeps its
+// leading pair). Undefined with no home.
 const resolveImport = (target: string, from: string, home: string | undefined) => {
   const t = slashed(target)
-  const abs = t.startsWith('~/') ? (home === undefined ? undefined : `${home}/${t.slice(2)}`) : t.startsWith('/') || /^[A-Za-z]:\//.test(t) ? t : `${parentOf(from)}/${t}`
+  const abs = t.startsWith('~/') ? (home === undefined ? undefined : `${home === '/' ? '' : home}/${t.slice(2)}`) : t.startsWith('/') || /^[A-Za-z]:\//.test(t) ? t : `${parentOf(from)}/${t}`
   if (abs === undefined) return undefined
   const out: string[] = []
-  for (const seg of abs.split('/')) {
-    if (seg === '.') continue
+  const lead = abs.startsWith('//') ? 1 : 0
+  for (const [i, seg] of abs.split('/').entries()) {
+    if (seg === '.' || (seg === '' && i > lead)) continue
     if (seg === '..' && out.length > 1) out.pop()
     else if (seg !== '..') out.push(seg)
   }
@@ -200,7 +206,7 @@ const rootOf = (dir: string, dirs: Set<string>) => {
 // `memory/MEMORY.md`), so a config's rules and memory sit under its
 // CLAUDE.md. Groups and rows keep load order, except that a file another listed file imports
 // leaves its own place and follows its importer, one `depth` further in, wherever it lives: one
-// outside the group's root is written by its whole path.
+// outside the group's root is written by its path from `~` or `/`.
 export const groupLoads = (all: Loads): LoadGroup[] => {
   const sorted = Object.entries(all).sort(([, a], [, b]) => a.order - b.order)
   const importerOf = (path: string, f: PaneInstruction) => (f.from !== undefined && f.from !== path && all[f.from] !== undefined ? f.from : undefined)
@@ -246,6 +252,9 @@ export const loadsTotal = (all: Loads) => {
   return { bytes: sum(f => f.bytes), lines: sum(f => f.lines) }
 }
 
+// How many steps a branch moves in at most, so a long import chain leaves the name its room.
+const MAX_INDENT = 3
+
 // The size column's least width: `11.1K`.
 const SIZE_COLUMNS = 5
 
@@ -254,7 +263,7 @@ const SIZE_COLUMNS = 5
 // stand in one column: `103L`, ` 23L`, `  1L`), one space either side of that column, and its
 // size dim at the right edge, right-aligned in a column that always holds `11.1K` (two digits, a
 // decimal and the unit; a longer size widens it for all rows), so the sizes' units stand in one
-// column. A file with no count keeps the column blank, so the names line up. An imported file's name follows a dim `└─`, two cells further in for each import above the first. No load count: a file goes in once and rides every request
+// column. A file with no count keeps the column blank, so the names line up. An imported file's name follows a dim `└─`, two cells further in for each import above the first, up to MAX_INDENT. No load count: a file goes in once and rides every request
 // after, so the count says nothing. A path too wide gives way from its start, so the file name
 // and its size stay.
 export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) => {
@@ -278,7 +287,7 @@ export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) =>
                 </Box>
               )}
               {r.depth > 0 && (
-                <Box flexShrink={0} paddingLeft={2 * (r.depth - 1)} paddingRight={1}>
+                <Box flexShrink={0} paddingLeft={2 * Math.min(r.depth - 1, MAX_INDENT)} paddingRight={1}>
                   <Text dimColor>└─</Text>
                 </Box>
               )}

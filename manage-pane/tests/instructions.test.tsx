@@ -120,7 +120,13 @@ test('a file another loaded file imports follows its importer behind a branch, w
 
 test('imports are read outside code, with an escaped space, and resolved against the importing file', () => {
   expect(importsIn('a@b.c @x.md\n- @Design\\ Docs/y.md\n~~~\n@no.md\n~~~\n``@no2.md`` "@q.md"')).toEqual(['x.md', 'Design Docs/y.md'])
+  // A lone backtick hides nothing past its paragraph; a fence closes only on its own bare mark; a one-line span opens none.
+  expect(importsIn('Press the ` key.\n\n@a.md\n\nRun `make`.')).toEqual(['a.md'])
+  expect(importsIn('```md\nx\n```js\n@in.md\n```\n@after.md')).toEqual(['after.md'])
+  expect(importsIn('``` npm test ``` runs tests.\n\n@a.md')).toEqual(['a.md'])
   const none = ''
+  // A home of `/` and a doubled slash leave no empty segment.
+  expect(importersOf({ '/A.md': '@~/B.md @d//C.md', '/B.md': none, '/d/C.md': none }, '/')).toEqual({ '/B.md': '/A.md', '/d/C.md': '/A.md' })
   // Relative to the importer, `..` folded; a drive letter's case folded; no home, no `~/`.
   expect(importersOf({ '/r/a/A.md': '@../b/B.md, then @./C.md.', '/r/b/B.md': none, '/r/a/C.md': none })).toEqual({ '/r/b/B.md': '/r/a/A.md', '/r/a/C.md': '/r/a/A.md' })
   expect(importersOf({ 'C:/Users/u/A.md': '@c:/Users/u/B.md @~/D.md', 'C:/Users/u/B.md': none, 'C:/Users/u/D.md': none })).toEqual({ 'C:/Users/u/B.md': 'C:/Users/u/A.md' })
