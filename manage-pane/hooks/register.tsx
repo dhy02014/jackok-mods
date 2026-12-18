@@ -1000,6 +1000,7 @@ export const register: Register = (on, options) => {
     const all = await read($, agents)
     const list = (await read($, board)).tasks
     const loads = await loadsShown($)
+    const config = await configRoot($)
     const isHidden = await read($, isDoneHidden)
     const isLit = await read($, blink)
     // The selection holds only while its task is drawn; one deleted or filtered out is cleared.
@@ -1014,7 +1015,7 @@ export const register: Register = (on, options) => {
     const out = paneView(
       draw,
       t,
-      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, loads, cards, now, isHidden, isLit, picked, top },
+      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, loads, ...(config === undefined ? {} : { config }), cards, now, isHidden, isLit, picked, top },
       {
         onDoneHidden: v => update($, isDoneHidden, () => v),
         onCopyCard: async (path, surface) => {

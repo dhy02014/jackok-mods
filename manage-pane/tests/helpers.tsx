@@ -335,7 +335,12 @@ export const promptTitle = async (ui: Awaited<ReturnType<typeof mountPane>>) => 
 // A file's line count as its row shows it, padded: `  3L`.
 export const LINES = /^\s*\d+L$/
 
-export const rows = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => !SIZE.test(t) && !LINES.test(t))
+// What a row's file is, as the row shows it before its size, padded: ` rule`.
+export const TAG = /^\s*(skill|rule)$/
+
+export const rows = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => !SIZE.test(t) && !LINES.test(t) && !TAG.test(t))
+
+export const tags = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => TAG.test(t))
 
 export const lineCounts = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => LINES.test(t)).map(t => t.trim())
 

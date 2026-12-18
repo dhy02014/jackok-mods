@@ -233,6 +233,17 @@ export const groupLoads = (all: Loads): LoadGroup[] => {
   return [...groups.values()]
 }
 
+// What a listed file is, where its path says so: `skill` for a skill's own file
+// (`skills/<name>/SKILL.md`), `rule` for a file below the `rules` directory of the CLI's config
+// directory (`config`, where known) or of any `.claude` directory. Any other file has none.
+export type LoadTag = 'skill' | 'rule'
+export const loadTag = (path: string, config?: string): LoadTag | undefined => {
+  if (/\/skills\/[^/]+\/SKILL\.md$/i.test(path)) return 'skill'
+  if (/\/\.claude\/rules\/[^/]/.test(path)) return 'rule'
+  const root = config === undefined ? '' : slashed(config).replace(/\/+$/, '')
+  return root !== '' && keyOf(path).startsWith(`${keyOf(root)}/rules/`) ? 'rule' : undefined
+}
+
 // A path below its root shows at most its last three segments, `…/` standing for the rest; an
 // absolute path's leading `/` is no segment.
 const MAX_DEPTH = 3
@@ -266,11 +277,18 @@ const SIZE_COLUMNS = 5
 // stand in one column: `103L`, ` 23L`, `  1L`), one space either side of that column, and its
 // size dim at the right edge, right-aligned in a column that always holds `11.1K` (two digits, a
 // decimal and the unit; a longer size widens it for all rows), so the sizes' units stand in one
-// column. A file with no count keeps the column blank, so the names line up. An imported file's name follows a dim `└─`, two cells further in for each import above the first, up to MAX_INDENT. No load count: a file goes in once and rides every request
+// column. A skill's file or a rule (see `loadTag`) carries `skill` or `rule` dim before its size,
+// right-aligned in a column drawn only while some file has one; the name gives way to it.
+// A file with no count keeps the column blank, so the names line up. An imported file's name follows a dim `└─`, two cells further in for each import above the first, up to MAX_INDENT. No load count: a file goes in once and rides every request
 // after, so the count says nothing. A path too wide gives way from its start, so the file name
 // and its size stay.
-export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) => {
+export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads, config?: string) => {
   const groups = groupLoads(all)
+  const tagOf = (path: string) => {
+    const tag = loadTag(path, config)
+    return tag === undefined ? '' : t.loadTags[tag]
+  }
+  const tagWidth = Math.max(0, ...Object.keys(all).map(p => tagOf(p).length))
   const counted = Object.values(all).flatMap(f => (f.lines === undefined ? [] : [`${f.lines}L`.length]))
   const lineWidth = Math.max(0, ...counted)
   const sizeWidth = Math.max(SIZE_COLUMNS, ...Object.values(all).map(f => (f.bytes === undefined ? 0 : formatBytes(f.bytes).length)))
@@ -297,6 +315,13 @@ export const instructionsTree = ({ Box, Text }: Draw, t: Strings, all: Loads) =>
               <Box flexGrow={1} flexShrink={1}>
                 <Text wrap="truncate-start">{shortRel(r.rel)}</Text>
               </Box>
+              {tagWidth > 0 && (
+                <Box flexShrink={0} paddingLeft={1}>
+                  <Text key={`pane-instruction-tag:${r.path}`} dimColor>
+                    {tagOf(r.path).padStart(tagWidth)}
+                  </Text>
+                </Box>
+              )}
               {r.bytes !== undefined && (
                 <Box flexShrink={0} paddingLeft={1}>
                   <Text key={`pane-instruction-size:${r.path}`} dimColor>

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { importersOf, importsIn, shortRel } from '../hooks/instructions'
-import { START, stub, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, promptTitle, rows, sizes, lineCounts, prompt, LINES, SIZE } from './helpers'
+import { importersOf, importsIn, loadTag, shortRel } from '../hooks/instructions'
+import { START, stub, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, promptTitle, rows, sizes, lineCounts, prompt, tags, LINES, SIZE, TAG } from './helpers'
 
 test('each file shows its body size at the right, the newest copy counting, and the section rule their total', async ($, on) => {
   stub(on)
@@ -57,7 +57,7 @@ test('a rule whose reminder runs on past it is sized to its file on disk, frontm
   // `body` (no file to read), `# K\n\nkeep`, `# E\n\nold`; each row shows its own lines.
   expect(await lineCounts(ui)).toEqual(['1L', '3L', '3L'])
   // Each count stands left of its file's name, right-aligned to the widest count, the size after.
-  const texts = await prompt(ui)
+  const texts = (await prompt(ui)).filter(t => !TAG.test(t))
   const at = texts.flatMap((t, i) => (LINES.test(t) ? [i] : []))
   expect(at.map(i => texts[i])).toEqual(['1L', '3L', '3L'])
   expect(at.map(i => !LINES.test(texts[i + 1]) && !SIZE.test(texts[i + 1]) && SIZE.test(texts[i + 2]))).toEqual([true, true, true])
@@ -136,4 +136,42 @@ test('imports are read outside code, with an escaped space, and resolved against
   expect(importersOf({ 'C:/Users/u/A.md': '@~/D.md', 'C:/Users/u/D.md': none }, 'C:/Users/u')).toEqual({ 'C:/Users/u/D.md': 'C:/Users/u/A.md' })
   // The first importer keeps a file; an import closing a loop, or of the file itself, is left out.
   expect(importersOf({ '/r/A.md': '@B.md @A.md', '/r/B.md': '@A.md @C.md', '/r/C.md': '@B.md', '/r/D.md': '@C.md' })).toEqual({ '/r/B.md': '/r/A.md', '/r/C.md': '/r/B.md' })
+})
+
+test('a skill file and a rule carry their kind before the size; other files carry none', async ($, on) => {
+  stub(on)
+  const convo = instructionStub(on)
+  await $.session.start(START)
+  convo.messages = [opening('/home/u/.claude/CLAUDE.md', '/home/u/proj/CLAUDE.md')]
+  await $.session.measure(MEASURE)
+  const ui = await mountPrompt($)
+  // No skill file and no rule: no tag column at all.
+  expect(await tags(ui)).toEqual([])
+  convo.messages = [
+    opening('/home/u/.claude/CLAUDE.md', '/home/u/proj/CLAUDE.md', '/home/u/.claude/skills/env/SKILL.md'),
+    afterRead('/home/u/.claude/rules/style.md'),
+    afterRead('/home/u/proj/.claude/rules/deep/api.md'),
+  ]
+  await $.session.measure(MEASURE)
+  expect(await tags(ui)).toEqual(['skill', ' rule', ' rule'])
+  // The tag stands between its file's name and its size.
+  const texts = await prompt(ui)
+  const at = texts.indexOf('skill')
+  expect([texts[at - 1], SIZE.test(texts[at + 1]!)]).toEqual(['skills/env/SKILL.md', true])
+  expect(await rows(ui)).toEqual(['~/.claude', 'CLAUDE.md', 'skills/env/SKILL.md', 'rules/style.md', '~/proj', 'CLAUDE.md', '…/rules/deep/api.md'])
+})
+
+test('with CLAUDE_CONFIG_DIR set, a file under its rules directory is a rule', async ($, on) => {
+  stub(on, { env: { HOME: '/home/u', CLAUDE_CONFIG_DIR: '/cfg/' } })
+  const convo = instructionStub(on)
+  await $.session.start(START)
+  convo.messages = [opening('/cfg/CLAUDE.md', '/cfg/rules/style.md', '/home/u/proj/rules/CLAUDE.md')]
+  await $.session.measure(MEASURE)
+  const ui = await mountPrompt($)
+  expect(await tags(ui)).toEqual(['rule'])
+})
+
+test('a kind is read off the path alone', () => {
+  expect(['/h/.claude/skills/a/SKILL.md', '/p/.claude/skills/a/notes.md', '/p/skills/SKILL.md', '/p/.claude/rules/a.md', '/p/rules/a.md', '/p/.claude/CLAUDE.md'].map(p => loadTag(p))).toEqual(['skill', undefined, undefined, 'rule', undefined, undefined])
+  expect([loadTag('C:/Cfg/rules/a.md', 'c:/cfg'), loadTag('/cfg/rules/a.md', '/cfg'), loadTag('/cfg/rulesx/a.md', '/cfg'), loadTag('/cfg/rules/a.md')]).toEqual(['rule', 'rule', undefined, undefined])
 })

@@ -261,6 +261,8 @@ export const paneView = (
     list: readonly PaneTask[]
     agents: Readonly<Record<string, PaneAgent>>
     loads: Loads
+    /** The CLI's config directory, where known: its `rules` files are tagged in the Prompt section. */
+    config?: string
     /** The workspace's open cards as last read, and the time their ages count to. */
     cards: readonly PaneCard[]
     now: number
@@ -293,7 +295,7 @@ export const paneView = (
   const regions: { id: RegionId; view: JSX.Element; followKey?: string }[] = [
     { id: 'task', view: tasks, followKey },
     { id: 'handoff', view: handoffTree(draw, t, v.cards, new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), v.now, columns, cbs.onCopyCard) },
-    { id: 'prompt', view: instructionsTree(draw, t, v.loads) },
+    { id: 'prompt', view: instructionsTree(draw, t, v.loads, v.config) },
   ]
   const controls = doneFilter(draw, t, list, { isHidden, onSet: cbs.onDoneHidden })
   if (v.surface !== 'terminal') {

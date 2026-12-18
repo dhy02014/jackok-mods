@@ -77,6 +77,8 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `shortRel` | manage-pane/hooks/instructions.tsx:147 | — | relative path shortener |
 | `formatBytes` | manage-pane/hooks/instructions.tsx:153 | — | byte size formatter |
 | `loadsTotal` | manage-pane/hooks/instructions.tsx:157 | — | instruction size and line totals |
+| `LoadTag` | manage-pane/hooks/instructions.tsx:239 | — | instruction load kind type |
+| `loadTag` | manage-pane/hooks/instructions.tsx:240 | README.md § manage-pane | instruction load kind by path |
 | `instructionsTree` | manage-pane/hooks/instructions.tsx:170 | README.md § manage-pane | instructions tree render |
 | `scanInstructions` | manage-pane/hooks/instructionScan.ts:34 | README.md § manage-pane | instruction list recount, one at a time |
 | `queueScan` | manage-pane/hooks/instructionScan.ts:43 | — | instruction recount queued on the clock |

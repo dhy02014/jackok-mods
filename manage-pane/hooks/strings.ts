@@ -15,6 +15,8 @@ export const EN = {
   otherAgents: 'Other',
   blockedBy: (ids: readonly string[]) => ` (blocked by #${ids.join(', #')})`,
   noInstructions: 'None loaded yet.',
+  // What a Prompt row's file is, dim before its size.
+  loadTags: { skill: 'skill', rule: 'rule' },
   noOpenCards: 'No open cards.',
   worktree: 'worktree',
   storePruned: "Task store full: older sessions' lists dropped",
