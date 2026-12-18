@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { importersOf, importsIn, loadTag, shortRel } from '../hooks/instructions'
-import { START, stub, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, promptTitle, rows, sizes, lineCounts, prompt, tags, LINES, SIZE, TAG } from './helpers'
+import { START, stub, instructionStub, reminder, opening, afterRead, reply, MEASURE, mountPrompt, mountRows, promptTitle, rows, sizes, lineCounts, prompt, tags, LINES, SIZE, TAG } from './helpers'
 
 test('each file shows its body size at the right, the newest copy counting, and the section rule their total', async ($, on) => {
   stub(on)
@@ -174,4 +174,28 @@ test('with CLAUDE_CONFIG_DIR set, a file under its rules directory is a rule', a
 test('a kind is read off the path alone', () => {
   expect(['/h/.claude/skills/a/SKILL.md', '/p/.claude/skills/a/notes.md', '/p/skills/SKILL.md', '/p/.claude/rules/a.md', '/p/rules/a.md', '/p/.claude/CLAUDE.md'].map(p => loadTag(p))).toEqual(['skill', undefined, undefined, 'rule', undefined, undefined])
   expect([loadTag('C:/Cfg/rules/a.md', 'c:/cfg'), loadTag('/cfg/rules/a.md', '/cfg'), loadTag('/cfg/rulesx/a.md', '/cfg'), loadTag('/cfg/rules/a.md')]).toEqual(['rule', 'rule', undefined, undefined])
+})
+
+test('at a 44-column dock the name gives way, never the kind or the size', async ($, on) => {
+  stub(on)
+  const convo = instructionStub(on)
+  await $.session.start(START)
+  const path = '/home/u/.claude/skills/env/SKILL.md'
+  convo.messages = [opening('/home/u/.claude/CLAUDE.md', path)]
+  await $.session.measure(MEASURE)
+  const ui = await mountRows($, 120, 44)
+  type N = { props?: Record<string, unknown>; children?: unknown }
+  const kids = (n: N) => [n.children ?? []].flat(Infinity as 1).filter((c): c is N => c !== null && typeof c === 'object')
+  const all: N[] = []
+  const walk = (n: N) => {
+    all.push(n)
+    for (const c of kids(n)) walk(c)
+  }
+  walk((await ui.drawn()) as N)
+  const row = all.find(n => n.props?.key === `pane-instruction:${path}`)!
+  const boxes = kids(row)
+  const at = boxes.findIndex(b => kids(b).some(c => [c.children ?? []].flat().includes('skill')))
+  const name = boxes[at - 1]!
+  expect([boxes[at]!.props?.flexShrink, boxes[at + 1]!.props?.flexShrink]).toEqual([0, 0])
+  expect([name.props?.flexShrink, kids(name)[0]!.props?.wrap]).toEqual([1, 'truncate-start'])
 })
