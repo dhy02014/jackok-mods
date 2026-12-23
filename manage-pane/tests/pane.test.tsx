@@ -299,6 +299,15 @@ test('the terminal’s Handoff section draws the opened card’s steps and each 
   expect(await shown(9)).toEqual([opened[0]!, release, windows])
 })
 
+test('a terminal pane too short for every step of the opened card draws two and the count of the rest', async ($, on) => {
+  cardStub(on, { files: { [PLAN_FILE]: `${PLAN}- [ ] 셋\n- [ ] 넷\n` } })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  const ui = await mountDock($, 9)
+  expect((await paneRows(ui)).slice(2, 7)).toEqual(['● 핸드오프를 pane으로 합치는 작업…  <1h hold', '  2/6', '    [~] 체크리스트를 Task로 펼치기', '    [ ] 문서 고치기', '    +2'])
+  await ui.unmount()
+})
+
 test('a card another session holds active reads in use', async ($, on) => {
   const held = card({ title: 'Held', status: 'active' }).replace('next:', 'session: another-session\nnext:')
   const { clock } = cardStub(on, { files: { [`${CARDS}/2026-10-09-held.md`]: held } })

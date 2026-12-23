@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { PaneCard } from '../types'
-import { byAge, detailRows, DETAILS, handoffRow, isElsewhere, NO_STEPS, paneCards } from '../hooks/handoffTree'
-import { cells } from '../hooks/strings'
+import { byAge, detailRows, DETAILS, handoffRow, handoffTree, isElsewhere, NO_STEPS, paneCards } from '../hooks/handoffTree'
+import { cells, EN } from '../hooks/strings'
 import { NOW } from './cardFixture'
 
 const DAY = 86_400_000
@@ -18,6 +18,8 @@ test('a Handoff row is exactly the pane wide: the mark, the title giving way wit
   expect(row(cardAt('f.md', 'Short title', 0, 'active'), true)).toBe('● Short title                     <1h active')
   const wide = row(cardAt('c.md', '공개 mods 전환을 마무리하고 문서까지 정리하는 긴 제목', 12), false)
   expect(wide).toBe('  공개 mods 전환을 마무리하고 문…   12d open')
+  const inUse = handoffRow(cardAt('g.md', 'Held', 2, 'active'), NOW, false, 44, EN.cardInUse)
+  expect(cells(inUse.mark + inUse.title + inUse.gap + inUse.right)).toBe(44)
   for (const r of [row(cardAt('a.md', 'x', 0), true), wide, row(cardAt('d.md', '가'.repeat(40), 100, 'hold'), true)]) expect(cells(r)).toBe(44)
   // Narrower than the dock: the title goes first, never the age or status.
   expect(row(cardAt('e.md', 'A long enough title', 3), false, 20)).toBe('  A long e…  3d open')
@@ -63,4 +65,30 @@ test('a card is in use elsewhere only when it is active under a known session th
   expect(isElsewhere({ status: 'active', session: 's2' }, undefined)).toBe(false)
   expect(isElsewhere({ status: 'active' }, 's1')).toBe(false)
   expect(isElsewhere({ status: 'open', session: 's2' }, 's1')).toBe(false)
+})
+
+test('colours: a stale age yellow, this session’s active card green, another’s cyan, hold dim, the step in progress at full strength', () => {
+  type Node = { type?: unknown; props?: Record<string, unknown>; children?: unknown }
+  const kids = (n: Node) => [n.children ?? n.props?.children].flat(Infinity as 1)
+  const texts = (n: unknown): Node[] => {
+    if (Array.isArray(n)) return n.flatMap(texts)
+    if (n === null || typeof n !== 'object') return []
+    const el = n as Node
+    return [...(el.type === 'Text' ? [el] : []), ...kids(el).flatMap(texts)]
+  }
+  const styleOf = (c: PaneCard, said: string) => {
+    const draw = { Box: 'Box', Text: 'Text', Button: 'Button' } as never
+    const tree = handoffTree(draw, EN, [c], { opened: new Set(['/r/handoff/mine.md']), now: NOW, columns: 44, session: 's1' }, DETAILS[0]!)
+    const hit = texts(tree).find(x => kids(x).length === 1 && kids(x)[0] === said)
+    expect(hit).toBeDefined()
+    return { color: hit!.props?.color, isDim: hit!.props?.dimColor === true }
+  }
+  expect(styleOf(cardAt('old.md', 'Old', 15), '15d')).toEqual({ color: 'yellow', isDim: false })
+  expect(styleOf(cardAt('new.md', 'New', 14), '14d')).toEqual({ color: undefined, isDim: true })
+  const mine = { ...cardAt('mine.md', 'Mine', 0, 'active'), session: 's1', total: 2, steps: [{ text: 'a', isLive: true }, { text: 'b', isLive: false }] }
+  expect(styleOf(mine, 'active')).toEqual({ color: 'green', isDim: false })
+  expect(styleOf(mine, '    [~] a').isDim).toBe(false)
+  expect(styleOf(mine, '    [ ] b').isDim).toBe(true)
+  expect(styleOf({ ...cardAt('theirs.md', 'Theirs', 0, 'active'), session: 's2' }, 'in use')).toEqual({ color: 'cyan', isDim: false })
+  expect(styleOf(cardAt('held.md', 'Held', 0, 'hold'), 'hold')).toEqual({ color: undefined, isDim: true })
 })
