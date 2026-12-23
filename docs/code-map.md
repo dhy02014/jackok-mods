@@ -44,11 +44,15 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `tasksDone` | manage-pane/hooks/agents.tsx:85 | — | agent completed-tasks check |
 | `newAgent` | manage-pane/hooks/agents.tsx:98 | — | new agent record builder |
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
-| `agentBlock` | manage-pane/hooks/agentsTree.tsx:95 | README.md § manage-pane | agent row render block |
-| `ownerTree` | manage-pane/hooks/agentsTree.tsx:134 | — | owner agent tree render |
-| `liveOwners` | manage-pane/hooks/agentsTree.tsx:162 | — | live task owner selector |
-| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:170 | — | task-linked agents tree render |
-| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:201 | README.md § manage-pane | unlinked agents tree render |
+| `AgentUse` | manage-pane/hooks/agentsTree.tsx:81 | — | engine token count type |
+| `AgentsLive` | manage-pane/hooks/agentsTree.tsx:85 | — | agents draw context type |
+| `usesOf` | manage-pane/hooks/agentsTree.tsx:92 | — | engine agent list to token counts |
+| `tokensLabel` | manage-pane/hooks/agentsTree.tsx:97 | README.md § manage-pane | token count and window share label |
+| `agentBlock` | manage-pane/hooks/agentsTree.tsx:133 | README.md § manage-pane | agent row render block |
+| `ownerTree` | manage-pane/hooks/agentsTree.tsx:201 | — | owner agent tree render |
+| `liveOwners` | manage-pane/hooks/agentsTree.tsx:224 | — | live task owner selector |
+| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:232 | — | task-linked agents tree render |
+| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:263 | README.md § manage-pane | unlinked agents tree render |
 | `flag` | manage-pane/hooks/input.ts:9 | — | boolean input coercer |
 | `idOf` | manage-pane/hooks/input.ts:13 | — | task id normaliser |
 | `isToggleKey` | manage-pane/hooks/input.ts:17 | README.md § manage-pane | toggle key matcher |
@@ -117,14 +121,15 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `failedOrQueued` | manage-pane/hooks/queue.ts:27 | — | task hook error handler |
 | `taskBody` | manage-pane/hooks/queue.ts:33 | — | queued task call body wrapper |
 | `register` | manage-pane/hooks/register.tsx:558 | README.md § manage-pane | hook registration entry point |
-| `SelectMove` | manage-pane/hooks/select.tsx:9 | — | selection move type |
-| `selectMoveOf` | manage-pane/hooks/select.tsx:15 | — | key to selection move mapper |
-| `visibleIds` | manage-pane/hooks/select.tsx:25 | — | visible task id lister |
-| `stepSelection` | manage-pane/hooks/select.tsx:30 | README.md § manage-pane | selection step calculator |
-| `planKey` | manage-pane/hooks/select.tsx:39 | README.md § manage-pane | key press selection planner |
-| `wrapCells` | manage-pane/hooks/select.tsx:48 | — | text wrapping helper |
-| `INDENT` | manage-pane/hooks/select.tsx:73 | — | indent string constant |
-| `selectedBlock` | manage-pane/hooks/select.tsx:77 | README.md § manage-pane | selected task block render |
+| `SelectMove` | manage-pane/hooks/select.tsx:10 | — | selection move type |
+| `selectMoveOf` | manage-pane/hooks/select.tsx:16 | — | key to selection move mapper |
+| `visibleIds` | manage-pane/hooks/select.tsx:27 | — | visible task id lister |
+| `stepSelection` | manage-pane/hooks/select.tsx:32 | README.md § manage-pane | selection step calculator |
+| `planKey` | manage-pane/hooks/select.tsx:41 | README.md § manage-pane | key press selection planner |
+| `enterAgent` | manage-pane/hooks/select.tsx:52 | README.md § manage-pane | Enter key to agent mapper |
+| `wrapCells` | manage-pane/hooks/select.tsx:64 | — | text wrapping helper |
+| `INDENT` | manage-pane/hooks/select.tsx:89 | — | indent string constant |
+| `selectedBlock` | manage-pane/hooks/select.tsx:93 | README.md § manage-pane | selected task block render |
 | `STORE_PREFIX` | manage-pane/hooks/store.ts:7 | — | store key prefix for session lists |
 | `BOARDS_KEPT` | manage-pane/hooks/store.ts:11 | — | stored session list retention limit |
 | `Stored` | manage-pane/hooks/store.ts:14 | — | stored session list type |

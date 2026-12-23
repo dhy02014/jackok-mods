@@ -8,11 +8,12 @@ import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
+import { type AgentUse, usesOf } from './agentsTree'
 import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
 import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
 import { slashed } from './platform'
 import { failedOrQueued, HOOK_LIMIT_MS, QUEUE_MARGIN_MS, taskBody } from './queue'
-import { planKey, selectMoveOf, visibleIds } from './select'
+import { enterAgent, planKey, selectMoveOf, visibleIds } from './select'
 import { interactive, setInteractive } from './session'
 import { asStored, BOARDS_KEPT, merged, MERGE_TRIES, STORE_PREFIX, type Stored, stamped, type Write } from './store'
 import { EN } from './strings'
@@ -70,6 +71,10 @@ let shownWindow: ShownWindow | undefined
 const selected = atom({ plugin: 'manage-pane', key: 'selected' } as const, null as string | null)
 // The task ids the terminal last drew, which j/k move over.
 let shownTasks: readonly string[] | undefined
+// The engine's agent counts as the pane last drew them, and whether the pane's focus ring moved
+// after the selection did: Enter acts on whichever moved last.
+let shownUses: Readonly<Record<string, AgentUse>> = {}
+let isRingLast = false
 
 const ignore = () => undefined
 
@@ -202,13 +207,32 @@ const later = ($: EngineInterface, work: () => Promise<unknown>) => {
   }
 }
 
+// Puts an agent's conversation in the main view, or the main one back. The engine takes it only as the
+// person's own input, so `$.ui.view` is called at once, never off the clock.
+const viewAgent = async ($: EngineInterface, id: string | undefined) => {
+  try {
+    const shown = await $.ui.view(id === undefined ? {} : { agentId: id })
+    if (shown.deny !== undefined) $.ui.toast(t.viewFailed(shown.deny))
+  } catch (err) {
+    $.ui.toast(t.viewFailed(String(err)))
+  }
+}
+
 // In the focused pane: j/k and Down/Up move the selection (the Task window follows it), Esc
-// clears it; Esc with none passes on.
+// clears it; Esc with none passes on. Enter shows the conversation of the selected task's agent.
 const onPaneKey = async ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: () => Promise<object>) => {
   if (isToggleKey(e)) return onKey($, e, next, true)
   const ids = shownTasks
+  if (e.key === 'return') {
+    const [sel, all, { tasks: list }] = await Promise.all([read($, selected), read($, agents), read($, board)])
+    const id = enterAgent(e, { selected: sel, ids, list, agents: all, listed: shownUses, isRingLast })
+    if (id === undefined) return next()
+    void viewAgent($, id)
+    return {}
+  }
   if (selectMoveOf(e) === undefined || ids === undefined) return next()
   if (planKey(e, ids, await read($, selected)) === undefined) return next()
+  isRingLast = false
   // Planned again on the value the write lands on, so presses faster than the redraw each step.
   later($, async () => {
     const id = await update($, selected, cur => {
@@ -606,6 +630,8 @@ export const register: Register = (on, options) => {
   setInteractive(true)
   isWaiting = false
   rowsSawPane = false
+  shownUses = {}
+  isRingLast = false
 
   on('session.start', async ($, e, next) => {
     setInteractive(e.isInteractive !== false)
@@ -699,6 +725,11 @@ export const register: Register = (on, options) => {
   // Ctrl+Q does what /pane does, from the prompt (whose keys carry no plugin, hence `*`) or from the focused pane.
   on('ui.key', { plugin: '*', component: 'Prompt' }, ($, e, next) => onKey($, e, () => next(e)))
   on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => onPaneKey($, e, () => next(e)))
+
+  on('ui.focus', { component: 'Pane', requestId: PANE }, ($, e, next) => {
+    isRingLast = true
+    return next(e)
+  })
 
   on('session.state', async ($, e, next) => {
     const out = await next(e)
@@ -1080,12 +1111,16 @@ export const register: Register = (on, options) => {
     const top = await read($, scrollTop)
     const cards = await cardsShown($)
     const now = await $.clock.now().catch(() => Date.now())
+    const uses = Object.keys(all).length === 0 ? {} : await $.agent.list().then(usesOf).catch(() => ({}))
+    if (e.surface === 'terminal') shownUses = uses
+    const viewed = e.props.view?.agentId
     const out = paneView(
       draw,
       t,
-      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, loads, ...(config === undefined ? {} : { config }), cards, now, isHidden, isLit, picked, top },
+      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, uses, ...(viewed === undefined ? {} : { viewed }), loads, ...(config === undefined ? {} : { config }), cards, now, isHidden, isLit, picked, top },
       {
         onDoneHidden: v => update($, isDoneHidden, () => v),
+        onView: id => viewAgent($, id),
         onCopyCard: async (path, surface) => {
           const r = await $.ui.copy({ text: path, surface })
           $.ui.toast(r.isCopied ? t.cardCopied(path) : t.cardCopyFailed(String(r.reason)))

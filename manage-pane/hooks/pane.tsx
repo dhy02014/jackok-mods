@@ -1,7 +1,7 @@
 import type { RenderSurface } from 'claude-code'
 
 import type { PaneAgent, PaneCard, PaneTask } from '../types'
-import { liveOwners, otherAgentsTree, taskAgentsTree } from './agentsTree'
+import { type AgentsLive, type AgentUse, liveOwners, otherAgentsTree, taskAgentsTree } from './agentsTree'
 import { handoffTree } from './handoffTree'
 import { formatBytes, instructionsTree, loadsTotal, type Loads } from './instructions'
 import { selectedBlock } from './select'
@@ -260,6 +260,9 @@ export const paneView = (
     scroll: { offset: number; bodyRows: number }
     list: readonly PaneTask[]
     agents: Readonly<Record<string, PaneAgent>>
+    /** The engine's token counts by agent id, and the agent whose conversation the main view shows. */
+    uses?: Readonly<Record<string, AgentUse>>
+    viewed?: string
     loads: Loads
     /** The CLI's config directory, where known: its `rules` files are tagged in the Prompt section. */
     config?: string
@@ -271,7 +274,7 @@ export const paneView = (
     picked: PaneTask | undefined
     top: ScrollTop
   },
-  cbs: { onDoneHidden: (isHidden: boolean) => unknown; onCopyCard?: (path: string, surface?: RenderSurface) => unknown },
+  cbs: { onDoneHidden: (isHidden: boolean) => unknown; onView?: (id: string | undefined) => unknown; onCopyCard?: (path: string, surface?: RenderSurface) => unknown },
 ) => {
   const { Box, Text } = draw
   const { list, columns, isHidden } = v
@@ -284,10 +287,16 @@ export const paneView = (
     handoff: sectionTitle(t.sections.handoff, String(v.cards.length)),
     prompt: sectionTitle(t.sections.prompt, `${Object.keys(v.loads).length}${totalsLabel(total)}`),
   }
+  const live: AgentsLive = {
+    now: v.now,
+    uses: v.uses ?? {},
+    ...(v.viewed !== undefined ? { viewed: v.viewed } : {}),
+    ...(cbs.onView !== undefined ? { onView: cbs.onView } : {}),
+  }
   const tasks = (
     <Box flexDirection="column">
-      {tasksTree(draw, t, list, v.isLit, (x, indent) => taskAgentsTree(draw, t, x, v.agents, columns - indent, v.now, liveOwners(list, isHidden)), isHidden, pick, { cards: v.cards, columns, ...(cbs.onCopyCard !== undefined ? { onCopy: cbs.onCopyCard } : {}) })}
-      {otherAgentsTree(draw, t, list, v.agents, columns, v.now, isHidden)}
+      {tasksTree(draw, t, list, v.isLit, (x, indent) => taskAgentsTree(draw, t, x, v.agents, columns - indent, live, liveOwners(list, isHidden)), isHidden, pick, { cards: v.cards, columns, ...(cbs.onCopyCard !== undefined ? { onCopy: cbs.onCopyCard } : {}) })}
+      {otherAgentsTree(draw, t, list, v.agents, columns, live, isHidden)}
     </Box>
   )
   // While a follow holds (no wheel tick since), the selected task is the one kept in view.

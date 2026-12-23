@@ -203,7 +203,7 @@ export const DEFS: Record<string, string> = {
 // numbered a1, a2, ... and the built-in tools their calls go to.
 export const agentStub = (
   on: On,
-  out: { files?: Map<string, string>; json?: (sid: string, id: string) => Record<string, unknown> | undefined; titles?: string[]; seat?: { isPlaced: boolean; isShown: boolean }; looks?: true[]; redraws?: string[] } = {},
+  out: { files?: Map<string, string>; json?: (sid: string, id: string) => Record<string, unknown> | undefined; titles?: string[]; seat?: { isPlaced: boolean; isShown: boolean }; looks?: true[]; redraws?: string[]; views?: (string | undefined)[]; toasts?: { text: string }[] } = {},
   o: {
     env?: Record<string, string>
     files?: Record<string, string>
@@ -213,6 +213,10 @@ export const agentStub = (
     answeredBy?: string | null
     /** A request streams one chunk before its result, so a test can look at the row mid-request. */
     isStreamed?: boolean
+    /** The agents as the engine lists them; read at each call, so a test may change it. */
+    listed?: { id: string; tokenCount: number; contextWindowSize?: number }[]
+    /** Why a switch of the main view is refused. */
+    viewDeny?: string
   } = {},
 ) => {
   const clock = mock.clock(on, { now: 0 })
@@ -239,16 +243,25 @@ export const agentStub = (
   out.seat = s.seat
   out.looks = s.looks
   out.redraws = s.redraws
+  out.toasts = s.toasts
+  // Each switch of the main view asked for: an agent's id, or undefined for the main conversation.
+  const views: (string | undefined)[] = []
+  out.views = views
+  on('agent.list', () => ({ value: o.listed ?? [] }) as never)
+  on('ui.view', ($, e) => {
+    views.push(e.agentId)
+    return { value: o.viewDeny === undefined ? {} : { deny: o.viewDeny } }
+  })
   return clock
 }
 
-export const mountRows = ($: Parameters<Parameters<typeof test>[1]>[0], bodyRows: number, bodyColumns: number = PANE_PROPS.bodyColumns) =>
+export const mountRows = ($: Parameters<Parameters<typeof test>[1]>[0], bodyRows: number, bodyColumns: number = PANE_PROPS.bodyColumns, view: { agentId?: string } = {}) =>
   $.ui.mount({
     plugin: 'manage-pane',
     surface: 'terminal',
     component: 'Pane',
     requestId: 'manage-pane',
-    props: { ...PANE_PROPS, bodyColumns, scroll: { offset: 0, bodyRows } },
+    props: { ...PANE_PROPS, bodyColumns, scroll: { offset: 0, bodyRows }, view },
   })
 
 export const done = (agentId: string) => ({ answer: '', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer', agentId }) as const

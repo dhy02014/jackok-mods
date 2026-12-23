@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { START, CREATE, UPDATE, LIST, mountPane, said, agentStub, mountRows, done, spawn, step, listOf } from './helpers'
+import { tokensLabel } from '../hooks/agentsTree'
 import { cells } from '../hooks/strings'
 
 test('a running agent shows under its task: what it is for, for how long, and the call it is on', async ($, on) => {
@@ -289,4 +290,72 @@ test('the same under the [open] filter, which hides the completed task', async (
   await ui.press({ key: 'filter-open' })
   expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
   expect(await ui.findAll({ key: 'pane-agent:a1' })).toHaveLength(1)
+})
+
+test('tokens read short with their share of the context window; none before the first count, no share for an unknown window', () => {
+  expect([950, 45_230, 99_960, 123_400, 999_600].map(tokens => tokensLabel({ tokens }))).toEqual(['950', '45.2K', '100K', '123K', '1.0M'])
+  expect(tokensLabel({ tokens: 45_230, window: 200_000 })).toBe('45.2K 23%')
+  expect(tokensLabel({ tokens: 45_230, window: 0 })).toBe('45.2K')
+  expect([tokensLabel(undefined), tokensLabel({ tokens: 0, window: 200_000 })]).toEqual([undefined, undefined])
+})
+
+test('a running agent’s tokens follow its clock and stay whole when the description is cut at 44 columns', async ($, on) => {
+  const listed = [{ id: 'a1', tokenCount: 0, contextWindowSize: 200_000 }]
+  const clock = agentStub(on, {}, { listed })
+  await $.session.start(START)
+  await spawn($, `#9 ${'로그 파서 호출 흐름 '.repeat(6)}`)
+  const ui = await mountRows($, 40, 44)
+  expect(await ui.find({ type: 'Text', text: /… · 0s$/ })).toBeDefined()
+  listed[0]!.tokenCount = 45_230
+  await clock.advance(72_000)
+  const about = (await ui.findAll({ type: 'Text', text: /… · 1m12s · 45\.2K 23%$/ })).map(t => String(t.text))
+  expect(about).toHaveLength(1)
+  expect(cells(about[0]!)).toBeLessThanOrEqual(44)
+})
+
+test('pressing a listed agent shows its conversation; one the engine does not list is no button', async ($, on) => {
+  const out: Parameters<typeof agentStub>[1] = {}
+  agentStub(on, out, { listed: [{ id: 'a1', tokenCount: 5 }] })
+  await $.session.start(START)
+  await spawn($, '#9 One')
+  await spawn($, '#9 Two')
+  const ui = await mountPane($)
+  expect(await ui.find({ key: 'view-agent:a2' })).toBeUndefined()
+  await ui.press({ key: 'view-agent:a1' })
+  expect(out.views).toEqual(['a1'])
+  expect(out.toasts).toEqual([])
+})
+
+test('the agent on screen is marked with [back], running or finished, no row past 44 cells; [back] shows the main conversation', async ($, on) => {
+  const out: Parameters<typeof agentStub>[1] = {}
+  agentStub(on, out, { listed: [{ id: 'a1', tokenCount: 5 }] })
+  await $.session.start(START)
+  await $.agent.spawn({ prompt: 'p', subagentType: 'a-very-long-subagent-type-name', description: '#9 One' } as never)
+  await step($, 'a1', 'medium')
+  let ui = await mountRows($, 40, 44, { agentId: 'a1' })
+  const head = (await ui.findAll({ type: 'Text', text: /^▶ a-very/ })).map(t => String(t.text))
+  expect(head).toHaveLength(1)
+  expect(cells(head[0]!) + 1 + cells('[back]')).toBeLessThanOrEqual(44)
+  expect(await ui.find({ key: 'view-agent:a1' })).toBeUndefined()
+  await ui.press({ key: 'view-back' })
+  expect(out.views).toEqual([undefined])
+  await ui.unmount()
+
+  await $.turn.complete(done('a1'))
+  ui = await mountRows($, 40, 44, { agentId: 'a1' })
+  await ui.press({ key: 'view-back' })
+  expect(out.views).toEqual([undefined, undefined])
+  await ui.unmount()
+  ui = await mountRows($, 40, 44)
+  expect(await ui.find({ key: 'view-back' })).toBeUndefined()
+})
+
+test('a refused switch says why', async ($, on) => {
+  const out: Parameters<typeof agentStub>[1] = {}
+  agentStub(on, out, { listed: [{ id: 'a1', tokenCount: 5 }], viewDeny: 'no agent holds the id' })
+  await $.session.start(START)
+  await spawn($, '#9 One')
+  const ui = await mountPane($)
+  await ui.press({ key: 'view-agent:a1' })
+  expect(out.toasts!.map(t => t.text)).toEqual(['Could not show that conversation (no agent holds the id)'])
 })

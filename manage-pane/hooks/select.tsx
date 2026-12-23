@@ -1,4 +1,4 @@
-import type { PaneTask } from '../types'
+import type { PaneAgent, PaneTask } from '../types'
 import type { Strings } from './strings'
 import { cells } from './strings'
 import type { Draw } from './tasks'
@@ -44,6 +44,20 @@ export const planKey = (e: Key, ids: readonly string[] | undefined, cur: string 
   if (move === 'clear') return cur !== null && ids.includes(cur) ? { selected: null } : undefined
   const next = stepSelection(ids, cur, move)
   return next === undefined ? undefined : { selected: next }
+}
+
+// Enter on the selected task shows the conversation of an agent running it: its owner, else the first
+// other one, among those the engine lists (`listed`). None while the focus ring moved last
+// (`isRingLast`): Enter then presses what the ring is on.
+export const enterAgent = (
+  e: Key,
+  v: { selected: string | null; ids: readonly string[] | undefined; list: readonly PaneTask[]; agents: Readonly<Record<string, PaneAgent>>; listed: Readonly<Record<string, unknown>>; isRingLast: boolean },
+): string | undefined => {
+  if (e.key !== 'return' || e.ctrl === true || e.meta === true || e.shift === true || v.isRingLast) return undefined
+  const task = v.selected !== null && v.ids?.includes(v.selected) === true ? v.list.find(x => x.id === v.selected) : undefined
+  if (task === undefined) return undefined
+  const others = Object.entries(v.agents).flatMap(([id, a]) => (a.taskId === task.id && id !== task.owner ? [id] : []))
+  return [...(task.owner === undefined ? [] : [task.owner]), ...others].find(id => v.agents[id]?.isRunning === true && v.listed[id] !== undefined)
 }
 
 // `text` cut into lines of at most `width` cells, at spaces where it can, inside a word too long for a line.

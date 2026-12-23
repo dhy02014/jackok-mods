@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
-import type { PaneTask } from '../types'
-import { planKey, selectMoveOf, stepSelection, visibleIds, wrapCells } from '../hooks/select'
+import type { PaneAgent, PaneTask } from '../types'
+import { enterAgent, planKey, selectMoveOf, stepSelection, visibleIds, wrapCells } from '../hooks/select'
 import { cells } from '../hooks/strings'
 import { PANE_PROPS, START, CREATE, UPDATE, stub, mountPane, mountRows, listOf, selection, inverseTasks } from './helpers'
 
@@ -197,4 +197,26 @@ test('the selection walks a card’s tasks first, in the order drawn, and never 
   expect(visibleIds(list, false)).toEqual(['2', '4', '1', '3'])
   expect(visibleIds(list, true)).toEqual(['2', '1'])
   expect(stepSelection(visibleIds(list, false), '4', 'down')).toBe('1')
+})
+
+test('Enter opens the selected task’s running agent: its owner, else another on it; anything else passes on', () => {
+  const agent = (o: Partial<PaneAgent> = {}): PaneAgent => ({ type: 't', model: '', description: '', isRunning: true, startedAt: 0, calls: 0, recent: [], ...o })
+  const list = [{ ...task('1', 'in_progress'), owner: 'a1' }, task('2')]
+  const v = { selected: '1', ids: ['1', '2'], list, agents: { a1: agent(), a2: agent({ taskId: '1' }) }, listed: { a1: {}, a2: {} }, isRingLast: false }
+  const enter = { key: 'return' }
+  expect(enterAgent(enter, v)).toBe('a1')
+  expect(enterAgent(enter, { ...v, agents: { ...v.agents, a1: agent({ isRunning: false }) } })).toBe('a2')
+  expect(enterAgent(enter, { ...v, listed: { a2: {} } })).toBe('a2')
+  const passed = [
+    enterAgent({ key: 'j' }, v),
+    enterAgent({ key: 'return', shift: true }, v),
+    // The ring moved last: Enter presses the button it is on.
+    enterAgent(enter, { ...v, isRingLast: true }),
+    enterAgent(enter, { ...v, selected: null }),
+    enterAgent(enter, { ...v, selected: '2' }),
+    // Hidden by [open], or not drawn yet.
+    enterAgent(enter, { ...v, ids: ['2'] }),
+    enterAgent(enter, { ...v, ids: undefined }),
+  ]
+  expect(passed.every(x => x === undefined)).toBe(true)
 })
