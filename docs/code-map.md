@@ -46,13 +46,13 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:65 | — | directory label formatter |
 | `AgentUse` | manage-pane/hooks/agentsTree.tsx:75 | — | engine token count type |
 | `AgentsLive` | manage-pane/hooks/agentsTree.tsx:79 | — | agents draw context type |
-| `usesOf` | manage-pane/hooks/agentsTree.tsx:86 | — | engine agent list to token counts |
-| `tokensLabel` | manage-pane/hooks/agentsTree.tsx:91 | README.md § manage-pane | token count and window share label |
-| `agentBlock` | manage-pane/hooks/agentsTree.tsx:130 | README.md § manage-pane | agent row render block |
-| `ownerTree` | manage-pane/hooks/agentsTree.tsx:223 | — | owner agent tree render |
-| `liveOwners` | manage-pane/hooks/agentsTree.tsx:246 | — | live task owner selector |
-| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:254 | — | task-linked agents tree render |
-| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:288 | README.md § manage-pane | unlinked agents tree render |
+| `usesOf` | manage-pane/hooks/agentsTree.tsx:88 | — | engine agent list to token counts |
+| `tokensLabel` | manage-pane/hooks/agentsTree.tsx:93 | README.md § manage-pane | token count and window share label |
+| `agentBlock` | manage-pane/hooks/agentsTree.tsx:133 | README.md § manage-pane | agent row render block |
+| `ownerTree` | manage-pane/hooks/agentsTree.tsx:226 | — | owner agent tree render |
+| `liveOwners` | manage-pane/hooks/agentsTree.tsx:249 | — | live task owner selector |
+| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:257 | — | task-linked agents tree render |
+| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:294 | README.md § manage-pane | unlinked agents tree render |
 | `flag` | manage-pane/hooks/input.ts:9 | — | boolean input coercer |
 | `idOf` | manage-pane/hooks/input.ts:13 | — | task id normaliser |
 | `isToggleKey` | manage-pane/hooks/input.ts:17 | README.md § manage-pane | toggle key matcher |

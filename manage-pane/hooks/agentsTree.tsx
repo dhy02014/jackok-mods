@@ -81,6 +81,8 @@ export type AgentsLive = {
   uses: Readonly<Record<string, AgentUse>>
   viewed?: string
   onView?: (id: string | undefined) => unknown
+  /** The task the rows are drawn under: an agent on two tasks is drawn twice, and each button needs its own key. */
+  at?: string
 }
 
 export const usesOf = (list: readonly { id: string; tokenCount: number; contextWindowSize?: number }[]): Record<string, AgentUse> =>
@@ -95,15 +97,16 @@ export const tokensLabel = (u: AgentUse | undefined) => {
   return u.window !== undefined && u.window > 0 ? `${used} ${Math.round((n / u.window) * 100)}%` : used
 }
 
-const viewKey = (id: string) => `view-agent:${id}`
-const BACK_KEY = 'view-back'
+const under = (at: string | undefined) => (at === undefined ? '' : `:${at}`)
+const viewKey = (id: string, at?: string) => `view-agent:${id}${under(at)}`
+const backKey = (at?: string) => `view-back${under(at)}`
 
 // A row of the agent whose conversation the main view shows: `[back]` at its right end returns to the main one.
 const viewedRow = ({ Box, Button }: Draw, t: Strings, line: JSX.Element, live: AgentsLive) => (
   <Box justifyContent="space-between">
     <Box flexShrink={1}>{line}</Box>
     <Box flexShrink={0}>
-      <Button key={BACK_KEY} plain label={t.viewBack} onPress={() => live.onView?.(undefined)} />
+      <Button key={backKey(live.at)} plain label={t.viewBack} onPress={() => live.onView?.(undefined)} />
     </Box>
   </Box>
 )
@@ -165,7 +168,7 @@ export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, col
       ) : onView === undefined ? (
         line
       ) : (
-        <Button key={viewKey(id)} plain onPress={() => onView(id)}>
+        <Button key={viewKey(id, live.at)} plain onPress={() => onView(id)}>
           {line}
         </Button>
       )}
@@ -209,7 +212,7 @@ const doneLine = (draw: Draw, t: Strings, key: string, id: string, label: string
   const { Box, Text } = draw
   const line = (
     <Text key={key} wrap="truncate-end" dimColor>
-      {'  └ '}
+      {live.viewed === id ? '▶ └ ' : '  └ '}
       {label}
     </Text>
   )
@@ -262,14 +265,17 @@ export const taskAgentsTree = (
 ) => {
   // The task line is cut at the pane's edge: an agent repeats what it says only when that cuts it.
   const subject = task.subject.replace(/\s+/g, ' ')
-  const title = cells(`◐ #${task.id} ${subject}`) <= columns ? subject : undefined
+  // What the line says after the subject (` (blocked by #1)`) takes the subject's last cell for its `…`.
+  const tail = task.blockedBy.length > 0 ? 1 : 0
+  const here = { ...live, at: task.id }
+  const title = cells(`◐ #${task.id} ${subject}`) + tail <= columns ? subject : undefined
   const owner =
     task.owner === undefined
       ? []
-      : [ownerTree(draw, t, task.owner, all[task.owner], columns, live, title, task.status === 'completed' ? task.ownerRun : undefined)]
+      : [ownerTree(draw, t, task.owner, all[task.owner], columns, here, title, task.status === 'completed' ? task.ownerRun : undefined)]
   const others = Object.entries(all)
     .filter(([id, a]) => a.taskId === task.id && id !== task.owner && !owners.has(id))
-    .map(([id, a]) => ownerTree(draw, t, id, a, columns, live, title))
+    .map(([id, a]) => ownerTree(draw, t, id, a, columns, here, title))
   const rows = [...owner, ...others]
   if (rows.length === 0) return undefined
   const { Box } = draw
@@ -307,6 +313,10 @@ export const otherAgentsTree = (
     .filter(([id, a]) => !isDoneHidden && !a.isRunning && !owners.has(id) && !isNamed(a))
     .sort(([, x], [, y]) => (y.endedAt ?? y.startedAt) - (x.endedAt ?? x.startedAt))
     .slice(0, FINISHED_OTHERS)
+  // The agent on screen keeps a row, for its `[back]`, when nothing else draws it.
+  const seen = live.viewed === undefined ? undefined : all[live.viewed]
+  const isUnderTask = seen !== undefined && list.some(x => isShown(x) && (x.owner === live.viewed || x.id === seen.taskId))
+  if (live.viewed !== undefined && seen !== undefined && !seen.isRunning && !isUnderTask && !finished.some(([id]) => id === live.viewed)) finished.push([live.viewed, seen])
   if (running.length + finished.length === 0) return undefined
   const { Box, Text } = draw
   return (

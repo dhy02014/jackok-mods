@@ -10,7 +10,7 @@ import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
 import { type AgentUse, usesOf } from './agentsTree'
 import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
-import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
+import { paneView, regionAt, rowOfKey, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
 import { slashed } from './platform'
 import { failedOrQueued, HOOK_LIMIT_MS, QUEUE_MARGIN_MS, taskBody } from './queue'
 import { enterAgent, planKey, selectMoveOf, visibleIds } from './select'
@@ -71,10 +71,11 @@ let shownWindow: ShownWindow | undefined
 const selected = atom({ plugin: 'manage-pane', key: 'selected' } as const, null as string | null)
 // The task ids the terminal last drew, which j/k move over.
 let shownTasks: readonly string[] | undefined
-// The engine's agent counts as the pane last drew them, and whether the pane's focus ring moved
-// after the selection did: Enter acts on whichever moved last.
+// The engine's agent counts as the pane last drew them, and where the pane's focus ring went after the
+// selection last moved (no `element`: one of the engine's own stops), forgotten once that element is
+// no longer drawn or the pane closes: Enter acts on whichever moved last.
 let shownUses: Readonly<Record<string, AgentUse>> = {}
-let isRingLast = false
+let ring: { element?: string } | undefined
 
 const ignore = () => undefined
 
@@ -149,6 +150,7 @@ const openPane = async ($: EngineInterface, focus = false) => {
 
 const closePane = async ($: EngineInterface) => {
   await $.ui.close({ id: PANE })
+  ring = undefined
   await syncRows($)
 }
 
@@ -207,6 +209,27 @@ const later = ($: EngineInterface, work: () => Promise<unknown>) => {
   }
 }
 
+// The engine's agent counts for one draw; a list that fails gives none, and one that is slow the last
+// draw's, so the pane never waits on it.
+const USES_WAIT_MS = 200
+const usesNow = async ($: EngineInterface): Promise<Readonly<Record<string, AgentUse>>> => {
+  let timer: { cancel: () => void } | undefined
+  const late = new Promise<Readonly<Record<string, AgentUse>>>(resolve => {
+    try {
+      timer = $.clock.after(USES_WAIT_MS, () => resolve(shownUses))
+    } catch {
+      // No clock: the list alone ends the wait.
+    }
+  })
+  try {
+    return await Promise.race([$.agent.list().then(usesOf), late])
+  } catch {
+    return {}
+  } finally {
+    timer?.cancel()
+  }
+}
+
 // Puts an agent's conversation in the main view, or the main one back. The engine takes it only as the
 // person's own input, so `$.ui.view` is called at once, never off the clock.
 const viewAgent = async ($: EngineInterface, id: string | undefined) => {
@@ -225,14 +248,14 @@ const onPaneKey = async ($: EngineInterface, e: Parameters<typeof isToggleKey>[0
   const ids = shownTasks
   if (e.key === 'return') {
     const [sel, all, { tasks: list }] = await Promise.all([read($, selected), read($, agents), read($, board)])
-    const id = enterAgent(e, { selected: sel, ids, list, agents: all, listed: shownUses, isRingLast })
+    const id = enterAgent(e, { selected: sel, ids, list, agents: all, listed: shownUses, isRingLast: ring !== undefined })
     if (id === undefined) return next()
     void viewAgent($, id)
     return {}
   }
   if (selectMoveOf(e) === undefined || ids === undefined) return next()
   if (planKey(e, ids, await read($, selected)) === undefined) return next()
-  isRingLast = false
+  ring = undefined
   // Planned again on the value the write lands on, so presses faster than the redraw each step.
   later($, async () => {
     const id = await update($, selected, cur => {
@@ -631,7 +654,7 @@ export const register: Register = (on, options) => {
   isWaiting = false
   rowsSawPane = false
   shownUses = {}
-  isRingLast = false
+  ring = undefined
 
   on('session.start', async ($, e, next) => {
     setInteractive(e.isInteractive !== false)
@@ -727,7 +750,7 @@ export const register: Register = (on, options) => {
   on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => onPaneKey($, e, () => next(e)))
 
   on('ui.focus', { component: 'Pane', requestId: PANE }, ($, e, next) => {
-    isRingLast = true
+    ring = e.element === undefined ? {} : { element: e.element }
     return next(e)
   })
 
@@ -1083,7 +1106,10 @@ export const register: Register = (on, options) => {
   // The person's own close (the pane's close mark or key) brings those rows back.
   on('ui.close', async ($, e, next) => {
     const out = await next(e)
-    if (e.id === PANE) await syncRows($)
+    if (e.id === PANE) {
+      ring = undefined
+      await syncRows($)
+    }
     return out
   }).catch(($, e, next) => next(e))
 
@@ -1111,7 +1137,7 @@ export const register: Register = (on, options) => {
     const top = await read($, scrollTop)
     const cards = await cardsShown($)
     const now = await $.clock.now().catch(() => Date.now())
-    const uses = Object.keys(all).length === 0 ? {} : await $.agent.list().then(usesOf).catch(() => ({}))
+    const uses = Object.keys(all).length === 0 ? {} : await usesNow($)
     if (e.surface === 'terminal') shownUses = uses
     const viewed = e.props.view?.agentId
     const out = paneView(
@@ -1129,6 +1155,7 @@ export const register: Register = (on, options) => {
     )
     // Only the terminal's draw says where its windows stand: another surface draws the whole tree.
     if (e.surface === 'terminal') shownWindow = out.window
+    if (e.surface === 'terminal' && ring?.element !== undefined && rowOfKey(out.tree, ring.element) === undefined) ring = undefined
     return out.tree
   })
 
