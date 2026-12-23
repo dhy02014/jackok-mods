@@ -77,18 +77,3 @@ test('/pane tasks hides the row whole and shows it again, leaving the pane as it
   expect(await $.command.run({ command: 'pane', args: 'tasks' })).toMatchObject({ text: 'Tasks under the prompt shown.' })
   expect(await shown($)).toEqual(['Task 0/1  ○ #1 One', 'own line'])
 })
-
-test('Claude Code’s own row for a running agent is left as it is', async ($, on) => {
-  agentStub(on)
-  let isHidden: unknown
-  on('ui.render', { component: 'AgentRow' }, ($, e) => {
-    isHidden = e.props.isHidden
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine row</Text>
-  })
-  await $.session.start(START)
-  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: 'Look' } as never)
-  const props = { id: 'a1', description: 'd', type: 'explorer', status: 'running', kind: 'local_agent', taskStatus: 'running', hasRow: true, rowIds: ['a1'], isHidden: false }
-  await $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'AgentRow', requestId: 'a1', props } as never)
-  expect(isHidden).toBe(false)
-})

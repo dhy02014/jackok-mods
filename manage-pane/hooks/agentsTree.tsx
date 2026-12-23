@@ -8,7 +8,7 @@ import { type Draw } from './tasks'
 // while it runs, then who ran, on what model and effort, for how long. Their records are ./agents.tsx.
 
 // `mcp__server__tool` reads as `server:tool`, as the state band labels it.
-const toolLabel = (name: string) => {
+export const toolLabel = (name: string) => {
   const m = /^mcp__(.+?)__(.+)$/.exec(name)
   if (m === null) return name
   const server = m[1]!
@@ -26,7 +26,7 @@ const digitsAtStart = (s: string) => {
 
 // `claude-sonnet-5-5` → `Sonnet 5.5`, wherever the `claude-` part sits in the id. A minor
 // version is one or two digits, so the date of `claude-haiku-4-5-20251001` is dropped.
-const modelLabel = (id: string) => {
+export const modelLabel = (id: string) => {
   for (let at = id.indexOf('claude-'); at !== -1; at = id.indexOf('claude-', at + 1)) {
     const [family = '', major = '', minor = ''] = id.slice(at + 'claude-'.length).split('-')
     if (family === '' || family !== family.replace(/[^a-z]/g, '')) continue
@@ -40,7 +40,7 @@ const modelLabel = (id: string) => {
 }
 
 // 42s, 3m12s, 1h05m: how long a finished run took, or a running one has so far.
-const elapsed = (ms: number) => {
+export const elapsed = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
   if (s < 60) return `${s}s`
   const m = Math.floor(s / 60)

@@ -43,18 +43,29 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `isLiveRun` | manage-pane/hooks/agents.tsx:79 | — | agent run liveness check |
 | `tasksDone` | manage-pane/hooks/agents.tsx:85 | — | agent completed-tasks check |
 | `newAgent` | manage-pane/hooks/agents.tsx:98 | — | new agent record builder |
-| `dirLabel` | manage-pane/hooks/agentsTree.tsx:65 | — | directory label formatter |
-| `AgentUse` | manage-pane/hooks/agentsTree.tsx:75 | — | engine token count type |
-| `AgentsLive` | manage-pane/hooks/agentsTree.tsx:79 | — | agents draw context type |
-| `usesOf` | manage-pane/hooks/agentsTree.tsx:90 | — | engine agent list to token counts |
-| `tokensLabel` | manage-pane/hooks/agentsTree.tsx:95 | README.md § manage-pane | token count and window share label |
-| `agentKey` | manage-pane/hooks/agentsTree.tsx:103 | — | agent block element key |
-| `agentBlock` | manage-pane/hooks/agentsTree.tsx:147 | README.md § manage-pane | agent row render block |
-| `ownerTree` | manage-pane/hooks/agentsTree.tsx:244 | — | owner agent tree render |
-| `liveOwners` | manage-pane/hooks/agentsTree.tsx:267 | — | live task owner selector |
-| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:275 | — | task-linked agents tree render |
-| `otherRunning` | manage-pane/hooks/agentsTree.tsx:315 | README.md § manage-pane | unlinked running agent lister |
-| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:322 | README.md § manage-pane | unlinked agents tree render |
+| `toolLabel` | manage-pane/hooks/agentsTree.tsx:11 | — | tool name as a row shows it |
+| `modelLabel` | manage-pane/hooks/agentsTree.tsx:29 | — | model id as a row shows it |
+| `elapsed` | manage-pane/hooks/agentsTree.tsx:43 | — | duration label |
+| `RowAgent` | manage-pane/hooks/agentRow.tsx:14 | — | what the engine says of a row's agent |
+| `SlotId` | manage-pane/hooks/agentRow.tsx:30 | — | parts of a subagent row |
+| `rowSlots` | manage-pane/hooks/agentRow.tsx:46 | README.md § manage-pane | slot widths of a subagent row |
+| `RowPart` | manage-pane/hooks/agentRow.tsx:79 | — | one styled piece of a subagent row |
+| `costLabel` | manage-pane/hooks/agentRow.tsx:119 | README.md § manage-pane | estimated cost label |
+| `rowParts` | manage-pane/hooks/agentRow.tsx:134 | README.md § manage-pane | a subagent row as styled pieces |
+| `agentRowTree` | manage-pane/hooks/agentRow.tsx:177 | README.md § manage-pane | subagent row tree |
+| `nestOf` | manage-pane/hooks/agentRow.tsx:188 | README.md § manage-pane | depth and descendants of an agent with a row |
+| `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
+| `AgentUse` | manage-pane/hooks/agentsTree.tsx:74 | — | engine token count type |
+| `AgentsLive` | manage-pane/hooks/agentsTree.tsx:78 | — | agents draw context type |
+| `usesOf` | manage-pane/hooks/agentsTree.tsx:87 | — | engine agent list to token counts |
+| `tokensLabel` | manage-pane/hooks/agentsTree.tsx:92 | README.md § manage-pane | token count and window share label |
+| `agentKey` | manage-pane/hooks/agentsTree.tsx:100 | — | agent block element key |
+| `agentBlock` | manage-pane/hooks/agentsTree.tsx:140 | README.md § manage-pane | agent row render block |
+| `ownerTree` | manage-pane/hooks/agentsTree.tsx:233 | — | owner agent tree render |
+| `liveOwners` | manage-pane/hooks/agentsTree.tsx:256 | — | live task owner selector |
+| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:264 | — | task-linked agents tree render |
+| `otherRunning` | manage-pane/hooks/agentsTree.tsx:304 | README.md § manage-pane | unlinked running agent lister |
+| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:311 | README.md § manage-pane | unlinked agents tree render |
 | `flag` | manage-pane/hooks/input.ts:9 | — | boolean input coercer |
 | `idOf` | manage-pane/hooks/input.ts:13 | — | task id normaliser |
 | `isToggleKey` | manage-pane/hooks/input.ts:17 | README.md § manage-pane | toggle key matcher |
@@ -131,10 +142,10 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `MERGE_TRIES` | manage-pane/hooks/store.ts:47 | — | versioned write retry limit |
 | `stamped` | manage-pane/hooks/store.ts:49 | — | stored session list builder |
 | `EN` | manage-pane/hooks/strings.ts:5 | — | English string table |
-| `Strings` | manage-pane/hooks/strings.ts:43 | — | string table type |
-| `cells` | manage-pane/hooks/strings.ts:65 | — | display cell width helper |
-| `tailFit` | manage-pane/hooks/strings.ts:86 | — | tail-fit text truncation helper |
-| `wrapCells` | manage-pane/hooks/strings.ts:105 | — | text wrapping helper |
+| `Strings` | manage-pane/hooks/strings.ts:54 | — | string table type |
+| `cells` | manage-pane/hooks/strings.ts:78 | — | display cell width helper |
+| `tailFit` | manage-pane/hooks/strings.ts:99 | — | tail-fit text truncation helper |
+| `wrapCells` | manage-pane/hooks/strings.ts:114 | — | text wrapping helper |
 | `EMPTY` | manage-pane/hooks/tasks.tsx:11 | — | empty task board constant |
 | `MARK` | manage-pane/hooks/tasks.tsx:13 | — | task status marker map |
 | `asStatus` | manage-pane/hooks/tasks.tsx:16 | — | task status parser |
@@ -310,7 +321,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `interactive` | manage-pane/hooks/session.ts:10 | — | whether the session is interactive |
 | `lastIdOf` | manage-pane/hooks/checklist.ts:84 | — | highest number among item ids |
 | `readRaw` | manage-pane/hooks/workspace.ts:81 | — | card file text with its version |
-| `headFit` | manage-pane/hooks/strings.ts:72 | — | cell-width cut keeping the start |
+| `headFit` | manage-pane/hooks/strings.ts:85 | — | cell-width cut keeping the start |
 | `grouped` | manage-pane/hooks/tasks.tsx:199 | — | tasks grouped by card |
 | `drawnOrder` | manage-pane/hooks/tasks.tsx:207 | — | tasks in drawn order |
 | `nextStarts` | manage-pane/hooks/tasks.tsx:216 | README.md § manage-pane | card tasks a task write starts by itself |

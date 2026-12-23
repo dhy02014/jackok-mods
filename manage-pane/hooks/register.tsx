@@ -8,6 +8,7 @@ import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
+import { agentRowTree, nestOf, rowParts } from './agentRow'
 import { type AgentUse, usesOf } from './agentsTree'
 import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
 import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow, treeRows } from './pane'
@@ -68,6 +69,7 @@ const ROWS_KEPT = 200
 const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { handoff: 0, prompt: 0 } as ScrollTop, { shape: 'v3' })
 // `/pane tasks` hides the row under the prompt, for this session.
 const isStripHidden = atom({ plugin: 'manage-pane', key: 'isStripHidden' } as const, false)
+const isAgentRowNative = atom({ plugin: 'manage-pane', key: 'isAgentRowNative' } as const, false)
 // The section windows as last drawn on the terminal, which a wheel tick moves from; undefined
 // while every section fits, or on a surface that scrolls the whole tree itself.
 let shownWindow: ShownWindow | undefined
@@ -150,6 +152,7 @@ const hasTaskPane = async ($: EngineInterface) => (await $.session.surfaces()).s
 
 // Hides or shows the row of tasks under the prompt; returns what /pane tasks says.
 const toggleStrip = async ($: EngineInterface) => ((await update($, isStripHidden, v => !v)) ? t.stripHidden : t.stripShown)
+const toggleAgentRows = async ($: EngineInterface) => ((await update($, isAgentRowNative, v => !v)) ? t.agentRowsNative : t.agentRowsShown)
 
 // Opens the pane, or closes it when open; returns what /pane says.
 const togglePane = async ($: EngineInterface) => {
@@ -594,7 +597,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     setInteractive(e.isInteractive !== false)
-    await $.command.register({ name: 'pane', description: t.commandDescription, argumentHint: '[tasks]' }).catch(ignore)
+    await $.command.register({ name: 'pane', description: t.commandDescription, argumentHint: '[tasks|agents]' }).catch(ignore)
     const { language } = (await $.settings.read().catch(() => undefined)) ?? {}
     for (const tool of toolsFor({ language })) await $.tool.register(tool).catch(ignore)
     for (const tool of cardToolsFor(language)) await $.tool.register(tool).catch(ignore)
@@ -678,7 +681,10 @@ export const register: Register = (on, options) => {
     return out
   })
 
-  on('command.run', { command: 'pane' }, async ($, e) => ({ text: await ((e.args ?? '').trim() === 'tasks' ? toggleStrip($) : togglePane($)) }))
+  on('command.run', { command: 'pane' }, async ($, e) => {
+    const arg = (e.args ?? '').trim()
+    return { text: await (arg === 'tasks' ? toggleStrip($) : arg === 'agents' ? toggleAgentRows($) : togglePane($)) }
+  })
 
   // Ctrl+Q does what /pane does, from the prompt (whose keys carry no plugin, hence `*`) or from the focused pane.
   on('ui.key', { plugin: '*', component: 'Prompt' }, ($, e, next) => onKey($, e, () => next(e)))
@@ -832,7 +838,7 @@ export const register: Register = (on, options) => {
         isResumed = !prev.isRunning
         const a = prev.isRunning ? prev : restart(prev, now)
         seq = a.calls + 1
-        const call: PaneCall = { seq, tool: String(e.tool), target: targetOf(e as Record<string, unknown>), isCalling: true }
+        const call: PaneCall = { seq, tool: String(e.tool), target: targetOf(e as Record<string, unknown>), isCalling: true, startedAt: now }
         return { ...a, calls: seq, recent: [call, ...a.recent].slice(0, RECENT_KEPT) }
       }),
     )
@@ -1038,6 +1044,20 @@ export const register: Register = (on, options) => {
         {below}
       </Box>
     )
+  }).catch(($, e, next) => next(e))
+
+  // Claude Code's own row for a subagent under the terminal's prompt, its words drawn here. A row the
+  // person's settings already draw or hide stays theirs.
+  on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
+    const below = await next(e)
+    if (e.surface !== 'terminal' || !interactive() || e.props.isHidden || e.props.body !== undefined || (await read($, isAgentRowNative))) return below
+    const a = (await read($, agents))[e.props.id]
+    // The blink moves the clocks: a read redraws the row at each tick, so only a running agent's reads it.
+    if (a?.isRunning === true) await read($, blink)
+    const now = await $.clock.now().catch(() => Date.now())
+    const nest = e.props.rowIds.length > 1 ? nestOf(e.props.id, await $.agent.list().catch(() => [])) : { depth: 0, below: 0 }
+    const columns = e.props.columns ?? Math.max(0, (e.viewport?.columns ?? 80) - 4)
+    return agentRowTree($.ui.resolve(e), rowParts(t, e.props, a, { now, columns, indent: nest.depth * 2, below: nest.below }))
   }).catch(($, e, next) => next(e))
 
   // The pane's one render hook. On the terminal: the open handoff cards, then the Prompt section (the

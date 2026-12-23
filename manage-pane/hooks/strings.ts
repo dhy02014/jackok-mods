@@ -3,11 +3,16 @@
 // subject, reaches the pane in another script, which is why widths below are counted in cells.
 
 export const EN = {
-  commandDescription: 'Open or close the pane; /pane tasks hides or shows the tasks under the prompt',
+  commandDescription: 'Open or close the pane; /pane tasks hides or shows the tasks under the prompt, /pane agents the details on the subagent rows',
   paneClosed: 'Pane closed.',
   paneOpened: 'Pane opened.',
   stripHidden: 'Tasks under the prompt hidden.',
   stripShown: 'Tasks under the prompt shown.',
+  agentRowsNative: 'Subagent rows back to Claude Code’s own.',
+  agentRowsShown: 'Subagent details shown under the prompt.',
+  // What a subagent's row says in place of a call, and its count of calls.
+  agentStates: { starting: 'starting', waiting: 'waiting', idle: 'idle', done: 'done', failed: 'failed', stopped: 'stopped' },
+  agentCalls: (n: number) => `${n} ${n === 1 ? 'call' : 'calls'}`,
   paneWaits: (reason: string) => `Pane waits: ${reason}`,
   title: 'Manage',
   sections: { task: 'Task', handoff: 'Handoff', prompt: 'Prompt' },

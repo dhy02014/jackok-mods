@@ -45,6 +45,8 @@ export type PaneCall = {
   target: string
   /** True while the call is in flight. */
   isCalling: boolean
+  /** When it was made; the row under the terminal's prompt counts from it. */
+  startedAt?: number
 }
 
 /** One subagent this session spawned, keyed by agent id. */
@@ -150,6 +152,8 @@ declare module 'claude-code' {
       scrollTop: Shaped<{ handoff: number; prompt: number }>
       /** `/pane tasks` hid the row of tasks under the terminal's prompt; false in every new session. */
       isStripHidden: boolean
+      /** `/pane agents` gave the subagent rows under the terminal's prompt back to Claude Code; false in every new session. */
+      isAgentRowNative: boolean
       /** This transcript's first prompt already carried the handoff cards' pointer line; kept with the transcript, so a /clear starts without it. */
       isCardAnnounced: boolean
       /** This transcript wrote or closed a handoff card: its loads (/clear, /resume, /branch) and /exit are not held. */
