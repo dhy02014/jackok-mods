@@ -589,3 +589,58 @@ test('the rows are asked again when the pane opens, closes or loses its seat, an
   out.seat!.isPlaced = true
   expect(await asked(() => clock.advance(500))).toEqual(['ui.render'])
 })
+
+test('a row asked again after the pane lost its seat does not hide the change from the other rows, a wait on the person included', async ($, on) => {
+  const out: Parameters<typeof agentStub>[1] = {}
+  const clock = agentStub(on, out)
+  const isHidden = agentRows($, on)
+  await $.session.start(START)
+  await Promise.all([spawn($, '#9 One'), spawn($, '#9 Two')])
+  expect(await isHidden('a1')).toBe(true)
+  expect(await isHidden('a2')).toBe(true)
+  await clock.advance(500)
+  let before = out.redraws!.length
+  out.seat!.isShown = false
+  expect(await isHidden('a2')).toBe(false)
+  await clock.advance(1_000)
+  expect(out.redraws!.slice(before)).toEqual(['ui.render'])
+
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  before = out.redraws!.length
+  out.seat!.isShown = true
+  await clock.advance(1_000)
+  expect(out.redraws!.slice(before)).toEqual(['ui.render'])
+})
+
+// How often the mark's state is written over 5 s: ten times under one timer.
+const blinksIn = (on: Parameters<Parameters<typeof test>[1]>[1], clock: { advance: (ms: number) => Promise<unknown> }) => {
+  let writes = 0
+  on('state.set', ($, e, next) => {
+    if (e.key === 'blink') writes++
+    return next(e)
+  })
+  return async () => {
+    writes = 0
+    await clock.advance(5_000)
+    return writes
+  }
+}
+
+test('agents spawned side by side share one timer, which stops once all have ended', async ($, on) => {
+  const clock = agentStub(on)
+  const blinks = blinksIn(on, clock)
+  await $.session.start(START)
+  await Promise.all(['#9 One', '#9 Two', '#9 Three'].map(d => spawn($, d)))
+  expect(await blinks()).toBe(10)
+  for (const id of ['a1', 'a2', 'a3']) await $.turn.complete(done(id))
+  await clock.advance(1_000)
+  expect(await blinks()).toBe(0)
+})
+
+test('a workflow’s agent alone starts no timer: its end may never be told', async ($, on) => {
+  const clock = agentStub(on)
+  const blinks = blinksIn(on, clock)
+  await $.session.start(START)
+  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: 'Step', workflow: { name: 'w' } } as never)
+  expect(await blinks()).toBe(0)
+})

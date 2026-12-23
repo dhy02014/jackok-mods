@@ -56,6 +56,8 @@ export type PaneAgent = {
   dir?: string
   /** Set when it runs in a worktree of its own, whose path no event gives while it runs. */
   isWorktree?: true
+  /** Set for a workflow's `agent()`, whose end no event may tell. */
+  isWorkflow?: true
   description: string
   /** The task made for it at spawn, or the open task its `#N` named, claimed or not: drawn under it beside the task's owner. */
   taskId?: string
@@ -126,7 +128,7 @@ declare module 'claude-code' {
     'manage-pane': {
       // Shaped (the module's own type, in scope here): a reload whose code changed it reads an old value as absent.
       board: Shaped<PaneBoard>
-      /** The in-progress mark's blink phase: true lit, false dim; false while no task is in progress. */
+      /** The in-progress mark's blink phase: true lit, false dim; false while no task is in progress and no subagent runs. */
       blink: boolean
       agents: Shaped<Record<string, PaneAgent>>
       /** The count row's [open] filter hides the completed tasks from the pane; [all] (the default) shows them. */

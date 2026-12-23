@@ -81,12 +81,13 @@ const remember = ($: EngineInterface, id: string | undefined, lines: string[]) =
 // ---- the blink timer: it runs only while there is something to move ----
 
 // An in-progress task's mark blinks on its own timer, which runs only while one is in progress or a
-// subagent runs: each tick's redraw moves the agents' clocks too.
+// subagent runs: each tick's redraw moves the agents' clocks too. A workflow's agent alone starts none:
+// a stopped one may raise no end, and the timer would then never stop.
 const BLINK_MS = 500
 let blinkTimer: { cancel: () => void } | undefined
 
 const isLive = async ($: EngineInterface) =>
-  (await read($, board)).tasks.some(t => t.status === 'in_progress') || Object.values(await read($, agents)).some(a => a.isRunning)
+  (await read($, board)).tasks.some(t => t.status === 'in_progress') || Object.values(await read($, agents)).some(a => a.isRunning && a.isWorkflow !== true)
 
 const stopBlink = async ($: EngineInterface) => {
   blinkTimer?.cancel()
@@ -96,20 +97,23 @@ const stopBlink = async ($: EngineInterface) => {
 
 const blinkTick = async ($: EngineInterface) => {
   await syncRows($)
+  if (isWaiting) return
   if (await isLive($)) await update($, blink, v => !v)
   else await stopBlink($)
 }
 
 // While the session waits on the person (a permission prompt, a question) the mark rests lit:
-// no timer redraws the pane beside the prompt.
+// a tick then only checks that the pane still shows (`syncRows`), and redraws nothing beside the prompt.
 let isWaiting = false
 
 const syncBlink = async ($: EngineInterface) => {
   const live = await isLive($)
-  const isMoving = live && interactive() && !isWaiting
+  const isMoving = live && interactive()
+  if (isWaiting) await update($, blink, () => live)
   if (isMoving && blinkTimer === undefined) {
-    await update($, blink, () => true)
+    // Kept before anything is awaited: spawns side by side must not each start one.
     blinkTimer = $.clock.every(BLINK_MS, () => void blinkTick($).catch(ignore))
+    await update($, blink, () => true)
   } else if (!isMoving && blinkTimer !== undefined) {
     blinkTimer.cancel()
     blinkTimer = undefined
@@ -741,7 +745,7 @@ export const register: Register = (on, options) => {
       // The call's `cwd` (relative to the session's) or the session's. An isolated agent's
       // worktree path is on no event while it runs, so it shows as `worktree`.
       const isWorktree = isolatedCalls.delete(e.tool_use_id) || def.isWorktree
-      const fresh = newAgent(e, { model, isWorktree, cwd: await $.session.cwd(), startedAt })
+      const fresh = { ...newAgent(e, { model, isWorktree, cwd: await $.session.cwd(), startedAt }), ...(e.workflow !== undefined ? { isWorkflow: true as const } : {}) }
       await update($, agents, all => keepLast({ ...all, [id]: fresh }))
       await syncBlink($).catch(ignore)
       const { taskId } = taskMarkOf(e.description)
@@ -1030,8 +1034,10 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
     if (e.surface !== 'terminal') return next(e)
     const isDrawn = (await read($, agents))[e.props.id]?.isRunning === true
-    rowsSawPane = await isVisible($)
-    return next(isDrawn && rowsSawPane ? { ...e, props: { ...e.props, isHidden: true } } : e)
+    const isSeen = await isVisible($)
+    // Only `syncRows` moves the flag: one row asked again must not hide the change from the others.
+    if (isSeen !== rowsSawPane) later($, () => syncRows($))
+    return next(isDrawn && isSeen ? { ...e, props: { ...e.props, isHidden: true } } : e)
   }).catch(($, e, next) => next(e))
 
   // The person's own close (the pane's close mark or key) brings those rows back.
