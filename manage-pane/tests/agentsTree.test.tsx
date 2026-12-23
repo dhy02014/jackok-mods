@@ -378,8 +378,8 @@ test('at 44 columns every part of an agent’s block goes on to the next row ins
     const ui = await mountRows($, 40, 44, agentId === undefined ? {} : { agentId })
     const rows = await paneRows(ui)
     await ui.unmount()
-    for (const r of rows.slice(3, 13)) expect(cells(r)).toBeLessThanOrEqual(44)
-    return rows.slice(3, 13)
+    for (const r of rows.slice(3, 12)) expect(cells(r)).toBeLessThanOrEqual(44)
+    return rows.slice(3, 12)
   }
   expect(await drawn()).toEqual([
     '  ◐ implementer Sonnet 5.5:medium',
@@ -391,7 +391,6 @@ test('at 44 columns every part of an agent’s block goes on to the next row ins
     '◐ a-very-long-plugin:subagent-type',
     '  Sonnet 5.5:medium  ~/proj',
     '  Look · 1m12s · 950',
-    '',
   ])
   expect((await drawn('a1'))[0]).toBe('  ▶ implementer Sonnet 5.5:medium       back')
 })

@@ -300,10 +300,10 @@ export const TASKS = 'mcp__manage-pane__task_list'
 // The dock's width: a pane mounted for a card test is this wide.
 export const DOCK = 44
 
-export const mountDock = ($: Fire, bodyRows: number) =>
+export const mountDock = ($: Fire, bodyRows: number, surface: 'terminal' | 'desktop' = 'terminal') =>
   $.ui.mount({
     plugin: 'manage-pane',
-    surface: 'terminal',
+    surface,
     component: 'Pane',
     requestId: 'manage-pane',
     props: { title: 'Manage', isFocused: false, bodyColumns: DOCK, placement: 'dock', scroll: { offset: 0, bodyRows }, view: {} },

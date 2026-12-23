@@ -98,9 +98,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `HEADER_ROWS` | manage-pane/hooks/pane.tsx:53 | — | pane header row count |
 | `treeRows` | manage-pane/hooks/pane.tsx:72 | — | tree row counter |
 | `sliceRows` | manage-pane/hooks/pane.tsx:91 | — | tree row window slicer |
-| `rowOfKey` | manage-pane/hooks/pane.tsx:115 | — | row position lookup by key |
 | `clampOffset` | manage-pane/hooks/pane.tsx:129 | — | scroll offset clamp |
-| `revealOffset` | manage-pane/hooks/pane.tsx:133 | — | scroll offset reveal calculator |
 | `windowed` | manage-pane/hooks/pane.tsx:138 | — | windowed view wrapper |
 | `sectionRows` | manage-pane/hooks/pane.tsx:151 | README.md § manage-pane | pane section height split |
 | `rowsBelow` | manage-pane/hooks/pane.tsx:175 | — | rows below viewport counter |
@@ -124,17 +122,6 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `failedOrQueued` | manage-pane/hooks/queue.ts:27 | — | task hook error handler |
 | `taskBody` | manage-pane/hooks/queue.ts:33 | — | queued task call body wrapper |
 | `register` | manage-pane/hooks/register.tsx:558 | README.md § manage-pane | hook registration entry point |
-| `SelectMove` | manage-pane/hooks/select.tsx:10 | — | selection move type |
-| `selectMoveOf` | manage-pane/hooks/select.tsx:16 | — | key to selection move mapper |
-| `visibleIds` | manage-pane/hooks/select.tsx:27 | — | visible task id lister |
-| `stepSelection` | manage-pane/hooks/select.tsx:32 | README.md § manage-pane | selection step calculator |
-| `planKey` | manage-pane/hooks/select.tsx:41 | README.md § manage-pane | key press selection planner |
-| `pickOfAgent` | manage-pane/hooks/select.tsx:51 | — | agent id to selection value |
-| `agentOfPick` | manage-pane/hooks/select.tsx:52 | — | selection value to agent id |
-| `enterAgent` | manage-pane/hooks/select.tsx:57 | README.md § manage-pane | Enter key to agent mapper |
-| `wrapCells` | manage-pane/hooks/select.tsx:73 | — | text wrapping helper |
-| `INDENT` | manage-pane/hooks/select.tsx:98 | — | indent string constant |
-| `selectedBlock` | manage-pane/hooks/select.tsx:102 | README.md § manage-pane | selected task block render |
 | `STORE_PREFIX` | manage-pane/hooks/store.ts:7 | — | store key prefix for session lists |
 | `BOARDS_KEPT` | manage-pane/hooks/store.ts:11 | — | stored session list retention limit |
 | `Stored` | manage-pane/hooks/store.ts:14 | — | stored session list type |
@@ -148,6 +135,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `Strings` | manage-pane/hooks/strings.ts:43 | — | string table type |
 | `cells` | manage-pane/hooks/strings.ts:65 | — | display cell width helper |
 | `tailFit` | manage-pane/hooks/strings.ts:86 | — | tail-fit text truncation helper |
+| `wrapCells` | manage-pane/hooks/strings.ts:105 | — | text wrapping helper |
 | `EMPTY` | manage-pane/hooks/tasks.tsx:11 | — | empty task board constant |
 | `MARK` | manage-pane/hooks/tasks.tsx:13 | — | task status marker map |
 | `asStatus` | manage-pane/hooks/tasks.tsx:16 | — | task status parser |
@@ -165,6 +153,9 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `taskKey` | manage-pane/hooks/tasks.tsx:179 | — | task render key builder |
 | `doneFilter` | manage-pane/hooks/tasks.tsx:183 | — | completed task filter |
 | `tasksTree` | manage-pane/hooks/tasks.tsx:249 | — | task list tree render |
+| `StripItem` | manage-pane/hooks/taskStrip.tsx:14 | — | task strip item type |
+| `stripParts` | manage-pane/hooks/taskStrip.tsx:19 | README.md § manage-pane | task strip fit to the row's width |
+| `stripTree` | manage-pane/hooks/taskStrip.tsx:42 | README.md § manage-pane | task strip render |
 | `summary` | manage-pane/hooks/toolrow.tsx:32 | — | tool call summary builder |
 | `createLines` | manage-pane/hooks/toolrow.tsx:47 | README.md § manage-pane | created task lines formatter |
 | `updateLines` | manage-pane/hooks/toolrow.tsx:51 | — | updated task lines formatter |

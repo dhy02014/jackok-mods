@@ -140,10 +140,10 @@ declare module 'claude-code' {
       instructionsLast: Shaped<{ messages: number; live: Record<string, { kind: string; count: number; bytes?: number; lines?: number; from?: string }> }>
       /** The result lines of each task call, by tool_use_id (the newest 200), drawn under its transcript row. */
       toolRows: Shaped<Record<string, string[]>>
-      /** Where each pane section's window starts on the terminal (the Task section under the pinned header, the Prompt section under its rule), and the key of the task (`pane-task:<id>`) or of the agent under Other (`pane-agent:<id>`) a follow keeps in view until the person scrolls. */
-      scrollTop: Shaped<{ task: number; handoff: number; prompt: number; follow?: string }>
-      /** The task id, or `agent:` and the id of a running agent under Other, the person picked with j/k or Down/Up in the focused pane on the terminal, drawn inverse with its details under it; null for none. A view only: it never changes the task. */
-      selected: string | null
+      /** Where each pane section's window starts on the terminal: the Handoff section under the pinned header, the Prompt section under its rule. */
+      scrollTop: Shaped<{ handoff: number; prompt: number }>
+      /** `/pane tasks` hid the row of tasks under the terminal's prompt; false in every new session. */
+      isStripHidden: boolean
       /** This transcript's first prompt already carried the handoff cards' pointer line; kept with the transcript, so a /clear starts without it. */
       isCardAnnounced: boolean
       /** This transcript wrote or closed a handoff card: its loads (/clear, /resume, /branch) and /exit are not held. */

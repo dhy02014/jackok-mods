@@ -3,7 +3,6 @@ import type { On } from 'claude-code'
 
 export const PANE_PROPS = {
   title: 'Tasks',
-  // The person is in the pane: a selection is drawn only then.
   isFocused: true,
   bodyColumns: 50,
   placement: 'dock',
@@ -135,20 +134,7 @@ export const stub = (
     panes.delete(e.id)
     return { value: undefined }
   })
-  // Where the surface has the pane: undrawn on a narrow terminal, or a tab behind another pane.
-  const seat = { isPlaced: true, isShown: true }
-  // Each time the mod looked where its panes stand.
-  const looks: true[] = []
-  on('ui.panes', () => {
-    looks.push(true)
-    return { value: [...panes].map(id => ({ id, title: 'Tasks', isFocused: false, ...seat })) as never }
-  })
-  // Each time the mod has the engine ask its render hooks again.
-  const redraws: string[] = []
-  on('ui.invalidate', ($, e) => {
-    redraws.push(e.event)
-    return { value: undefined }
-  })
+  on('ui.panes', () => ({ value: [...panes].map(id => ({ id, title: 'Tasks', isFocused: false, isPlaced: true, isShown: true })) as never }))
   on('fs.write', ($, e) => {
     writes.push(e.path)
     files.set(norm(e.path), e.text)
@@ -174,11 +160,20 @@ export const stub = (
   // A task as the store holds it for the session.
   const json = (sid: string, id: string) =>
     (store.get(`board:${sid}`) as StoredBoard | undefined)?.tasks.find(t => t.id === id)
-  return { opened, focuses, titles, panes, seat, looks, redraws, files, writes, reads, argvs, registered, specText, session, json, store, storeSets, described, boards, landAfterRead, toasts, waits, writing }
+  return { opened, focuses, titles, panes, files, writes, reads, argvs, registered, specText, session, json, store, storeSets, described, boards, landAfterRead, toasts, waits, writing }
 }
 
-export const mountPane = ($: Parameters<Parameters<typeof test>[1]>[0]) =>
-  $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Pane', requestId: 'manage-pane', props: PANE_PROPS })
+// The pane, by default where it draws the tasks: any surface but the terminal, which has them under its prompt.
+export const mountRows = ($: Parameters<Parameters<typeof test>[1]>[0], bodyRows: number, bodyColumns: number = PANE_PROPS.bodyColumns, view: { agentId?: string } = {}, surface: 'terminal' | 'desktop' = 'desktop') =>
+  $.ui.mount({
+    plugin: 'manage-pane',
+    surface,
+    component: 'Pane',
+    requestId: 'manage-pane',
+    props: { ...PANE_PROPS, bodyColumns, scroll: { offset: 0, bodyRows }, view },
+  })
+
+export const mountPane = ($: Parameters<Parameters<typeof test>[1]>[0]) => mountRows($, PANE_PROPS.scroll.bodyRows)
 
 // What the model reads: the plugin's text, or the error a refusal became.
 export const said = (r: { result?: unknown; text?: string; deny?: string }) => String(r.deny ?? r.text ?? r.result)
@@ -204,7 +199,7 @@ export const DEFS: Record<string, string> = {
 // numbered a1, a2, ... and the built-in tools their calls go to.
 export const agentStub = (
   on: On,
-  out: { files?: Map<string, string>; json?: (sid: string, id: string) => Record<string, unknown> | undefined; titles?: string[]; seat?: { isPlaced: boolean; isShown: boolean }; looks?: true[]; redraws?: string[]; views?: (string | undefined)[]; toasts?: { text: string }[] } = {},
+  out: { files?: Map<string, string>; json?: (sid: string, id: string) => Record<string, unknown> | undefined; titles?: string[]; views?: (string | undefined)[]; toasts?: { text: string }[] } = {},
   o: {
     env?: Record<string, string>
     files?: Record<string, string>
@@ -241,9 +236,6 @@ export const agentStub = (
   out.files = s.files
   out.json = s.json
   out.titles = s.titles
-  out.seat = s.seat
-  out.looks = s.looks
-  out.redraws = s.redraws
   out.toasts = s.toasts
   // Each switch of the main view asked for: an agent's id, or undefined for the main conversation.
   const views: (string | undefined)[] = []
@@ -255,15 +247,6 @@ export const agentStub = (
   })
   return clock
 }
-
-export const mountRows = ($: Parameters<Parameters<typeof test>[1]>[0], bodyRows: number, bodyColumns: number = PANE_PROPS.bodyColumns, view: { agentId?: string } = {}) =>
-  $.ui.mount({
-    plugin: 'manage-pane',
-    surface: 'terminal',
-    component: 'Pane',
-    requestId: 'manage-pane',
-    props: { ...PANE_PROPS, bodyColumns, scroll: { offset: 0, bodyRows }, view },
-  })
 
 export const done = (agentId: string) => ({ answer: '', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer', agentId }) as const
 
@@ -345,7 +328,7 @@ export const reply = { role: 'assistant', content: [{ type: 'text', text: 'ok' }
 export const MEASURE = { context: { window: 1 }, rateLimits: [], changed: ['context'] } as never
 
 // A pane tall enough that its Prompt section (a quarter of it at most) shows every file.
-export const mountPrompt = ($: Parameters<typeof mountPane>[0]) => mountRows($, 120)
+export const mountPrompt = ($: Parameters<typeof mountPane>[0]) => mountRows($, 120, PANE_PROPS.bodyColumns, {}, 'terminal')
 
 // The Prompt section's body in reading order: a directory header, then each file (sizes left
 // out; `sizes` reads those). The total rides the section's rule: `promptTitle` reads it.
@@ -373,45 +356,5 @@ export const rows = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await 
 export const tags = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => TAG.test(t))
 
 export const lineCounts = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => LINES.test(t)).map(t => t.trim())
-
-// The Task section's selection held by the test, not the engine: the test host fires no `ui.key`
-// (no `$.ui.key`, measured v2.1.336), so a test picks a task here and mounts the pane afresh.
-export const selection = (on: On) => {
-  const sel = { id: null as string | null, version: 0 }
-  on('state.get', ($, e, next) => (e.key !== 'selected' ? next(e) : { value: sel.version === 0 ? { version: 0 } : { value: sel.id, version: sel.version } }) as never)
-  on('state.set', ($, e, next) => {
-    if (e.key !== 'selected') return next(e)
-    if (e.ifVersion !== undefined && e.ifVersion !== sel.version) return { value: { isSet: false, version: sel.version } } as never
-    sel.id = e.value as string | null
-    sel.version += 1
-    return { value: { isSet: true, version: sel.version } } as never
-  })
-  return {
-    pick: (id: string | null) => {
-      sel.id = id
-      sel.version += 1
-    },
-    get id() {
-      return sel.id
-    },
-  }
-}
-
-type Node = { type?: unknown; props?: Record<string, unknown>; children?: unknown[] }
-
-// The ids of the task rows drawn inverse, from the pane as last drawn.
-export const inverseTasks = async (ui: { drawn: () => Promise<unknown> }) => {
-  const ids: string[] = []
-  const walk = (n: unknown) => {
-    if (n === null || typeof n !== 'object') return
-    const el = n as Node
-    const key = el.props?.key
-    const line = el.children?.[0] as Node | undefined
-    if (typeof key === 'string' && key.startsWith('pane-task:') && line?.props?.inverse === true) ids.push(key.slice('pane-task:'.length))
-    for (const c of [el.children ?? []].flat(Infinity as 1)) walk(c)
-  }
-  walk(await ui.drawn())
-  return ids
-}
 
 export const sizes = async (ui: Awaited<ReturnType<typeof mountPane>>) => (await prompt(ui)).filter(t => SIZE.test(t)).map(t => t.trim())

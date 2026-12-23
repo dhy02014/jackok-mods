@@ -1,6 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { START, HOME, CREATE, UPDATE, LIST, stub, mountPane, said, created, SID2_BOARD, done, instructionStub, reminder, rows, agentStub, spawn, step, report, listOf, AGENT_DONE } from './helpers'
-import { PANE_PROPS, inverseTasks, mountRows, selection } from './helpers'
 import type { StoredBoard } from './helpers'
 // The test host's timer; the only way to let a held store write go while a swap waits on it.
 declare const setTimeout: (f: () => void, ms: number) => unknown
@@ -251,7 +250,7 @@ test('create → update → list: the pane, the tool results and the store agree
   await $.tool.call({ tool: CREATE, subject: 'Write the pane', description: 'd2', activeForm: 'Writing the pane' })
   await $.tool.call({ tool: CREATE, subject: 'Old step', description: 'd3' })
   // Only the first task of a list opens it again.
-  expect(opened).toEqual(['manage-pane', 'manage-pane'])
+  expect(opened).toEqual(['manage-pane'])
 
   expect(said(await $.tool.call({ tool: UPDATE, taskId: '1', status: 'completed' }))).toBe('Updated task #1 status')
   expect(said(await $.tool.call({ tool: UPDATE, taskId: '2', status: 'in_progress', addBlockedBy: ['3'] }))).toBe(
@@ -343,8 +342,9 @@ test('ids only climb: a deleted id is not reused, a /clear starts at 1, a resume
   expect(said(await $.tool.call({ tool: UPDATE, taskId: '4', status: 'completed' }))).toBe('Updated task #4 status')
 })
 
-test('/pane toggles it; one closed mid-list stays closed until the next list', async ($, on) => {
+test('/pane toggles it; one closed mid-list stays closed until the next list, where the pane draws the tasks', async ($, on) => {
   const { panes } = stub(on)
+  on('session.surfaces', () => ({ value: ['terminal', 'desktop'] }) as never)
   await $.session.start(START)
   expect(panes.has('manage-pane')).toBe(true)
   await $.tool.call({ tool: CREATE, subject: 'One', description: 'd' })
@@ -373,8 +373,17 @@ test('an open the person asks for (/pane) asks for the keyboard; the start-up op
   expect(focuses).toEqual([false, true])
 })
 
-test('with open_on_start off an interactive start opens nothing; the first task of a list still does', { options: { open_on_start: false } }, async ($, on) => {
+test('on the terminal alone a new list opens no pane: its tasks are under the prompt', { options: { open_on_start: false } }, async ($, on) => {
   const { opened } = stub(on)
+  on('session.surfaces', () => ({ value: ['terminal'] }) as never)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'First', description: 'd' })
+  expect(opened).toEqual([])
+})
+
+test('with open_on_start off an interactive start opens nothing; the first task of a list does where the pane draws it', { options: { open_on_start: false } }, async ($, on) => {
+  const { opened } = stub(on)
+  on('session.surfaces', () => ({ value: ['desktop'] }) as never)
   await $.session.start(START)
   expect(opened).toEqual([])
   await $.tool.call({ tool: CREATE, subject: 'First', description: 'd' })
@@ -384,7 +393,7 @@ test('with open_on_start off an interactive start opens nothing; the first task 
 test('with the language set to Korean, /pane and its command description still read in English', async ($, on) => {
   const { described } = stub(on, { language: '한국어' })
   await $.session.start(START)
-  expect(described).toEqual(['Open or close the task and agent pane'])
+  expect(described).toEqual(['Open or close the pane; /pane tasks hides or shows the tasks under the prompt'])
   expect(await $.command.run({ command: 'pane' })).toMatchObject({ text: 'Pane closed.' })
 })
 
@@ -521,96 +530,7 @@ test('a /resume or /clear swaps the conversation only once the queued task write
   await call
 })
 
-// ---- Claude Code's own agent rows under the prompt ----
-
-// Stands beneath the mod for the engine: whether each row asked for was left out of the list.
-const agentRows = ($: Parameters<Parameters<typeof test>[1]>[0], on: Parameters<Parameters<typeof test>[1]>[1]) => {
-  let isHidden: unknown
-  on('ui.render', { component: 'AgentRow' }, ($, e) => {
-    isHidden = e.props.isHidden
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine row</Text>
-  })
-  return async (id: string, surface: 'terminal' | 'desktop' = 'terminal') => {
-    const props = { id, description: 'd', type: 'explorer', status: 'running', kind: 'local_agent', taskStatus: 'running', hasRow: true, rowIds: [id], isHidden: false }
-    const ui = await $.ui.mount({ plugin: 'manage-pane', surface, component: 'AgentRow', requestId: id, props } as never)
-    await ui.unmount()
-    return isHidden
-  }
-}
-
-test('a running agent the pane draws loses its row under the prompt; an unknown or finished one, and the desktop, keep theirs', async ($, on) => {
-  agentStub(on)
-  const isHidden = agentRows($, on)
-  await $.session.start(START)
-  await spawn($, '#9 Look around')
-  expect(await isHidden('a1')).toBe(true)
-  expect(await isHidden('a1', 'desktop')).toBe(false)
-  // One the pane has no record of is on no pane row.
-  expect(await isHidden('unrecorded')).toBe(false)
-  await $.turn.complete(done('a1'))
-  expect(await isHidden('a1')).toBe(false)
-})
-
-test('the rows stay while the pane is closed, waits undrawn or is a tab behind another', async ($, on) => {
-  const out: Parameters<typeof agentStub>[1] = {}
-  agentStub(on, out)
-  const isHidden = agentRows($, on)
-  await $.session.start(START)
-  await spawn($, '#9 Look around')
-  out.seat!.isPlaced = false
-  expect(await isHidden('a1')).toBe(false)
-  Object.assign(out.seat!, { isPlaced: true, isShown: false })
-  expect(await isHidden('a1')).toBe(false)
-  out.seat!.isShown = true
-  expect(await isHidden('a1')).toBe(true)
-  await $.command.run({ command: 'pane' })
-  expect(await isHidden('a1')).toBe(false)
-})
-
-test('the rows are asked again when the pane opens, closes or loses its seat, and not while nothing changed', async ($, on) => {
-  const out: Parameters<typeof agentStub>[1] = {}
-  const clock = agentStub(on, out)
-  const isHidden = agentRows($, on)
-  await $.session.start(START)
-  await spawn($, '#9 Look around')
-  await isHidden('a1')
-  const asked = async (act: () => Promise<unknown>) => {
-    const before = out.redraws!.length
-    await act()
-    return out.redraws!.slice(before)
-  }
-  expect(await asked(() => clock.advance(2_000))).toEqual([])
-  expect(await asked(() => $.command.run({ command: 'pane' }))).toEqual(['ui.render'])
-  expect(await asked(() => $.command.run({ command: 'pane' }))).toEqual(['ui.render'])
-  // A terminal made narrow raises no event: the blink tick finds it.
-  out.seat!.isPlaced = false
-  expect(await asked(() => clock.advance(2_000))).toEqual(['ui.render'])
-  out.seat!.isPlaced = true
-  expect(await asked(() => clock.advance(500))).toEqual(['ui.render'])
-})
-
-test('a row asked again after the pane lost its seat does not hide the change from the other rows, a wait on the person included', async ($, on) => {
-  const out: Parameters<typeof agentStub>[1] = {}
-  const clock = agentStub(on, out)
-  const isHidden = agentRows($, on)
-  await $.session.start(START)
-  await Promise.all([spawn($, '#9 One'), spawn($, '#9 Two')])
-  expect(await isHidden('a1')).toBe(true)
-  expect(await isHidden('a2')).toBe(true)
-  await clock.advance(500)
-  let before = out.redraws!.length
-  out.seat!.isShown = false
-  expect(await isHidden('a2')).toBe(false)
-  await clock.advance(1_000)
-  expect(out.redraws!.slice(before)).toEqual(['ui.render'])
-
-  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
-  before = out.redraws!.length
-  out.seat!.isShown = true
-  await clock.advance(1_000)
-  expect(out.redraws!.slice(before)).toEqual(['ui.render'])
-})
+// ---- the blink timer ----
 
 // How often the mark's state is written over 5 s: ten times under one timer.
 const blinksIn = (on: Parameters<Parameters<typeof test>[1]>[1], clock: { advance: (ms: number) => Promise<unknown> }) => {
@@ -645,26 +565,15 @@ test('a workflow’s agent alone starts no timer: its end may never be told', as
   expect(await blinks()).toBe(0)
 })
 
-test('the timer stops when the last agent ends while the session waits on the person', async ($, on) => {
-  const out: Parameters<typeof agentStub>[1] = {}
-  const clock = agentStub(on, out)
+test('an agent that ends while the session waits on the person leaves no blink behind', async ($, on) => {
+  const clock = agentStub(on)
+  const blinks = blinksIn(on, clock)
   await $.session.start(START)
   await spawn($, '#9 One')
   await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
-  let before = out.looks!.length
-  await clock.advance(1_000)
-  expect(out.looks!.length).toBeGreaterThan(before)
+  expect(await blinks()).toBe(0)
   await $.turn.complete(done('a1'))
+  await $.session.state({ status: 'busy' })
   await clock.advance(1_000)
-  before = out.looks!.length
-  await clock.advance(5_000)
-  expect(out.looks!.length).toBe(before)
-})
-
-test('a workflow’s agent keeps its row: no timer runs to bring it back', async ($, on) => {
-  agentStub(on)
-  const isHidden = agentRows($, on)
-  await $.session.start(START)
-  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: 'Step', workflow: { name: 'w' } } as never)
-  expect(await isHidden('a1')).toBe(false)
+  expect(await blinks()).toBe(0)
 })

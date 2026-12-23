@@ -1,18 +1,18 @@
 import type { RenderSurface } from 'claude-code'
 
 import type { PaneAgent, PaneCard, PaneTask } from '../types'
-import { agentKey, type AgentsLive, type AgentUse, liveOwners, otherAgentsTree, taskAgentsTree, VIEWED_KEY } from './agentsTree'
+import { type AgentsLive, type AgentUse, liveOwners, otherAgentsTree, taskAgentsTree } from './agentsTree'
 import { handoffTree } from './handoffTree'
 import { formatBytes, instructionsTree, loadsTotal, type Loads } from './instructions'
-import { selectedBlock } from './select'
 import { cells, type Strings } from './strings'
 import type { Draw } from './tasks'
-import { doneFilter, GROUP_INDENT, taskKey, tasksTree } from './tasks'
+import { doneFilter, tasksTree } from './tasks'
 
-// The pane's sections, top to bottom: the first fills the rows the others leave; each one after
-// it opens with its own rule and takes as many rows as it holds, up to a quarter of the pane.
-// A new section is one more entry in the list `paneView` builds. A pane too short gives up the
-// last section first: Prompt, then Handoff.
+// The pane's sections, top to bottom. The terminal draws its tasks under the prompt (./taskStrip.tsx)
+// and its pane from Handoff down; every other surface has the Task section first. On the terminal the
+// first section fills the rows the other leaves, and Prompt opens with its own rule and takes as many
+// rows as it holds, up to a quarter of the pane or what the first leaves free, whichever is more.
+// A pane too short gives up Prompt.
 export type RegionId = 'task' | 'handoff' | 'prompt'
 
 // The pane's frame: one header row with the first section's title on the left (`Task 2/5`) and its
@@ -111,45 +111,25 @@ export const sliceRows = (n: unknown, from: number, count: number): unknown => {
   return withChildren(el, kept)
 }
 
-// Where the element drawn under `key` sits in a tree: its first row and how many it takes.
-export const rowOfKey = (n: unknown, key: string, top = 0): { top: number; rows: number } | undefined => {
-  if (n === null || typeof n !== 'object' || Array.isArray(n)) return undefined
-  const el = n as El
-  if (el.props?.key === key || el.key === key) return { top, rows: treeRows(el) }
-  if (el.type !== 'Box') return undefined
-  let at = top + spacing(el.props ?? {}, 'Top')
-  for (const kid of childrenOf(el)) {
-    const found = rowOfKey(kid, key, isColumn(el) ? at : top + spacing(el.props ?? {}, 'Top'))
-    if (found !== undefined) return found
-    if (isColumn(el)) at += treeRows(kid)
-  }
-  return undefined
-}
-
 export const clampOffset = (offset: number, listRows: number, win: number) =>
   Math.min(Math.max(0, Math.round(offset)), Math.max(0, listRows - win))
 
-// The offset that shows `at` whole, moving the least from `offset`; a block taller than the window shows its top.
-export const revealOffset = (offset: number, at: { top: number; rows: number }, win: number) =>
-  at.top < offset || at.rows >= win ? at.top : at.top + at.rows > offset + win ? at.top + at.rows - win : offset
-
-// The view as a `win`-row window shows it: `want` clamped to the view, moved the least that
-// shows `followKey` whole when it is drawn, and the rows left above and below.
-export const windowed = (view: JSX.Element, win: number, want: number, followKey?: string) => {
+// The view as a `win`-row window shows it: `want` clamped to the view, and the rows left above and below.
+export const windowed = (view: JSX.Element, win: number, want: number) => {
   const listRows = treeRows(view)
   if (win <= 0) return { view: undefined as unknown as JSX.Element, offset: 0, win: 0, listRows, above: 0, below: 0 }
   if (listRows <= win) return { view, offset: 0, win, listRows, above: 0, below: 0 }
-  const at = followKey === undefined ? undefined : rowOfKey(view, followKey)
-  const offset = clampOffset(at === undefined ? want : revealOffset(clampOffset(want, listRows, win), at, win), listRows, win)
+  const offset = clampOffset(want, listRows, win)
   return { view: sliceRows(view, offset, win) as JSX.Element, offset, win, listRows, above: offset, below: listRows - offset - win }
 }
 
 // Each section's rows on a `bodyRows`-row pane: a later section takes its rule plus what it holds,
-// at most a quarter of the pane and never under two rows (its rule and one row), or none at all when fewer than two rows are left after the first section's one; the first takes
+// at most a quarter of the pane or the rows the first section leaves free, whichever is more, and
+// never under two rows (its rule and one row), or none at all when fewer than two rows are left after the first section's one; the first takes
 // what is left under the header, at least one row, blank rows filling what its view leaves so the
 // later sections sit at the pane's foot. `top` is the first row of its window.
 export const sectionRows = (bodyRows: number, held: readonly number[]) => {
-  const cap = Math.max(2, Math.floor(bodyRows / 4))
+  const cap = Math.max(2, Math.floor(bodyRows / 4), bodyRows - HEADER_ROWS - Math.max(1, held[0] ?? 0))
   // The first keeps one row; a later section gets only what is left, and none (no rule
   // either) when that is under two rows, so the tree never outgrows the pane.
   let room = Math.max(0, bodyRows - HEADER_ROWS - 1)
@@ -228,12 +208,12 @@ export const sectionRule = ({ Box, Text }: Pick<Draw, 'Box' | 'Text'>, id: Regio
 
 // ---- the pane's draw, from the values the render hook reads ----
 
-// Where each section's window starts, and the task or agent a follow keeps in view until the person scrolls.
-export type ScrollTop = { task: number; handoff: number; prompt: number; follow?: string }
+// Where each section's window starts on the terminal, which draws no Task section.
+export type ScrollTop = { handoff: number; prompt: number }
 
 // One section's window as last drawn on the terminal, which a wheel tick moves from: `top` is
 // the pane row its window starts on, so a tick's pointer row finds the section it is over.
-export type RegionWindow = { id: RegionId; top: number; offset: number; listRows: number; win: number }
+export type RegionWindow = { id: keyof ScrollTop; top: number; offset: number; listRows: number; win: number }
 
 // The windows as last drawn; undefined while every section fits.
 export type ShownWindow = { regions: RegionWindow[] }
@@ -245,12 +225,10 @@ export const regionAt = (s: ShownWindow, row: number | undefined): RegionWindow 
   return [...s.regions].reverse().find((r, i, all) => i === all.length - 1 || row >= r.top - 1)
 }
 
-// The whole pane: the header with the Task section's title and filter, the tasks (a card's under
-// its header row), then the Handoff section (the workspace's open cards) and the Prompt section,
-// each under its rule. On the terminal each section is a window of its own (`window`:
-// where each stands, undefined while all fit), the tasks filling what the Prompt section leaves,
-// so it sits at the pane's foot. `picked` is the selected task; only the terminal, whose keys
-// move it, draws it.
+// The whole pane: the header with the first section's title, then the sections, each later one under
+// its rule. On the terminal the first is Handoff (the workspace's open cards), and each section is a
+// window of its own (`window`: where each stands, undefined while all fit). Another surface has the
+// Task section first, its filter on the header, the tasks (a card's under its header row) in it.
 export const paneView = (
   draw: Draw,
   t: Strings,
@@ -271,17 +249,12 @@ export const paneView = (
     now: number
     isHidden: boolean
     isLit: boolean
-    picked: PaneTask | undefined
-    /** The selected agent under Other, when the selection is on one. */
-    pickedAgent?: string
     top: ScrollTop
   },
   cbs: { onDoneHidden: (isHidden: boolean) => unknown; onView?: (id: string | undefined) => unknown; onCopyCard?: (path: string, surface?: RenderSurface) => unknown },
 ) => {
   const { Box, Text } = draw
   const { list, columns, isHidden } = v
-  const pickIndent = v.picked?.card !== undefined ? GROUP_INDENT : 0
-  const pick = v.surface === 'terminal' && v.picked !== undefined ? { id: v.picked.id, block: selectedBlock(draw, t, v.picked, columns - pickIndent), columns } : undefined
   const doneCount = list.filter(x => x.status === 'completed').length
   const total = loadsTotal(v.loads)
   const titles = {
@@ -293,27 +266,21 @@ export const paneView = (
     now: v.now,
     uses: v.uses ?? {},
     ...(v.viewed !== undefined ? { viewed: v.viewed } : {}),
-    ...(v.surface === 'terminal' && v.pickedAgent !== undefined ? { picked: v.pickedAgent } : {}),
     ...(cbs.onView !== undefined ? { onView: cbs.onView } : {}),
   }
-  const tasks = (
-    <Box flexDirection="column">
-      {tasksTree(draw, t, list, v.isLit, (x, indent) => taskAgentsTree(draw, t, x, v.agents, columns - indent, live, liveOwners(list, isHidden)), isHidden, pick, { cards: v.cards, columns, ...(cbs.onCopyCard !== undefined ? { onCopy: cbs.onCopyCard } : {}) })}
-      {otherAgentsTree(draw, t, list, v.agents, columns, live, isHidden)}
-    </Box>
-  )
-  // The row that holds `b: back` always stays in view, against the wheel too: its keys work only while
-  // it is drawn. Else, while a follow holds (no wheel tick since), the selected task or agent does.
-  const pickedKey = pick !== undefined ? taskKey(pick.id) : live.picked !== undefined ? agentKey(live.picked) : v.top.follow
-  const isBackDrawn = v.surface === 'terminal' && v.viewed !== undefined && rowOfKey(tasks, VIEWED_KEY) !== undefined
-  const followKey = isBackDrawn ? VIEWED_KEY : v.top.follow === undefined ? undefined : pickedKey
-  const regions: { id: RegionId; view: JSX.Element; followKey?: string }[] = [
-    { id: 'task', view: tasks, followKey },
+  const later: { id: keyof ScrollTop; view: JSX.Element }[] = [
     { id: 'handoff', view: handoffTree(draw, t, v.cards, new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), v.now, columns, cbs.onCopyCard) },
     { id: 'prompt', view: instructionsTree(draw, t, v.loads, v.config) },
   ]
-  const controls = doneFilter(draw, t, list, { isHidden, onSet: cbs.onDoneHidden })
   if (v.surface !== 'terminal') {
+    const tasks = (
+      <Box flexDirection="column">
+        {tasksTree(draw, t, list, v.isLit, (x, indent) => taskAgentsTree(draw, t, x, v.agents, columns - indent, live, liveOwners(list, isHidden)), isHidden, { cards: v.cards, columns, ...(cbs.onCopyCard !== undefined ? { onCopy: cbs.onCopyCard } : {}) })}
+        {otherAgentsTree(draw, t, list, v.agents, columns, live, isHidden)}
+      </Box>
+    )
+    const regions: { id: RegionId; view: JSX.Element }[] = [{ id: 'task', view: tasks }, ...later]
+    const controls = doneFilter(draw, t, list, { isHidden, onSet: cbs.onDoneHidden })
     // Another surface scrolls the whole tree itself; a phone wraps cut lines, so no count there.
     const body = (
       <Box flexDirection="column">
@@ -328,8 +295,8 @@ export const paneView = (
     const below = v.surface === 'mobile' ? 0 : rowsBelow(HEADER_ROWS + treeRows(body), v.scroll)
     return { tree: paneTree(draw, titles.task, controls, body, columns, { above: 0, below }), window: undefined }
   }
-  const placed = sectionRows(v.scroll.bodyRows, regions.map(r => treeRows(r.view)))
-  const shown = regions.map((r, i) => ({ ...r, ...placed[i]!, w: windowed(r.view, placed[i]!.win, v.top[r.id], r.followKey) }))
+  const placed = sectionRows(v.scroll.bodyRows, later.map(r => treeRows(r.view)))
+  const shown = later.map((r, i) => ({ ...r, ...placed[i]!, w: windowed(r.view, placed[i]!.win, v.top[r.id]) }))
   const body = (
     <Box flexDirection="column">
       {shown.map((r, i) => (
@@ -347,16 +314,12 @@ export const paneView = (
   const window: ShownWindow | undefined = shown.some(r => r.w.listRows > r.w.win)
     ? { regions: shown.filter(r => r.win > 0).map(r => ({ id: r.id, top: r.top, offset: r.w.offset, listRows: r.w.listRows, win: r.w.win })) }
     : undefined
-  return { tree: paneTree(draw, titles.task, controls, body, columns, { above: first.above, below: first.below }), window }
+  return { tree: paneTree(draw, titles[later[0]!.id], undefined, body, columns, { above: first.above, below: first.below }), window }
 }
 
 // The stored offsets after a wheel tick or scroll key of `by` rows over the section window `s`:
-// from the stored offset, so ticks landing before the redraw add up; a follow's placement lives
-// only in the last draw. The person's move in the Task section ends a follow.
-export const scrolledTop = (cur: ScrollTop, s: RegionWindow, by: number): ScrollTop => {
-  const base = s.id === 'task' && cur.follow !== undefined ? s.offset : clampOffset(cur[s.id], s.listRows, s.win)
-  const offset = clampOffset(base + by, s.listRows, s.win)
-  if (s.id !== 'task') return { ...cur, [s.id]: offset }
-  const { follow: _follow, ...rest } = cur
-  return { ...rest, task: offset }
-}
+// from the stored offset, so ticks landing before the redraw add up.
+export const scrolledTop = (cur: ScrollTop, s: RegionWindow, by: number): ScrollTop => ({
+  ...cur,
+  [s.id]: clampOffset(clampOffset(cur[s.id], s.listRows, s.win) + by, s.listRows, s.win),
+})

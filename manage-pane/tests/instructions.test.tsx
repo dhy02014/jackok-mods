@@ -183,7 +183,7 @@ test('at a 44-column dock the name gives way, never the kind or the size', async
   const path = '/home/u/.claude/skills/env/SKILL.md'
   convo.messages = [opening('/home/u/.claude/CLAUDE.md', path)]
   await $.session.measure(MEASURE)
-  const ui = await mountRows($, 120, 44)
+  const ui = await mountRows($, 120, 44, {}, 'terminal')
   type N = { props?: Record<string, unknown>; children?: unknown }
   const kids = (n: N) => [n.children ?? []].flat(Infinity as 1).filter((c): c is N => c !== null && typeof c === 'object')
   const all: N[] = []

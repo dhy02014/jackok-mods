@@ -8,24 +8,25 @@ import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
-import { agentKey, type AgentUse, otherRunning, usesOf } from './agentsTree'
+import { type AgentUse, usesOf } from './agentsTree'
 import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
-import { paneView, regionAt, rowOfKey, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
+import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
 import { slashed } from './platform'
 import { failedOrQueued, HOOK_LIMIT_MS, QUEUE_MARGIN_MS, taskBody } from './queue'
-import { agentOfPick, enterAgent, pickOfAgent, planKey, selectMoveOf, visibleIds } from './select'
 import { interactive, setInteractive } from './session'
 import { asStored, BOARDS_KEPT, merged, MERGE_TRIES, STORE_PREFIX, type Stored, stamped, type Write } from './store'
 import { EN } from './strings'
 import type { AppliedMany, Patch } from './tasks'
 import { applyPatches, EMPTY, listText, nextStarts, own, taskKey } from './tasks'
+import { stripTree } from './taskStrip'
 import { askLine, createdLines, createLines, summary, updatedLines, updatedText, withText } from './toolrow'
 import { toolsFor } from './tools'
 import { homeOf } from './workspace'
 
-// One pane, open at session start: the session's tasks on top, its subagents pinned
-// under them, and below them the instruction files the context carried with their load
-// counts; /pane opens or closes it. The task tools are served here; each session's list is
+// The session's tasks as one row under the terminal's prompt, and one pane, open at session start:
+// the open handoff cards, then the instruction files the context carried with their load
+// counts; /pane opens or closes it, /pane tasks hides or shows the row. Another surface has no such
+// row: its pane draws the tasks on top with the subagents working them. The task tools are served here; each session's list is
 // kept in `$.store` under its session id, so a resumed session picks it back up. Nothing is
 // written outside the store: the CLI's tasks directory is never read or written.
 // The handoff card tools (`card`, `card_list`) are served here too: what their hooks run is in
@@ -63,19 +64,15 @@ const agents = atom({ plugin: 'manage-pane', key: 'agents' } as const, {}, { sha
 // shows what that call did. The newest ROWS_KEPT calls; a session that lost them draws the engine's own.
 const toolRows = atom({ plugin: 'manage-pane', key: 'toolRows' } as const, {}, { shape: 'v1' })
 const ROWS_KEPT = 200
-// Where each section's window starts, and the task or agent a follow keeps in view until the person scrolls.
-const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { task: 0, handoff: 0, prompt: 0 } as ScrollTop, { shape: 'v2' })
+// Where each section's window starts on the terminal.
+const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { handoff: 0, prompt: 0 } as ScrollTop, { shape: 'v3' })
+// `/pane tasks` hides the row under the prompt, for this session.
+const isStripHidden = atom({ plugin: 'manage-pane', key: 'isStripHidden' } as const, false)
 // The section windows as last drawn on the terminal, which a wheel tick moves from; undefined
 // while every section fits, or on a surface that scrolls the whole tree itself.
 let shownWindow: ShownWindow | undefined
-const selected = atom({ plugin: 'manage-pane', key: 'selected' } as const, null as string | null)
-// The task ids the terminal last drew, then the running agents under Other, which j/k move over.
-let shownTasks: readonly string[] | undefined
-// The engine's agent counts as the pane last drew them, and where the pane's focus ring went after the
-// selection last moved (no `element`: one of the engine's own stops), forgotten once that element is
-// no longer drawn or the pane closes: Enter acts on whichever moved last.
+// The engine's agent counts as the pane last drew them.
 let shownUses: Readonly<Record<string, AgentUse>> = {}
-let ring: { element?: string } | undefined
 
 const ignore = () => undefined
 
@@ -102,7 +99,6 @@ const stopBlink = async ($: EngineInterface) => {
 }
 
 const blinkTick = async ($: EngineInterface) => {
-  await syncRows($)
   if (isWaiting) {
     // Nothing left to watch: the timer goes without a write, which would redraw beside the prompt.
     if (!(await isLive($))) {
@@ -116,7 +112,7 @@ const blinkTick = async ($: EngineInterface) => {
 }
 
 // While the session waits on the person (a permission prompt, a question) the mark rests lit:
-// a tick then only checks that the pane still shows (`syncRows`), and redraws nothing beside the prompt.
+// a tick then redraws nothing beside the prompt.
 let isWaiting = false
 
 const syncBlink = async ($: EngineInterface) => {
@@ -142,39 +138,18 @@ const syncBlink = async ($: EngineInterface) => {
 const DOCK_COLUMNS = 44
 
 // Focus is asked only when the person opened it (Ctrl+Q, /pane), never for an open the mod raised itself.
-const openPane = async ($: EngineInterface, focus = false) => {
-  const opened = await $.ui.open({ id: PANE, title: t.title, columns: DOCK_COLUMNS, ...(focus ? { focus: true as const } : {}) })
-  await syncRows($)
-  return opened
-}
+const openPane = ($: EngineInterface, focus = false) =>
+  $.ui.open({ id: PANE, title: t.title, columns: DOCK_COLUMNS, ...(focus ? { focus: true as const } : {}) })
 
-const closePane = async ($: EngineInterface) => {
-  await $.ui.close({ id: PANE })
-  ring = undefined
-  await syncRows($)
-}
+const closePane = ($: EngineInterface) => $.ui.close({ id: PANE })
 
 const isOpen = async ($: EngineInterface) => (await $.ui.panes()).some(p => p.id === PANE)
 
-// Whether the person sees the pane: open, seated by the surface and not a tab behind another.
-const isVisible = async ($: EngineInterface) => (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced && p.isShown)
+// Whether some surface draws the tasks in the pane: any but the terminal, which has them under its prompt.
+const hasTaskPane = async ($: EngineInterface) => (await $.session.surfaces()).some(x => x !== 'terminal')
 
-// Whether the pane was visible when the engine's agent rows were last answered (the AgentRow hook
-// below). The engine keeps an answer until it asks again, and no event says a pane lost its seat to
-// a narrow terminal or another tab, so each open, close and blink tick has the rows asked again
-// when this no longer holds.
-let rowsSawPane = false
-
-const syncRows = async ($: EngineInterface) => {
-  try {
-    const isSeen = await isVisible($)
-    if (isSeen === rowsSawPane) return
-    rowsSawPane = isSeen
-    $.ui.invalidate('ui.render')
-  } catch {
-    // The rows keep their last answer until the next sync.
-  }
-}
+// Hides or shows the row of tasks under the prompt; returns what /pane tasks says.
+const toggleStrip = async ($: EngineInterface) => ((await update($, isStripHidden, v => !v)) ? t.stripHidden : t.stripShown)
 
 // Opens the pane, or closes it when open; returns what /pane says.
 const togglePane = async ($: EngineInterface) => {
@@ -198,15 +173,6 @@ const onKey = ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: (
     void work().catch(ignore)
   }
   return {}
-}
-
-// Runs `work` on the clock, off a key hook's or a draw's path.
-const later = ($: EngineInterface, work: () => Promise<unknown>) => {
-  try {
-    $.clock.after(1, () => void work().catch(ignore))
-  } catch {
-    void work().catch(ignore)
-  }
 }
 
 // The engine's agent counts for one draw; a list that fails gives none, and one that is slow the last
@@ -239,33 +205,6 @@ const viewAgent = async ($: EngineInterface, id: string | undefined) => {
   } catch (err) {
     $.ui.toast(t.viewFailed(String(err)))
   }
-}
-
-// In the focused pane: j/k and Down/Up move the selection (the Task window follows it), Esc
-// clears it; Esc with none passes on. Enter shows the conversation of the selected agent, or of the selected task's.
-const onPaneKey = async ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: () => Promise<object>) => {
-  if (isToggleKey(e)) return onKey($, e, next, true)
-  const ids = shownTasks
-  if (e.key === 'return') {
-    const [sel, all, { tasks: list }] = await Promise.all([read($, selected), read($, agents), read($, board)])
-    const id = enterAgent(e, { selected: sel, ids, list, agents: all, listed: shownUses, isRingLast: ring !== undefined })
-    if (id === undefined) return next()
-    void viewAgent($, id)
-    return {}
-  }
-  if (selectMoveOf(e) === undefined || ids === undefined) return next()
-  if (planKey(e, ids, await read($, selected)) === undefined) return next()
-  ring = undefined
-  // Planned again on the value the write lands on, so presses faster than the redraw each step.
-  later($, async () => {
-    const id = await update($, selected, cur => {
-      const plan = planKey(e, ids, cur)
-      return plan === undefined ? cur : plan.selected
-    })
-    const agent = agentOfPick(id)
-    if (id !== null) await update($, scrollTop, cur => ({ ...cur, follow: agent === undefined ? taskKey(id) : agentKey(agent) }))
-  })
-  return {}
 }
 
 const sessionId = ($: EngineInterface) => $.session.id().catch(() => undefined)
@@ -341,12 +280,10 @@ const persist = async ($: EngineInterface, b: PaneBoard, o: Write): Promise<Pane
   return update($, board, cur => (cur.sessionId === sid ? saved : cur))
 }
 
-// A task that goes in progress is brought into view, moving the pane's window the least
-// that shows it whole: the next draw places the window, and keeps it so until the person scrolls.
+// A task that goes in progress is brought into view on the surfaces whose pane draws the tasks (any
+// but the terminal): each scrolls the whole tree itself, so it is asked, after the redraw.
 const follow = ($: EngineInterface, id: string | undefined) => {
   if (id === undefined || !interactive()) return
-  void update($, scrollTop, cur => ({ ...cur, follow: taskKey(id) })).catch(ignore)
-  // A surface other than the terminal scrolls the whole tree itself: ask it, after the redraw.
   void $.session
     .surfaces()
     .then(all => {
@@ -478,7 +415,7 @@ const addTasks = async ($: EngineInterface, items: readonly NewItem[], owner?: s
   await persist($, local, { write: made })
   // The first task of a list reopens the pane; one the person closed mid-list stays
   // closed until the next list. /pane toggles it any time.
-  if (seen.wasIdle && interactive()) await openPane($).catch(ignore)
+  if (seen.wasIdle && interactive() && (await hasTaskPane($).catch(() => false))) await openPane($).catch(ignore)
   await syncBlink($).catch(ignore)
   follow($, made.filter(x => x.status === 'in_progress').at(-1)?.id)
   return made
@@ -653,13 +590,11 @@ export const register: Register = (on, options) => {
   const holdOnExit = o.hold_on_exit === true
   setInteractive(true)
   isWaiting = false
-  rowsSawPane = false
   shownUses = {}
-  ring = undefined
 
   on('session.start', async ($, e, next) => {
     setInteractive(e.isInteractive !== false)
-    await $.command.register({ name: 'pane', description: t.commandDescription }).catch(ignore)
+    await $.command.register({ name: 'pane', description: t.commandDescription, argumentHint: '[tasks]' }).catch(ignore)
     const { language } = (await $.settings.read().catch(() => undefined)) ?? {}
     for (const tool of toolsFor({ language })) await $.tool.register(tool).catch(ignore)
     for (const tool of cardToolsFor(language)) await $.tool.register(tool).catch(ignore)
@@ -720,8 +655,7 @@ export const register: Register = (on, options) => {
     }
     const done = await next(e)
     if (e.reason === 'resume' || e.reason === 'clear') idByName.clear()
-    if (e.reason === 'resume' || e.reason === 'clear') await update($, scrollTop, () => ({ task: 0, handoff: 0, prompt: 0 }))
-    if (e.reason === 'resume' || e.reason === 'clear') await update($, selected, () => null)
+    if (e.reason === 'resume' || e.reason === 'clear') await update($, scrollTop, () => ({ handoff: 0, prompt: 0 }))
     if (e.reason === 'resume') {
       await update($, board, () => EMPTY)
       await stopBlink($)
@@ -744,16 +678,11 @@ export const register: Register = (on, options) => {
     return out
   })
 
-  on('command.run', { command: 'pane' }, async $ => ({ text: await togglePane($) }))
+  on('command.run', { command: 'pane' }, async ($, e) => ({ text: await ((e.args ?? '').trim() === 'tasks' ? toggleStrip($) : togglePane($)) }))
 
   // Ctrl+Q does what /pane does, from the prompt (whose keys carry no plugin, hence `*`) or from the focused pane.
   on('ui.key', { plugin: '*', component: 'Prompt' }, ($, e, next) => onKey($, e, () => next(e)))
-  on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => onPaneKey($, e, () => next(e)))
-
-  on('ui.focus', { component: 'Pane', requestId: PANE }, ($, e, next) => {
-    ring = e.element === undefined ? {} : { element: e.element }
-    return next(e)
-  })
+  on('ui.key', { component: 'Pane', requestId: PANE }, ($, e, next) => onKey($, e, () => next(e), true))
 
   on('session.state', async ($, e, next) => {
     const out = await next(e)
@@ -1090,65 +1019,50 @@ export const register: Register = (on, options) => {
     return next(output === undefined ? e : { ...e, props: { ...e.props, output } })
   })
 
-  // Claude Code's own row for a subagent, under the prompt: hidden while the pane shows, which draws
-  // that agent itself. An agent the pane does not draw running (one it has no record of, an idle
-  // teammate) keeps its row, as every agent does on a surface with a list of its own elsewhere.
-  on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
-    if (e.surface !== 'terminal') return next(e)
-    // A workflow's agent keeps its row too: no timer runs for it alone, to bring the row back.
-    const agent = (await read($, agents))[e.props.id]
-    const isDrawn = agent?.isRunning === true && agent.isWorkflow !== true
-    const isSeen = await isVisible($)
-    // Only `syncRows` moves the flag: one row asked again must not hide the change from the others.
-    if (isSeen !== rowsSawPane) later($, () => syncRows($))
-    return next(isDrawn && isSeen ? { ...e, props: { ...e.props, isHidden: true } } : e)
+  // The tasks under the terminal's prompt, above whatever a statusLine command or another mod draws there.
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    const below = await next(e)
+    if (!interactive() || e.props.maxRows < 1 || (await read($, isStripHidden))) return below
+    const list = (await read($, board)).tasks
+    // The blink is read only while a mark blinks: a read redraws the row at each tick.
+    const isLit = list.some(x => x.status === 'in_progress') && (await read($, blink))
+    const draw = $.ui.resolve(e)
+    const strip = stripTree(draw, t, list, isLit, e.props.columns)
+    if (strip === undefined) return below
+    const { Box } = draw
+    return (
+      <Box flexDirection="column">
+        {strip}
+        {below}
+      </Box>
+    )
   }).catch(($, e, next) => next(e))
 
-  // The person's own close (the pane's close mark or key) brings those rows back.
-  on('ui.close', async ($, e, next) => {
-    const out = await next(e)
-    if (e.id === PANE) {
-      ring = undefined
-      await syncRows($)
-    }
-    return out
-  }).catch(($, e, next) => next(e))
-
-  // The pane's one render hook: the header row (the Task section's title and filter), the tasks
-  // with each owner and each agent its `#N` named under its task, any unclaimed agent under
-  // Other, and at the pane's foot the Prompt section: the instruction files by directory under a
-  // rule of their own. On the terminal the header stays and each section is a window the wheel
+  // The pane's one render hook. On the terminal: the open handoff cards, then the Prompt section (the
+  // instruction files by directory under a rule of their own), each section a window the wheel
   // over it moves (the ui.scroll hook below); each rule counts its section's rows above and below.
-  // Another surface gets the tree whole and scrolls it itself.
+  // Another surface gets the tree whole and scrolls it itself, with the tasks on top: each owner and
+  // each agent its `#N` named under its task, any unclaimed agent under Other.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const draw = $.ui.resolve(e)
     const columns = e.props.bodyColumns
-    const all = await read($, agents)
+    const isTerminal = e.surface === 'terminal'
+    const all = isTerminal ? {} : await read($, agents)
     const list = (await read($, board)).tasks
     const loads = await loadsShown($)
     const config = await configRoot($)
     const isHidden = await read($, isDoneHidden)
-    const isLit = await read($, blink)
-    // The selection holds only while its task is drawn; one deleted or filtered out is cleared.
-    const sel = await read($, selected)
-    const ids = [...visibleIds(list, isHidden), ...otherRunning(list, all, isHidden).map(pickOfAgent)]
-    const isPicked = sel !== null && ids.includes(sel)
-    // Kept but not drawn while the prompt has the keyboard: j/k and Enter act only in the focused pane.
-    const isPickDrawn = isPicked && e.props.isFocused
-    const picked = isPickDrawn ? list.find(x => x.id === sel) : undefined
-    const pickedAgent = isPickDrawn ? agentOfPick(sel) : undefined
-    if (sel !== null && !isPicked) later($, () => update($, selected, cur => (cur === sel ? null : cur)))
-    if (e.surface === 'terminal') shownTasks = ids
+    const isLit = !isTerminal && (await read($, blink))
     const top = await read($, scrollTop)
     const cards = await cardsShown($)
     const now = await $.clock.now().catch(() => Date.now())
     const uses = Object.keys(all).length === 0 ? {} : await usesNow($)
-    if (e.surface === 'terminal') shownUses = uses
+    if (!isTerminal) shownUses = uses
     const viewed = e.props.view?.agentId
     const out = paneView(
       draw,
       t,
-      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, uses, ...(viewed === undefined ? {} : { viewed }), loads, ...(config === undefined ? {} : { config }), cards, now, isHidden, isLit, picked, ...(pickedAgent === undefined ? {} : { pickedAgent }), top },
+      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, uses, ...(viewed === undefined ? {} : { viewed }), loads, ...(config === undefined ? {} : { config }), cards, now, isHidden, isLit, top },
       {
         onDoneHidden: v => update($, isDoneHidden, () => v),
         onView: id => viewAgent($, id),
@@ -1159,14 +1073,12 @@ export const register: Register = (on, options) => {
       },
     )
     // Only the terminal's draw says where its windows stand: another surface draws the whole tree.
-    if (e.surface === 'terminal') shownWindow = out.window
-    if (e.surface === 'terminal' && ring?.element !== undefined && rowOfKey(out.tree, ring.element) === undefined) ring = undefined
+    if (isTerminal) shownWindow = out.window
     return out.tree
   })
 
   // A wheel tick over the pane moves the window of the section under the pointer, a scroll key
-  // the Task section's; the engine's own window stays put (the tree drawn fits it). The person's
-  // move in the Task section ends a follow.
+  // the first section's; the engine's own window stays put (the tree drawn fits it).
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     const s = shownWindow
     // A plugin's move (a follow on another surface) and a surface that draws the whole tree,

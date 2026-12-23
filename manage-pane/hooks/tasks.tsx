@@ -195,7 +195,7 @@ export const doneFilter = (
   ) : undefined
 
 // The tasks of each card a task was unfolded from, by the first such task, then the tasks no
-// card holds: the order the Task section draws and j/k walk.
+// card holds: the order the Task section and the strip under the prompt draw.
 export const grouped = (list: readonly PaneTask[]) => {
   const byPath = new Map<string, PaneTask[]>()
   for (const x of list) {
@@ -243,7 +243,6 @@ export const copyGroupKey = (path: string) => `copy-group:${path}`
 
 // The Task section's body: one row per task (two while in progress), and under each task
 // what `below` draws for it (its agents, if any); with the filter on `[open]` the completed ones are left out.
-// The `selected` task's line is inverse to `columns` cells (padded: inverse covers only text) with `block` under it.
 // Card tasks come first, under one header row per card and GROUP_INDENT cells in (`group`: the
 // cards as last read and the pane's width); a card with no task to show draws no header.
 export const tasksTree = (
@@ -253,7 +252,6 @@ export const tasksTree = (
   isLit: boolean,
   below: (t: PaneTask, indent: number) => JSX.Element | undefined = () => undefined,
   isDoneHidden = false,
-  selected?: { id: string; block: JSX.Element; columns: number },
   group: { cards: readonly PaneCard[]; columns: number; onCopy?: (path: string, surface?: RenderSurface) => unknown } = { cards: [], columns: 0 },
 ) => {
   const open = new Set(list.filter(t => t.status !== 'completed').map(t => t.id))
@@ -264,7 +262,6 @@ export const tasksTree = (
     const subject = t.subject.replace(/\s+/g, ' ')
     const tail = waiting.length > 0 ? s.blockedBy(waiting) : ''
     const lead = ' '.repeat(indent)
-    const pad = selected?.id === t.id ? Math.max(0, selected.columns - cells(`${lead}${MARK[t.status]} #${t.id} ${subject}${tail}`)) : undefined
     // What hangs under a row keeps the row's indent.
     const inset = (key: string, x: JSX.Element | undefined) =>
       x === undefined || x === null || indent === 0 ? x : (
@@ -274,7 +271,7 @@ export const tasksTree = (
       )
     return (
       <Box key={taskKey(t.id)} flexDirection="column">
-        <Text wrap="truncate-end" dimColor={t.status === 'completed'} {...(pad !== undefined ? { inverse: true } : {})}>
+        <Text wrap="truncate-end" dimColor={t.status === 'completed'}>
           <Text color={COLOR[t.status]} dimColor={isLive && !isLit}>
             {lead}
             {MARK[t.status]}{' '}
@@ -284,9 +281,7 @@ export const tasksTree = (
             {subject}
           </Text>
           {tail !== '' && <Text dimColor>{tail}</Text>}
-          {pad !== undefined && pad > 0 && <Text>{' '.repeat(pad)}</Text>}
         </Text>
-        {pad !== undefined && inset(`pane-task-picked:${t.id}`, selected?.block)}
         {t.status === 'in_progress' && t.activeForm !== undefined && (
           <Text wrap="truncate-end" color="yellow">
             {lead}

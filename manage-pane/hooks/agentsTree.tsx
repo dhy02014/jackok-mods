@@ -1,8 +1,7 @@
 import type { PaneAgent, PaneOwnerRun, PaneTask } from '../types'
 import { runOf, short, tilde } from './agents'
 import { slashed } from './platform'
-import { wrapCells } from './select'
-import { cells, headFit, tailFit, type Strings } from './strings'
+import { cells, headFit, tailFit, type Strings, wrapCells } from './strings'
 import { type Draw } from './tasks'
 
 // The subagents' drawing: under the task an agent owns, what it is for and the call it is on
@@ -80,8 +79,6 @@ export type AgentsLive = {
   now: number
   uses: Readonly<Record<string, AgentUse>>
   viewed?: string
-  /** The agent under Other the selection is on, drawn inverse. */
-  picked?: string
   onView?: (id: string | undefined) => unknown
   /** The task the rows are drawn under: an agent on two tasks is drawn twice, and each button needs its own key. */
   at?: string
@@ -141,9 +138,8 @@ const aboutLines = (a: PaneAgent, live: AgentsLive, id: string, room: number, ti
 }
 
 // One running agent: who and where, what it is for and for how long, the call it is on; drawn under
-// the task it owns, or under Other. Claude Code's own row for it under the prompt is hidden while
-// the pane shows (the AgentRow hook in ./register.tsx), so what that row says and does is here:
-// pressing the head row shows the agent's conversation, for an agent the engine lists.
+// the task it owns, or under Other, on the surfaces that draw the pane's Task section: pressing the
+// head row shows the agent's conversation, for an agent the engine lists.
 export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, columns: number, live: AgentsLive, title?: string) => {
   const { Box, Text, Button } = draw
   const isViewed = live.viewed === id
@@ -163,11 +159,8 @@ export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, col
     a.effort !== undefined && <Text key="effort" dimColor>{model !== undefined ? ':' : ''}{a.effort}</Text>,
   ]
   const dirPart = dir !== undefined && !isDirBelow && <Text color="blue">  {dir}</Text>
-  // Inverse covers only text: the selected row is padded to its whole width.
-  const lineCells = isRunBelow ? typeCells : before + (dir !== undefined && !isDirBelow ? 2 + cells(dir) : 0)
-  const pad = live.picked === id ? Math.max(0, room - lineCells) : undefined
   const line = (
-    <Text wrap="truncate-end" {...(pad !== undefined ? { inverse: true } : {})}>
+    <Text wrap="truncate-end">
       <Text color={isViewed ? 'cyan' : 'yellow'}>{isViewed ? '▶ ' : '◐ '}</Text>
       <Text weight="bold" color="magenta">
         {type}
@@ -175,7 +168,6 @@ export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, col
       {run !== '' && !isRunBelow && ' '}
       {!isRunBelow && runPart}
       {!isRunBelow && dirPart}
-      {pad !== undefined && pad > 0 && ' '.repeat(pad)}
     </Text>
   )
   const onView = live.uses[id] === undefined ? undefined : live.onView

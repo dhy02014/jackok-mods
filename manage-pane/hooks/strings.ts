@@ -3,9 +3,11 @@
 // subject, reaches the pane in another script, which is why widths below are counted in cells.
 
 export const EN = {
-  commandDescription: 'Open or close the task and agent pane',
+  commandDescription: 'Open or close the pane; /pane tasks hides or shows the tasks under the prompt',
   paneClosed: 'Pane closed.',
   paneOpened: 'Pane opened.',
+  stripHidden: 'Tasks under the prompt hidden.',
+  stripShown: 'Tasks under the prompt shown.',
   paneWaits: (reason: string) => `Pane waits: ${reason}`,
   title: 'Manage',
   sections: { task: 'Task', handoff: 'Handoff', prompt: 'Prompt' },
@@ -25,9 +27,6 @@ export const EN = {
   storePruned: "Task store full: older sessions' lists dropped",
   storeFull: 'Task store full: this list was not saved',
   askTask: (id: string, subject: string) => `For task #${id} ${subject.replace(/\s+/g, ' ')}`,
-  selectedOwner: (owner: string) => `owner: ${owner}`,
-  selectedBlocks: (ids: readonly string[]) => `blocks: #${ids.join(', #')}`,
-  selectedBlockedBy: (ids: readonly string[]) => `blocked by: #${ids.join(', #')}`,
   // The hold on /exit, and on a load (/clear, /resume, /branch), which names no command;
   // the engine puts `Not cleared ·` (resumed, branched) before the latter.
   leftover: (dirty: number, command: string) =>
@@ -100,4 +99,30 @@ export const tailFit = (s: string, room: number) => {
     used += w
   }
   return `…${kept}`
+}
+
+// `text` cut into lines of at most `width` cells, at spaces where it can, inside a word too long for a line.
+export const wrapCells = (text: string, width: number) => {
+  const room = Math.max(1, width)
+  const lines: string[] = []
+  let line = ''
+  const push = () => {
+    if (line !== '') lines.push(line)
+    line = ''
+  }
+  for (const word of text.replace(/\s+/g, ' ').trim().split(' ')) {
+    if (word === '') continue
+    const joined = line === '' ? word : `${line} ${word}`
+    if (cells(joined) <= room) {
+      line = joined
+      continue
+    }
+    push()
+    for (const ch of word) {
+      if (cells(line + ch) > room) push()
+      line += ch
+    }
+  }
+  push()
+  return lines
 }
