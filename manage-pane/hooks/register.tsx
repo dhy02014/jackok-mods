@@ -10,7 +10,7 @@ import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
 import { type AgentUse, usesOf } from './agentsTree'
 import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
-import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
+import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow, treeRows } from './pane'
 import { slashed } from './platform'
 import { failedOrQueued, HOOK_LIMIT_MS, QUEUE_MARGIN_MS, taskBody } from './queue'
 import { interactive, setInteractive } from './session'
@@ -1022,7 +1022,9 @@ export const register: Register = (on, options) => {
   // The tasks under the terminal's prompt, above whatever a statusLine command or another mod draws there.
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
     const below = await next(e)
-    if (!interactive() || e.props.maxRows < 1 || (await read($, isStripHidden))) return below
+    // Wrapping what stands below makes it an answer, cut at maxRows: the tasks give way to it.
+    const own = Math.max(e.props.text === null ? 0 : e.props.text.replace(/\n+$/, '').split('\n').length, treeRows(below))
+    if (!interactive() || e.props.maxRows < own + 1 || (await read($, isStripHidden))) return below
     const list = (await read($, board)).tasks
     // The blink is read only while a mark blinks: a read redraws the row at each tick.
     const isLit = list.some(x => x.status === 'in_progress') && (await read($, blink))

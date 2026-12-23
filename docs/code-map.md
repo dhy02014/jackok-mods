@@ -49,7 +49,6 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `usesOf` | manage-pane/hooks/agentsTree.tsx:90 | — | engine agent list to token counts |
 | `tokensLabel` | manage-pane/hooks/agentsTree.tsx:95 | README.md § manage-pane | token count and window share label |
 | `agentKey` | manage-pane/hooks/agentsTree.tsx:103 | — | agent block element key |
-| `VIEWED_KEY` | manage-pane/hooks/agentsTree.tsx:116 | README.md § manage-pane | viewed agent row element key |
 | `agentBlock` | manage-pane/hooks/agentsTree.tsx:147 | README.md § manage-pane | agent row render block |
 | `ownerTree` | manage-pane/hooks/agentsTree.tsx:244 | — | owner agent tree render |
 | `liveOwners` | manage-pane/hooks/agentsTree.tsx:267 | — | live task owner selector |

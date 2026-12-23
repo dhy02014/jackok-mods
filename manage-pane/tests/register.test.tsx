@@ -565,6 +565,27 @@ test('a workflow’s agent alone starts no timer: its end may never be told', as
   expect(await blinks()).toBe(0)
 })
 
+test('the timer stops at its next tick when the last agent ends while the session waits on the person', async ($, on) => {
+  const clock = agentStub(on)
+  // Each tick reads the board to see whether anything still runs.
+  let looks = 0
+  on('state.get', ($, e, next) => {
+    if (e.key === 'board') looks++
+    return next(e)
+  })
+  await $.session.start(START)
+  await spawn($, '#9 One')
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  looks = 0
+  await clock.advance(1_000)
+  expect(looks).toBeGreaterThan(0)
+  await $.turn.complete(done('a1'))
+  await clock.advance(1_000)
+  looks = 0
+  await clock.advance(5_000)
+  expect(looks).toBe(0)
+})
+
 test('an agent that ends while the session waits on the person leaves no blink behind', async ($, on) => {
   const clock = agentStub(on)
   const blinks = blinksIn(on, clock)

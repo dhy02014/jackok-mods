@@ -33,7 +33,7 @@ test('one long subject leaves room for the next; a lone task takes the whole row
   expect(line([task('1', 'pending', 'Two\nlines')], 100)).toBe('Task 0/1  ○ #1 Two lines')
 })
 
-const mountLine = ($: Fire, props: { maxRows?: number; columns?: number } = {}) =>
+const mountLine = ($: Fire, props: { maxRows?: number; columns?: number; text?: string } = {}) =>
   $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'StatusLine', requestId: 'status', props: { text: null, isManaged: false, isWorking: false, maxRows: 5, columns: 80, ...props } } as never)
 
 // Stands beneath the mod for what a statusLine command or another mod draws.
@@ -43,7 +43,7 @@ const engineLine = (on: Parameters<Parameters<typeof test>[1]>[1]) =>
     return <Text>own line</Text>
   })
 
-const shown = async ($: Fire, props?: { maxRows?: number; columns?: number }) => {
+const shown = async ($: Fire, props?: { maxRows?: number; columns?: number; text?: string }) => {
   const ui = await mountLine($, props)
   const drawn = rowsOf(await ui.drawn(), 80)
   await ui.unmount()
@@ -58,6 +58,10 @@ test('the tasks are one row under the prompt, above the person’s own status li
   await $.tool.call({ tool: CREATE, tasks: [{ subject: 'One', status: 'in_progress' }, { subject: 'Two' }] })
   expect(await shown($)).toEqual(['Task 0/2  ◐ #1 One  ○ #2 Two', 'own line'])
   expect(await shown($, { maxRows: 0 })).toEqual(['own line'])
+  // Too few rows for both: the person's own line stays whole.
+  expect(await shown($, { maxRows: 1, text: 'own line' })).toEqual(['own line'])
+  expect(await shown($, { maxRows: 2, text: 'own line\n' })).toEqual(['Task 0/2  ◐ #1 One  ○ #2 Two', 'own line'])
+  expect(await shown($, { maxRows: 2, text: 'two\nlines' })).toEqual(['own line'])
   await $.tool.call({ tool: UPDATE, updates: [{ taskId: '1', status: 'completed' }, { taskId: '2', status: 'completed' }] })
   expect(await shown($)).toEqual(['Task 2/2', 'own line'])
 })

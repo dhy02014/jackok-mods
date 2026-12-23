@@ -16,7 +16,7 @@ const OWNER_DESCRIPTION = ' `owner` reassigns ("" clears).'
 const CREATE_DESCRIPTION =
   'Agent dispatches are tracked automatically; use these only for an optional up-front list of your own work.' +
   ' subject is required, status in_progress starts it now. Several go in one call as `tasks`, in order.' +
-  ' Use these, not TaskCreate/TaskUpdate/TodoWrite: only these show in the pane.' +
+  ' Use these, not TaskCreate/TaskUpdate/TodoWrite: only these show in the task list.' +
   ' An Agent description starting `#3 ` claims task 3.' +
   // The model sizes the plan; the person decides whether a file is written (the card tool's own rule).
   ' For a plan that outlasts this session, offer the user a `card` of `- [ ]` steps; write it only if they accept.' +
@@ -71,7 +71,7 @@ export const TOOLS = [
   {
     name: 'task_list',
     title: 'List tasks',
-    // Deferred: the pane shows the list.
+    // Deferred: the person already sees the list.
     isDeferred: true,
     isReadOnly: true,
     isConcurrencySafe: true,

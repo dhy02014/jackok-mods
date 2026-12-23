@@ -96,28 +96,25 @@ export const tokensLabel = (u: AgentUse | undefined) => {
   return u.window !== undefined && u.window > 0 ? `${used} ${Math.round((n / u.window) * 100)}%` : used
 }
 
-// An agent's block as one element, so a follow can bring it into view.
+// An agent's block as one element.
 export const agentKey = (id: string) => `pane-agent:${id}`
 
 const under = (at: string | undefined) => (at === undefined ? '' : `:${at}`)
 const viewKey = (id: string, at?: string) => `view-agent:${id}${under(at)}`
 const backKey = (at?: string) => `view-back${under(at)}`
 
-// The ways back from an agent's conversation, where Claude Code hands a mod no keys and Esc stops the
-// agent: a button's own hotkey while the pane has the keyboard, and from the prompt the chord bound to
-// an action (ctrl+x b by default), which this button takes only while it is drawn.
+// The way back from an agent's conversation: a button, with its own hotkey while the pane has the keyboard.
 const BACK_HOTKEY = 'b'
-const BACK_ACTION = 'app:cycleDiffBase'
 const backCells = (t: Strings) => cells(`${BACK_HOTKEY}: ${t.viewBack}`)
 
-export const VIEWED_KEY = 'pane-viewed'
+const VIEWED_KEY = 'pane-viewed'
 
 // A row of the agent whose conversation the main view shows: `b: back` at its right end returns to the main one.
 const viewedRow = ({ Box, Button }: Draw, t: Strings, line: JSX.Element, live: AgentsLive) => (
   <Box key={VIEWED_KEY} justifyContent="space-between">
     <Box flexShrink={1}>{line}</Box>
     <Box flexShrink={0}>
-      <Button key={backKey(live.at)} plain hotkey={BACK_HOTKEY} action={BACK_ACTION} label={t.viewBack} onPress={() => live.onView?.(undefined)} />
+      <Button key={backKey(live.at)} plain hotkey={BACK_HOTKEY} label={t.viewBack} onPress={() => live.onView?.(undefined)} />
     </Box>
   </Box>
 )
@@ -303,7 +300,7 @@ const FINISHED_OTHERS = 3
 
 // The running agents no shown task draws, by id in spawn order: a running agent is placed when a task
 // it owns shows it (a completed one holds only its frozen run) or a shown task its `#N` names, owned
-// by someone else, lists it. Other draws the rest, and j/k walk them after the tasks.
+// by someone else, lists it. Other draws the rest.
 export const otherRunning = (list: readonly PaneTask[], all: Readonly<Record<string, PaneAgent>>, isDoneHidden = false) => {
   const placed = liveOwners(list, isDoneHidden)
   const isShown = (x: PaneTask) => !(isDoneHidden && x.status === 'completed')

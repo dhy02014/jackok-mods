@@ -61,6 +61,8 @@ const isWide = (c: number) =>
   (c >= 0xff00 && c <= 0xff60) ||
   (c >= 0xffe0 && c <= 0xffe6) ||
   (c >= 0x1f300 && c <= 0x1f64f) ||
+  (c >= 0x1f680 && c <= 0x1f6ff) ||
+  c === 0x2705 || c === 0x274c || c === 0x2728 || c === 0x26a1 || c === 0x2b50 ||
   (c >= 0x1f900 && c <= 0x1f9ff) ||
   (c >= 0x20000 && c <= 0x3fffd)
 

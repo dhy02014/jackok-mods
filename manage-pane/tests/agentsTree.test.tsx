@@ -339,8 +339,8 @@ test('the agent on screen is marked with b: back, running or finished, no row pa
   expect(head).toHaveLength(1)
   expect(cells(head[0]!) + 1 + cells('b: back')).toBeLessThanOrEqual(44)
   expect(await ui.find({ key: 'view-agent:a1' })).toBeUndefined()
-  // The keys that work there: the pane's own hotkey, and a chord from the prompt.
-  expect((await ui.find({ key: 'view-back' }))?.props).toMatchObject({ hotkey: 'b', action: 'app:cycleDiffBase' })
+  // The pane's own hotkey works there.
+  expect((await ui.find({ key: 'view-back' }))?.props).toMatchObject({ hotkey: 'b' })
   await ui.press({ key: 'view-back' })
   expect(out.views).toEqual([undefined])
   await ui.unmount()

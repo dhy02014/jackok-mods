@@ -50,7 +50,7 @@ test('the three task tools are registered in front with the built-ins’ require
     { name: 'task_create', isDeferred: false, required: undefined },
     // taskId is required per entry: a call carries it at the top level or in each of `updates`.
     { name: 'task_update', isDeferred: false, required: undefined },
-    // Deferred: the pane shows the list; the model needs it only after a compaction.
+    // Deferred: the person already sees the list; the model needs it only after a compaction.
     { name: 'task_list', isDeferred: true, required: undefined },
   ])
   // Only task_list changes nothing, so it alone may run beside other calls and in plan mode.
