@@ -3,7 +3,8 @@ import type { On } from 'claude-code'
 
 export const PANE_PROPS = {
   title: 'Tasks',
-  isFocused: false,
+  // The person is in the pane: a selection is drawn only then.
+  isFocused: true,
   bodyColumns: 50,
   placement: 'dock',
   scroll: { offset: 0, bodyRows: 30 },

@@ -63,7 +63,7 @@ const agents = atom({ plugin: 'manage-pane', key: 'agents' } as const, {}, { sha
 // shows what that call did. The newest ROWS_KEPT calls; a session that lost them draws the engine's own.
 const toolRows = atom({ plugin: 'manage-pane', key: 'toolRows' } as const, {}, { shape: 'v1' })
 const ROWS_KEPT = 200
-// Where each section's window starts, and the task a follow keeps in view until the person scrolls.
+// Where each section's window starts, and the task or agent a follow keeps in view until the person scrolls.
 const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { task: 0, handoff: 0, prompt: 0 } as ScrollTop, { shape: 'v2' })
 // The section windows as last drawn on the terminal, which a wheel tick moves from; undefined
 // while every section fits, or on a surface that scrolls the whole tree itself.
@@ -1133,8 +1133,10 @@ export const register: Register = (on, options) => {
     const sel = await read($, selected)
     const ids = [...visibleIds(list, isHidden), ...otherRunning(list, all, isHidden).map(pickOfAgent)]
     const isPicked = sel !== null && ids.includes(sel)
-    const picked = isPicked ? list.find(x => x.id === sel) : undefined
-    const pickedAgent = isPicked ? agentOfPick(sel) : undefined
+    // Kept but not drawn while the prompt has the keyboard: j/k and Enter act only in the focused pane.
+    const isPickDrawn = isPicked && e.props.isFocused
+    const picked = isPickDrawn ? list.find(x => x.id === sel) : undefined
+    const pickedAgent = isPickDrawn ? agentOfPick(sel) : undefined
     if (sel !== null && !isPicked) later($, () => update($, selected, cur => (cur === sel ? null : cur)))
     if (e.surface === 'terminal') shownTasks = ids
     const top = await read($, scrollTop)

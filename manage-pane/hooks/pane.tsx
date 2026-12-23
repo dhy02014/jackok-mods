@@ -1,7 +1,7 @@
 import type { RenderSurface } from 'claude-code'
 
 import type { PaneAgent, PaneCard, PaneTask } from '../types'
-import { type AgentsLive, type AgentUse, liveOwners, otherAgentsTree, taskAgentsTree } from './agentsTree'
+import { agentKey, type AgentsLive, type AgentUse, liveOwners, otherAgentsTree, taskAgentsTree, VIEWED_KEY } from './agentsTree'
 import { handoffTree } from './handoffTree'
 import { formatBytes, instructionsTree, loadsTotal, type Loads } from './instructions'
 import { selectedBlock } from './select'
@@ -228,7 +228,7 @@ export const sectionRule = ({ Box, Text }: Pick<Draw, 'Box' | 'Text'>, id: Regio
 
 // ---- the pane's draw, from the values the render hook reads ----
 
-// Where each section's window starts, and the task a follow keeps in view until the person scrolls.
+// Where each section's window starts, and the task or agent a follow keeps in view until the person scrolls.
 export type ScrollTop = { task: number; handoff: number; prompt: number; follow?: string }
 
 // One section's window as last drawn on the terminal, which a wheel tick moves from: `top` is
@@ -302,8 +302,11 @@ export const paneView = (
       {otherAgentsTree(draw, t, list, v.agents, columns, live, isHidden)}
     </Box>
   )
-  // While a follow holds (no wheel tick since), the selected task is the one kept in view.
-  const followKey = v.top.follow === undefined ? undefined : pick !== undefined ? taskKey(pick.id) : v.top.follow
+  // The row that holds `b: back` always stays in view, against the wheel too: its keys work only while
+  // it is drawn. Else, while a follow holds (no wheel tick since), the selected task or agent does.
+  const pickedKey = pick !== undefined ? taskKey(pick.id) : live.picked !== undefined ? agentKey(live.picked) : v.top.follow
+  const isBackDrawn = v.surface === 'terminal' && v.viewed !== undefined && rowOfKey(tasks, VIEWED_KEY) !== undefined
+  const followKey = isBackDrawn ? VIEWED_KEY : v.top.follow === undefined ? undefined : pickedKey
   const regions: { id: RegionId; view: JSX.Element; followKey?: string }[] = [
     { id: 'task', view: tasks, followKey },
     { id: 'handoff', view: handoffTree(draw, t, v.cards, new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), v.now, columns, cbs.onCopyCard) },

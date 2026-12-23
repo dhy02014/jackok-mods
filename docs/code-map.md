@@ -49,12 +49,13 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `usesOf` | manage-pane/hooks/agentsTree.tsx:90 | — | engine agent list to token counts |
 | `tokensLabel` | manage-pane/hooks/agentsTree.tsx:95 | README.md § manage-pane | token count and window share label |
 | `agentKey` | manage-pane/hooks/agentsTree.tsx:103 | — | agent block element key |
-| `agentBlock` | manage-pane/hooks/agentsTree.tsx:145 | README.md § manage-pane | agent row render block |
-| `ownerTree` | manage-pane/hooks/agentsTree.tsx:242 | — | owner agent tree render |
-| `liveOwners` | manage-pane/hooks/agentsTree.tsx:265 | — | live task owner selector |
-| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:273 | — | task-linked agents tree render |
-| `otherRunning` | manage-pane/hooks/agentsTree.tsx:313 | README.md § manage-pane | unlinked running agent lister |
-| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:320 | README.md § manage-pane | unlinked agents tree render |
+| `VIEWED_KEY` | manage-pane/hooks/agentsTree.tsx:116 | README.md § manage-pane | viewed agent row element key |
+| `agentBlock` | manage-pane/hooks/agentsTree.tsx:147 | README.md § manage-pane | agent row render block |
+| `ownerTree` | manage-pane/hooks/agentsTree.tsx:244 | — | owner agent tree render |
+| `liveOwners` | manage-pane/hooks/agentsTree.tsx:267 | — | live task owner selector |
+| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:275 | — | task-linked agents tree render |
+| `otherRunning` | manage-pane/hooks/agentsTree.tsx:315 | README.md § manage-pane | unlinked running agent lister |
+| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:322 | README.md § manage-pane | unlinked agents tree render |
 | `flag` | manage-pane/hooks/input.ts:9 | — | boolean input coercer |
 | `idOf` | manage-pane/hooks/input.ts:13 | — | task id normaliser |
 | `isToggleKey` | manage-pane/hooks/input.ts:17 | README.md § manage-pane | toggle key matcher |
@@ -111,7 +112,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `ShownWindow` | manage-pane/hooks/pane.tsx:239 | — | drawn pane windows type |
 | `regionAt` | manage-pane/hooks/pane.tsx:243 | README.md § manage-pane | scroll target section picker |
 | `paneView` | manage-pane/hooks/pane.tsx:254 | README.md § manage-pane | pane render composition |
-| `scrolledTop` | manage-pane/hooks/pane.tsx:339 | — | scroll offset update after a tick |
+| `scrolledTop` | manage-pane/hooks/pane.tsx:356 | — | scroll offset update after a tick |
 | `isWindowsPath` | manage-pane/hooks/platform.ts:6 | — | Windows path detector |
 | `slashed` | manage-pane/hooks/platform.ts:10 | — | path separator normaliser |
 | `isUnder` | manage-pane/hooks/platform.ts:16 | — | tests whether a path lies under a root |

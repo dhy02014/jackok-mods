@@ -113,9 +113,11 @@ const BACK_HOTKEY = 'b'
 const BACK_ACTION = 'app:cycleDiffBase'
 const backCells = (t: Strings) => cells(`${BACK_HOTKEY}: ${t.viewBack}`)
 
+export const VIEWED_KEY = 'pane-viewed'
+
 // A row of the agent whose conversation the main view shows: `b: back` at its right end returns to the main one.
 const viewedRow = ({ Box, Button }: Draw, t: Strings, line: JSX.Element, live: AgentsLive) => (
-  <Box justifyContent="space-between">
+  <Box key={VIEWED_KEY} justifyContent="space-between">
     <Box flexShrink={1}>{line}</Box>
     <Box flexShrink={0}>
       <Button key={backKey(live.at)} plain hotkey={BACK_HOTKEY} action={BACK_ACTION} label={t.viewBack} onPress={() => live.onView?.(undefined)} />

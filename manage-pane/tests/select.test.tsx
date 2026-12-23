@@ -244,3 +244,45 @@ test('a selected agent under Other is drawn inverse across the pane, and the sel
   await clock.advance(10)
   expect(sel.id).toBeNull()
 })
+
+test('a selected task or agent is drawn only while the pane has the keyboard, and is kept meanwhile', async ($, on) => {
+  const clock = agentStub(on)
+  const sel = selection(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Task', description: 'd' })
+  await spawn($, '#9 Look')
+  const inverse = async (isFocused: boolean) => {
+    const ui = await $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Pane', requestId: 'manage-pane', props: { ...PANE_PROPS, isFocused } })
+    const n = (await ui.findAll({ type: 'Text', text: /\S/ })).filter(t => t.props.inverse === true).length
+    const isOpen = (await ui.find({ key: 'pane-selected:1' })) !== undefined
+    await ui.unmount()
+    await clock.advance(10)
+    return [n, isOpen]
+  }
+  for (const [pick, isTask] of [['1', true], [pickOfAgent('a1'), false]] as const) {
+    sel.pick(pick)
+    expect(await inverse(true)).toEqual([1, isTask])
+    expect(await inverse(false)).toEqual([0, false])
+    expect(sel.id).toBe(pick)
+    expect(await inverse(true)).toEqual([1, isTask])
+  }
+})
+
+test('a task that starts does not scroll the selected agent, or the way back from its conversation, out of view', async ($, on) => {
+  agentStub(on)
+  const sel = selection(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, tasks: Array.from({ length: 12 }, (_, i) => ({ subject: `Task ${i + 1}` })) })
+  await spawn($, '#99 Look')
+  sel.pick(pickOfAgent('a1'))
+  await $.tool.call({ tool: UPDATE, taskId: '1', status: 'in_progress' })
+  let ui = await mountRows($, 12, 44)
+  expect(await ui.find({ key: 'pane-agent:a1' })).toBeDefined()
+  await ui.unmount()
+  sel.pick(null)
+  ui = await mountRows($, 12, 44)
+  expect(await ui.find({ key: 'pane-agent:a1' })).toBeUndefined()
+  await ui.unmount()
+  ui = await mountRows($, 12, 44, { agentId: 'a1' })
+  expect(await ui.find({ key: 'view-back' })).toBeDefined()
+})
