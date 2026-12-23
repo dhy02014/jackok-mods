@@ -1,8 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { PaneAgent, PaneTask } from '../types'
-import { enterAgent, planKey, selectMoveOf, stepSelection, visibleIds, wrapCells } from '../hooks/select'
+import { enterAgent, pickOfAgent, planKey, selectMoveOf, stepSelection, visibleIds, wrapCells } from '../hooks/select'
 import { cells } from '../hooks/strings'
-import { PANE_PROPS, START, CREATE, UPDATE, stub, mountPane, mountRows, listOf, selection, inverseTasks } from './helpers'
+import { agentStub, done, spawn, PANE_PROPS, START, CREATE, UPDATE, stub, mountPane, mountRows, listOf, selection, inverseTasks } from './helpers'
 
 const task = (id: string, status: PaneTask['status'] = 'pending'): PaneTask => ({ id, subject: `T${id}`, description: '', status, blocks: [], blockedBy: [] })
 
@@ -207,6 +207,10 @@ test('Enter opens the selected task’s running agent: its owner, else another o
   expect(enterAgent(enter, v)).toBe('a1')
   expect(enterAgent(enter, { ...v, agents: { ...v.agents, a1: agent({ isRunning: false }) } })).toBe('a2')
   expect(enterAgent(enter, { ...v, listed: { a2: {} } })).toBe('a2')
+  // An agent under Other opens itself; one the engine does not list, or that ended, does not.
+  const other = { ...v, selected: pickOfAgent('a3'), ids: ['1', '2', pickOfAgent('a3')], agents: { a3: agent() }, listed: { a3: {} } }
+  expect(enterAgent(enter, other)).toBe('a3')
+  expect([enterAgent(enter, { ...other, listed: {} }), enterAgent(enter, { ...other, agents: { a3: agent({ isRunning: false }) } })]).toEqual([undefined, undefined])
   const passed = [
     enterAgent({ key: 'j' }, v),
     enterAgent({ key: 'return', shift: true }, v),
@@ -219,4 +223,24 @@ test('Enter opens the selected task’s running agent: its owner, else another o
     enterAgent(enter, { ...v, ids: undefined }),
   ]
   expect(passed.every(x => x === undefined)).toBe(true)
+})
+
+test('a selected agent under Other is drawn inverse across the pane, and the selection clears once it ends', async ($, on) => {
+  const clock = agentStub(on)
+  const sel = selection(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Task', description: 'd' })
+  await spawn($, '#9 Look')
+  sel.pick(pickOfAgent('a1'))
+  let ui = await mountRows($, 40, 44)
+  const head = (await ui.findAll({ type: 'Text', text: /^◐ explorer/ })).find(t => t.props.inverse === true)
+  expect(cells(String(head?.text))).toBe(44)
+  expect(await inverseTasks(ui)).toEqual([])
+  await clock.advance(10)
+  expect(sel.id).toBe(pickOfAgent('a1'))
+  await ui.unmount()
+  await $.turn.complete(done('a1'))
+  ui = await mountRows($, 40, 44)
+  await clock.advance(10)
+  expect(sel.id).toBeNull()
 })

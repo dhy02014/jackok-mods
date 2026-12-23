@@ -46,7 +46,12 @@ export const planKey = (e: Key, ids: readonly string[] | undefined, cur: string 
   return next === undefined ? undefined : { selected: next }
 }
 
-// Enter on the selected task shows the conversation of an agent running it: its owner, else the first
+// The selection holds a task's id, or an agent's under Other behind this mark (a task id is digits only).
+const AGENT_PICK = 'agent:'
+export const pickOfAgent = (id: string) => `${AGENT_PICK}${id}`
+export const agentOfPick = (pick: string | null) => (pick?.startsWith(AGENT_PICK) === true ? pick.slice(AGENT_PICK.length) : undefined)
+
+// Enter on a selected agent shows its conversation; on the selected task it shows the conversation of an agent running it: its owner, else the first
 // other one, among those the engine lists (`listed`). None while the focus ring moved last
 // (`isRingLast`): Enter then presses what the ring is on.
 export const enterAgent = (
@@ -54,10 +59,14 @@ export const enterAgent = (
   v: { selected: string | null; ids: readonly string[] | undefined; list: readonly PaneTask[]; agents: Readonly<Record<string, PaneAgent>>; listed: Readonly<Record<string, unknown>>; isRingLast: boolean },
 ): string | undefined => {
   if (e.key !== 'return' || e.ctrl === true || e.meta === true || e.shift === true || v.isRingLast) return undefined
-  const task = v.selected !== null && v.ids?.includes(v.selected) === true ? v.list.find(x => x.id === v.selected) : undefined
+  if (v.selected === null || v.ids?.includes(v.selected) !== true) return undefined
+  const isOpenable = (id: string) => v.agents[id]?.isRunning === true && v.listed[id] !== undefined
+  const agent = agentOfPick(v.selected)
+  if (agent !== undefined) return isOpenable(agent) ? agent : undefined
+  const task = v.list.find(x => x.id === v.selected)
   if (task === undefined) return undefined
   const others = Object.entries(v.agents).flatMap(([id, a]) => (a.taskId === task.id && id !== task.owner ? [id] : []))
-  return [...(task.owner === undefined ? [] : [task.owner]), ...others].find(id => v.agents[id]?.isRunning === true && v.listed[id] !== undefined)
+  return [...(task.owner === undefined ? [] : [task.owner]), ...others].find(isOpenable)
 }
 
 // `text` cut into lines of at most `width` cells, at spaces where it can, inside a word too long for a line.

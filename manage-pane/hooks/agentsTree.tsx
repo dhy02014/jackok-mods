@@ -80,6 +80,8 @@ export type AgentsLive = {
   now: number
   uses: Readonly<Record<string, AgentUse>>
   viewed?: string
+  /** The agent under Other the selection is on, drawn inverse. */
+  picked?: string
   onView?: (id: string | undefined) => unknown
   /** The task the rows are drawn under: an agent on two tasks is drawn twice, and each button needs its own key. */
   at?: string
@@ -97,16 +99,26 @@ export const tokensLabel = (u: AgentUse | undefined) => {
   return u.window !== undefined && u.window > 0 ? `${used} ${Math.round((n / u.window) * 100)}%` : used
 }
 
+// An agent's block as one element, so a follow can bring it into view.
+export const agentKey = (id: string) => `pane-agent:${id}`
+
 const under = (at: string | undefined) => (at === undefined ? '' : `:${at}`)
 const viewKey = (id: string, at?: string) => `view-agent:${id}${under(at)}`
 const backKey = (at?: string) => `view-back${under(at)}`
 
-// A row of the agent whose conversation the main view shows: `[back]` at its right end returns to the main one.
+// The ways back from an agent's conversation, where Claude Code hands a mod no keys and Esc stops the
+// agent: a button's own hotkey while the pane has the keyboard, and from the prompt the chord bound to
+// an action (ctrl+x b by default), which this button takes only while it is drawn.
+const BACK_HOTKEY = 'b'
+const BACK_ACTION = 'app:cycleDiffBase'
+const backCells = (t: Strings) => cells(`${BACK_HOTKEY}: ${t.viewBack}`)
+
+// A row of the agent whose conversation the main view shows: `b: back` at its right end returns to the main one.
 const viewedRow = ({ Box, Button }: Draw, t: Strings, line: JSX.Element, live: AgentsLive) => (
   <Box justifyContent="space-between">
     <Box flexShrink={1}>{line}</Box>
     <Box flexShrink={0}>
-      <Button key={backKey(live.at)} plain label={t.viewBack} onPress={() => live.onView?.(undefined)} />
+      <Button key={backKey(live.at)} plain hotkey={BACK_HOTKEY} action={BACK_ACTION} label={t.viewBack} onPress={() => live.onView?.(undefined)} />
     </Box>
   </Box>
 )
@@ -133,7 +145,7 @@ const aboutLines = (a: PaneAgent, live: AgentsLive, id: string, room: number, ti
 export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, columns: number, live: AgentsLive, title?: string) => {
   const { Box, Text, Button } = draw
   const isViewed = live.viewed === id
-  const room = isViewed ? columns - cells(t.viewBack) - 1 : columns
+  const room = isViewed ? columns - backCells(t) - 1 : columns
   const model = a.model !== '' ? modelLabel(a.model) : undefined
   const run = `${model ?? ''}${a.effort !== undefined ? `${model !== undefined ? ':' : ''}${a.effort}` : ''}`
   const dir = dirOf(t, a)
@@ -149,8 +161,11 @@ export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, col
     a.effort !== undefined && <Text key="effort" dimColor>{model !== undefined ? ':' : ''}{a.effort}</Text>,
   ]
   const dirPart = dir !== undefined && !isDirBelow && <Text color="blue">  {dir}</Text>
+  // Inverse covers only text: the selected row is padded to its whole width.
+  const lineCells = isRunBelow ? typeCells : before + (dir !== undefined && !isDirBelow ? 2 + cells(dir) : 0)
+  const pad = live.picked === id ? Math.max(0, room - lineCells) : undefined
   const line = (
-    <Text wrap="truncate-end">
+    <Text wrap="truncate-end" {...(pad !== undefined ? { inverse: true } : {})}>
       <Text color={isViewed ? 'cyan' : 'yellow'}>{isViewed ? '▶ ' : '◐ '}</Text>
       <Text weight="bold" color="magenta">
         {type}
@@ -158,11 +173,12 @@ export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, col
       {run !== '' && !isRunBelow && ' '}
       {!isRunBelow && runPart}
       {!isRunBelow && dirPart}
+      {pad !== undefined && pad > 0 && ' '.repeat(pad)}
     </Text>
   )
   const onView = live.uses[id] === undefined ? undefined : live.onView
   return (
-    <Box key={`pane-agent:${id}`} flexDirection="column">
+    <Box key={agentKey(id)} flexDirection="column">
       {isViewed ? (
         viewedRow(draw, t, line, live)
       ) : onView === undefined ? (
@@ -207,7 +223,7 @@ export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, col
   )
 }
 
-// An agent that no longer runs, as one dim line; `[back]` stays on it while its conversation is on screen.
+// An agent that no longer runs, as one dim line; `b: back` stays on it while its conversation is on screen.
 const doneLine = (draw: Draw, t: Strings, key: string, id: string, label: string, live: AgentsLive) => {
   const { Box, Text } = draw
   const line = (
@@ -291,6 +307,16 @@ export const taskAgentsTree = (
 // The `[open]` filter hides finished ones like completed tasks; with none running the heading goes too.
 const FINISHED_OTHERS = 3
 
+// The running agents no shown task draws, by id in spawn order: a running agent is placed when a task
+// it owns shows it (a completed one holds only its frozen run) or a shown task its `#N` names, owned
+// by someone else, lists it. Other draws the rest, and j/k walk them after the tasks.
+export const otherRunning = (list: readonly PaneTask[], all: Readonly<Record<string, PaneAgent>>, isDoneHidden = false) => {
+  const placed = liveOwners(list, isDoneHidden)
+  const isShown = (x: PaneTask) => !(isDoneHidden && x.status === 'completed')
+  const isNamedElsewhere = (id: string, a: PaneAgent) => a.taskId !== undefined && list.some(x => x.id === a.taskId && isShown(x) && x.owner !== id)
+  return Object.entries(all).flatMap(([id, a]) => (a.isRunning && !placed.has(id) && !isNamedElsewhere(id, a) ? [id] : []))
+}
+
 export const otherAgentsTree = (
   draw: Draw,
   t: Strings,
@@ -302,18 +328,14 @@ export const otherAgentsTree = (
 ) => {
   const owners = new Set(list.flatMap(x => (x.owner === undefined ? [] : [x.owner])))
   const ids = new Set(list.map(x => x.id))
-  // A running agent is placed when a task it owns shows it (a completed one holds only its
-  // frozen run) or a shown task its `#N` names, owned by someone else, lists it.
   const isShown = (x: PaneTask) => !(isDoneHidden && x.status === 'completed')
-  const placed = liveOwners(list, isDoneHidden)
   const isNamed = (a: PaneAgent) => a.taskId !== undefined && ids.has(a.taskId)
-  const isNamedElsewhere = (id: string, a: PaneAgent) => a.taskId !== undefined && list.some(x => x.id === a.taskId && isShown(x) && x.owner !== id)
-  const running = Object.entries(all).filter(([id, a]) => a.isRunning && !placed.has(id) && !isNamedElsewhere(id, a))
+  const running = otherRunning(list, all, isDoneHidden)
   const finished = Object.entries(all)
     .filter(([id, a]) => !isDoneHidden && !a.isRunning && !owners.has(id) && !isNamed(a))
     .sort(([, x], [, y]) => (y.endedAt ?? y.startedAt) - (x.endedAt ?? x.startedAt))
     .slice(0, FINISHED_OTHERS)
-  // The agent on screen keeps a row, for its `[back]`, when nothing else draws it.
+  // The agent on screen keeps a row, for its `b: back`, when nothing else draws it.
   const seen = live.viewed === undefined ? undefined : all[live.viewed]
   const isUnderTask = seen !== undefined && list.some(x => isShown(x) && (x.owner === live.viewed || x.id === seen.taskId))
   if (live.viewed !== undefined && seen !== undefined && !seen.isRunning && !isUnderTask && !finished.some(([id]) => id === live.viewed)) finished.push([live.viewed, seen])
@@ -325,7 +347,7 @@ export const otherAgentsTree = (
       <Text key="pane-other-heading" dimColor>
         {t.otherAgents}
       </Text>
-      {running.map(([id, a]) => agentBlock(draw, t, id, a, columns, live))}
+      {running.map(id => agentBlock(draw, t, id, all[id]!, columns, live))}
       {finished.map(([id, a]) => doneLine(draw, t, `pane-other-done:${id}`, id, finishLabel(runOf(a, a.endedAt ?? a.startedAt), endMark(a)), live))}
     </Box>
   )

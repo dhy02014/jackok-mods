@@ -8,12 +8,12 @@ import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
-import { type AgentUse, usesOf } from './agentsTree'
+import { agentKey, type AgentUse, otherRunning, usesOf } from './agentsTree'
 import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
 import { paneView, regionAt, rowOfKey, type ScrollTop, scrolledTop, type ShownWindow } from './pane'
 import { slashed } from './platform'
 import { failedOrQueued, HOOK_LIMIT_MS, QUEUE_MARGIN_MS, taskBody } from './queue'
-import { enterAgent, planKey, selectMoveOf, visibleIds } from './select'
+import { agentOfPick, enterAgent, pickOfAgent, planKey, selectMoveOf, visibleIds } from './select'
 import { interactive, setInteractive } from './session'
 import { asStored, BOARDS_KEPT, merged, MERGE_TRIES, STORE_PREFIX, type Stored, stamped, type Write } from './store'
 import { EN } from './strings'
@@ -69,7 +69,7 @@ const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { t
 // while every section fits, or on a surface that scrolls the whole tree itself.
 let shownWindow: ShownWindow | undefined
 const selected = atom({ plugin: 'manage-pane', key: 'selected' } as const, null as string | null)
-// The task ids the terminal last drew, which j/k move over.
+// The task ids the terminal last drew, then the running agents under Other, which j/k move over.
 let shownTasks: readonly string[] | undefined
 // The engine's agent counts as the pane last drew them, and where the pane's focus ring went after the
 // selection last moved (no `element`: one of the engine's own stops), forgotten once that element is
@@ -242,7 +242,7 @@ const viewAgent = async ($: EngineInterface, id: string | undefined) => {
 }
 
 // In the focused pane: j/k and Down/Up move the selection (the Task window follows it), Esc
-// clears it; Esc with none passes on. Enter shows the conversation of the selected task's agent.
+// clears it; Esc with none passes on. Enter shows the conversation of the selected agent, or of the selected task's.
 const onPaneKey = async ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: () => Promise<object>) => {
   if (isToggleKey(e)) return onKey($, e, next, true)
   const ids = shownTasks
@@ -262,7 +262,8 @@ const onPaneKey = async ($: EngineInterface, e: Parameters<typeof isToggleKey>[0
       const plan = planKey(e, ids, cur)
       return plan === undefined ? cur : plan.selected
     })
-    if (id !== null) await update($, scrollTop, cur => ({ ...cur, follow: taskKey(id) }))
+    const agent = agentOfPick(id)
+    if (id !== null) await update($, scrollTop, cur => ({ ...cur, follow: agent === undefined ? taskKey(id) : agentKey(agent) }))
   })
   return {}
 }
@@ -1130,9 +1131,11 @@ export const register: Register = (on, options) => {
     const isLit = await read($, blink)
     // The selection holds only while its task is drawn; one deleted or filtered out is cleared.
     const sel = await read($, selected)
-    const ids = visibleIds(list, isHidden)
-    const picked = sel !== null && ids.includes(sel) ? list.find(x => x.id === sel) : undefined
-    if (sel !== null && picked === undefined) later($, () => update($, selected, cur => (cur === sel ? null : cur)))
+    const ids = [...visibleIds(list, isHidden), ...otherRunning(list, all, isHidden).map(pickOfAgent)]
+    const isPicked = sel !== null && ids.includes(sel)
+    const picked = isPicked ? list.find(x => x.id === sel) : undefined
+    const pickedAgent = isPicked ? agentOfPick(sel) : undefined
+    if (sel !== null && !isPicked) later($, () => update($, selected, cur => (cur === sel ? null : cur)))
     if (e.surface === 'terminal') shownTasks = ids
     const top = await read($, scrollTop)
     const cards = await cardsShown($)
@@ -1143,7 +1146,7 @@ export const register: Register = (on, options) => {
     const out = paneView(
       draw,
       t,
-      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, uses, ...(viewed === undefined ? {} : { viewed }), loads, ...(config === undefined ? {} : { config }), cards, now, isHidden, isLit, picked, top },
+      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, uses, ...(viewed === undefined ? {} : { viewed }), loads, ...(config === undefined ? {} : { config }), cards, now, isHidden, isLit, picked, ...(pickedAgent === undefined ? {} : { pickedAgent }), top },
       {
         onDoneHidden: v => update($, isDoneHidden, () => v),
         onView: id => viewAgent($, id),

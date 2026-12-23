@@ -46,13 +46,15 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:65 | — | directory label formatter |
 | `AgentUse` | manage-pane/hooks/agentsTree.tsx:75 | — | engine token count type |
 | `AgentsLive` | manage-pane/hooks/agentsTree.tsx:79 | — | agents draw context type |
-| `usesOf` | manage-pane/hooks/agentsTree.tsx:88 | — | engine agent list to token counts |
-| `tokensLabel` | manage-pane/hooks/agentsTree.tsx:93 | README.md § manage-pane | token count and window share label |
-| `agentBlock` | manage-pane/hooks/agentsTree.tsx:133 | README.md § manage-pane | agent row render block |
-| `ownerTree` | manage-pane/hooks/agentsTree.tsx:226 | — | owner agent tree render |
-| `liveOwners` | manage-pane/hooks/agentsTree.tsx:249 | — | live task owner selector |
-| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:257 | — | task-linked agents tree render |
-| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:294 | README.md § manage-pane | unlinked agents tree render |
+| `usesOf` | manage-pane/hooks/agentsTree.tsx:90 | — | engine agent list to token counts |
+| `tokensLabel` | manage-pane/hooks/agentsTree.tsx:95 | README.md § manage-pane | token count and window share label |
+| `agentKey` | manage-pane/hooks/agentsTree.tsx:103 | — | agent block element key |
+| `agentBlock` | manage-pane/hooks/agentsTree.tsx:145 | README.md § manage-pane | agent row render block |
+| `ownerTree` | manage-pane/hooks/agentsTree.tsx:242 | — | owner agent tree render |
+| `liveOwners` | manage-pane/hooks/agentsTree.tsx:265 | — | live task owner selector |
+| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:273 | — | task-linked agents tree render |
+| `otherRunning` | manage-pane/hooks/agentsTree.tsx:313 | README.md § manage-pane | unlinked running agent lister |
+| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:320 | README.md § manage-pane | unlinked agents tree render |
 | `flag` | manage-pane/hooks/input.ts:9 | — | boolean input coercer |
 | `idOf` | manage-pane/hooks/input.ts:13 | — | task id normaliser |
 | `isToggleKey` | manage-pane/hooks/input.ts:17 | README.md § manage-pane | toggle key matcher |
@@ -126,10 +128,12 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `visibleIds` | manage-pane/hooks/select.tsx:27 | — | visible task id lister |
 | `stepSelection` | manage-pane/hooks/select.tsx:32 | README.md § manage-pane | selection step calculator |
 | `planKey` | manage-pane/hooks/select.tsx:41 | README.md § manage-pane | key press selection planner |
-| `enterAgent` | manage-pane/hooks/select.tsx:52 | README.md § manage-pane | Enter key to agent mapper |
-| `wrapCells` | manage-pane/hooks/select.tsx:64 | — | text wrapping helper |
-| `INDENT` | manage-pane/hooks/select.tsx:89 | — | indent string constant |
-| `selectedBlock` | manage-pane/hooks/select.tsx:93 | README.md § manage-pane | selected task block render |
+| `pickOfAgent` | manage-pane/hooks/select.tsx:51 | — | agent id to selection value |
+| `agentOfPick` | manage-pane/hooks/select.tsx:52 | — | selection value to agent id |
+| `enterAgent` | manage-pane/hooks/select.tsx:57 | README.md § manage-pane | Enter key to agent mapper |
+| `wrapCells` | manage-pane/hooks/select.tsx:73 | — | text wrapping helper |
+| `INDENT` | manage-pane/hooks/select.tsx:98 | — | indent string constant |
+| `selectedBlock` | manage-pane/hooks/select.tsx:102 | README.md § manage-pane | selected task block render |
 | `STORE_PREFIX` | manage-pane/hooks/store.ts:7 | — | store key prefix for session lists |
 | `BOARDS_KEPT` | manage-pane/hooks/store.ts:11 | — | stored session list retention limit |
 | `Stored` | manage-pane/hooks/store.ts:14 | — | stored session list type |

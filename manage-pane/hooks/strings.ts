@@ -19,7 +19,8 @@ export const EN = {
   loadTags: { skill: 'skill', rule: 'rule' },
   noOpenCards: 'No open cards.',
   worktree: 'worktree',
-  viewBack: '[back]',
+  // Drawn behind its hotkey, `b: back`.
+  viewBack: 'back',
   viewFailed: (reason: string) => `Could not show that conversation (${reason})`,
   storePruned: "Task store full: older sessions' lists dropped",
   storeFull: 'Task store full: this list was not saved',

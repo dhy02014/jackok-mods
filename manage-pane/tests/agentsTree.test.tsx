@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import { START, CREATE, UPDATE, LIST, mountPane, said, agentStub, mountRows, done, spawn, step, listOf } from './helpers'
 import { paneRows } from './cardFixture'
-import { tokensLabel } from '../hooks/agentsTree'
+import type { PaneAgent, PaneTask } from '../types'
+import { otherRunning, tokensLabel } from '../hooks/agentsTree'
 import { cells } from '../hooks/strings'
 
 test('a running agent shows under its task: what it is for, for how long, and the call it is on', async ($, on) => {
@@ -327,7 +328,7 @@ test('pressing a listed agent shows its conversation; one the engine does not li
   expect(out.toasts).toEqual([])
 })
 
-test('the agent on screen is marked with [back], running or finished, no row past 44 cells; [back] shows the main conversation', async ($, on) => {
+test('the agent on screen is marked with b: back, running or finished, no row past 44 cells; b: back shows the main conversation', async ($, on) => {
   const out: Parameters<typeof agentStub>[1] = {}
   agentStub(on, out, { listed: [{ id: 'a1', tokenCount: 5 }] })
   await $.session.start(START)
@@ -336,8 +337,10 @@ test('the agent on screen is marked with [back], running or finished, no row pas
   let ui = await mountRows($, 40, 44, { agentId: 'a1' })
   const head = (await ui.findAll({ type: 'Text', text: /^▶ a-very/ })).map(t => String(t.text))
   expect(head).toHaveLength(1)
-  expect(cells(head[0]!) + 1 + cells('[back]')).toBeLessThanOrEqual(44)
+  expect(cells(head[0]!) + 1 + cells('b: back')).toBeLessThanOrEqual(44)
   expect(await ui.find({ key: 'view-agent:a1' })).toBeUndefined()
+  // The keys that work there: the pane's own hotkey, and a chord from the prompt.
+  expect((await ui.find({ key: 'view-back' }))?.props).toMatchObject({ hotkey: 'b', action: 'app:cycleDiffBase' })
   await ui.press({ key: 'view-back' })
   expect(out.views).toEqual([undefined])
   await ui.unmount()
@@ -390,7 +393,7 @@ test('at 44 columns every part of an agent’s block goes on to the next row ins
     '  Look · 1m12s · 950',
     '',
   ])
-  expect((await drawn('a1'))[0]).toBe('  ▶ implementer Sonnet 5.5:medium     [back]')
+  expect((await drawn('a1'))[0]).toBe('  ▶ implementer Sonnet 5.5:medium       back')
 })
 
 test('an agent on two tasks is a button of its own under each', async ($, on) => {
@@ -431,4 +434,15 @@ test('a task line that its blocked-by tail cuts leaves the description to the ag
   await $.tool.call({ tool: UPDATE, taskId: '2', addBlockedBy: ['1'] })
   ui = await mountRows($, 40, 44)
   expect(await ui.find({ type: 'Text', text: `  ${subject}` })).toBeDefined()
+})
+
+test('otherRunning lists the running agents no shown task draws, in spawn order', () => {
+  const agent = (o: Partial<PaneAgent> = {}): PaneAgent => ({ type: 't', model: '', description: '', isRunning: true, startedAt: 0, calls: 0, recent: [], ...o })
+  const task = (o: Partial<PaneTask>): PaneTask => ({ id: '1', subject: 'T', description: '', status: 'in_progress', blocks: [], blockedBy: [], ...o })
+  const all = { a1: agent(), a2: agent({ taskId: '1' }), a3: agent({ taskId: '9' }), a4: agent({ isRunning: false }), a5: agent() }
+  expect(otherRunning([task({ owner: 'a1' })], all)).toEqual(['a3', 'a5'])
+  // A completed task holds only its owner's frozen run; hidden by [open] it lists no one.
+  const over = task({ owner: 'a1', status: 'completed', ownerRun: { type: 't', ms: 1 } })
+  expect(otherRunning([over], all)).toEqual(['a1', 'a3', 'a5'])
+  expect(otherRunning([over], all, true)).toEqual(['a1', 'a2', 'a3', 'a5'])
 })

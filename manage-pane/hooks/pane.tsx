@@ -272,6 +272,8 @@ export const paneView = (
     isHidden: boolean
     isLit: boolean
     picked: PaneTask | undefined
+    /** The selected agent under Other, when the selection is on one. */
+    pickedAgent?: string
     top: ScrollTop
   },
   cbs: { onDoneHidden: (isHidden: boolean) => unknown; onView?: (id: string | undefined) => unknown; onCopyCard?: (path: string, surface?: RenderSurface) => unknown },
@@ -291,6 +293,7 @@ export const paneView = (
     now: v.now,
     uses: v.uses ?? {},
     ...(v.viewed !== undefined ? { viewed: v.viewed } : {}),
+    ...(v.surface === 'terminal' && v.pickedAgent !== undefined ? { picked: v.pickedAgent } : {}),
     ...(cbs.onView !== undefined ? { onView: cbs.onView } : {}),
   }
   const tasks = (

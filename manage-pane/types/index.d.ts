@@ -142,7 +142,7 @@ declare module 'claude-code' {
       toolRows: Shaped<Record<string, string[]>>
       /** Where each pane section's window starts on the terminal (the Task section under the pinned header, the Prompt section under its rule), and the task key a follow keeps in view until the person scrolls. */
       scrollTop: Shaped<{ task: number; handoff: number; prompt: number; follow?: string }>
-      /** The task id the person picked with j/k or Down/Up in the focused pane on the terminal, drawn inverse with its details under it; null for none. A view only: it never changes the task. */
+      /** The task id, or `agent:` and the id of a running agent under Other, the person picked with j/k or Down/Up in the focused pane on the terminal, drawn inverse with its details under it; null for none. A view only: it never changes the task. */
       selected: string | null
       /** This transcript's first prompt already carried the handoff cards' pointer line; kept with the transcript, so a /clear starts without it. */
       isCardAnnounced: boolean
