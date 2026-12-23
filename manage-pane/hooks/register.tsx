@@ -97,7 +97,14 @@ const stopBlink = async ($: EngineInterface) => {
 
 const blinkTick = async ($: EngineInterface) => {
   await syncRows($)
-  if (isWaiting) return
+  if (isWaiting) {
+    // Nothing left to watch: the timer goes without a write, which would redraw beside the prompt.
+    if (!(await isLive($))) {
+      blinkTimer?.cancel()
+      blinkTimer = undefined
+    }
+    return
+  }
   if (await isLive($)) await update($, blink, v => !v)
   else await stopBlink($)
 }
@@ -114,8 +121,8 @@ const syncBlink = async ($: EngineInterface) => {
     // Kept before anything is awaited: spawns side by side must not each start one.
     blinkTimer = $.clock.every(BLINK_MS, () => void blinkTick($).catch(ignore))
     await update($, blink, () => true)
-  } else if (!isMoving && blinkTimer !== undefined) {
-    blinkTimer.cancel()
+  } else if (!isMoving && (blinkTimer !== undefined || (await read($, blink)) !== live)) {
+    blinkTimer?.cancel()
     blinkTimer = undefined
     await update($, blink, () => live)
   }
@@ -1033,7 +1040,9 @@ export const register: Register = (on, options) => {
   // teammate) keeps its row, as every agent does on a surface with a list of its own elsewhere.
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
     if (e.surface !== 'terminal') return next(e)
-    const isDrawn = (await read($, agents))[e.props.id]?.isRunning === true
+    // A workflow's agent keeps its row too: no timer runs for it alone, to bring the row back.
+    const agent = (await read($, agents))[e.props.id]
+    const isDrawn = agent?.isRunning === true && agent.isWorkflow !== true
     const isSeen = await isVisible($)
     // Only `syncRows` moves the flag: one row asked again must not hide the change from the others.
     if (isSeen !== rowsSawPane) later($, () => syncRows($))

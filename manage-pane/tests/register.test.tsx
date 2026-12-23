@@ -644,3 +644,27 @@ test('a workflow’s agent alone starts no timer: its end may never be told', as
   await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: 'Step', workflow: { name: 'w' } } as never)
   expect(await blinks()).toBe(0)
 })
+
+test('the timer stops when the last agent ends while the session waits on the person', async ($, on) => {
+  const out: Parameters<typeof agentStub>[1] = {}
+  const clock = agentStub(on, out)
+  await $.session.start(START)
+  await spawn($, '#9 One')
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  let before = out.looks!.length
+  await clock.advance(1_000)
+  expect(out.looks!.length).toBeGreaterThan(before)
+  await $.turn.complete(done('a1'))
+  await clock.advance(1_000)
+  before = out.looks!.length
+  await clock.advance(5_000)
+  expect(out.looks!.length).toBe(before)
+})
+
+test('a workflow’s agent keeps its row: no timer runs to bring it back', async ($, on) => {
+  agentStub(on)
+  const isHidden = agentRows($, on)
+  await $.session.start(START)
+  await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: 'Step', workflow: { name: 'w' } } as never)
+  expect(await isHidden('a1')).toBe(false)
+})
