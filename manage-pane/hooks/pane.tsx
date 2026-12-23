@@ -263,7 +263,7 @@ export const paneView = (
     loads: Loads
     /** The CLI's config directory, where known: its `rules` files are tagged in the Prompt section. */
     config?: string
-    /** The workspace's open cards as last read, and the time their ages count to. */
+    /** The workspace's open cards as last read, and the time their ages and a running agent's clock count to. */
     cards: readonly PaneCard[]
     now: number
     isHidden: boolean
@@ -286,8 +286,8 @@ export const paneView = (
   }
   const tasks = (
     <Box flexDirection="column">
-      {tasksTree(draw, t, list, v.isLit, (x, indent) => taskAgentsTree(draw, t, x, v.agents, columns - indent, liveOwners(list, isHidden)), isHidden, pick, { cards: v.cards, columns, ...(cbs.onCopyCard !== undefined ? { onCopy: cbs.onCopyCard } : {}) })}
-      {otherAgentsTree(draw, t, list, v.agents, columns, isHidden)}
+      {tasksTree(draw, t, list, v.isLit, (x, indent) => taskAgentsTree(draw, t, x, v.agents, columns - indent, v.now, liveOwners(list, isHidden)), isHidden, pick, { cards: v.cards, columns, ...(cbs.onCopyCard !== undefined ? { onCopy: cbs.onCopyCard } : {}) })}
+      {otherAgentsTree(draw, t, list, v.agents, columns, v.now, isHidden)}
     </Box>
   )
   // While a follow holds (no wheel tick since), the selected task is the one kept in view.

@@ -334,6 +334,8 @@ export const rowsOf = (n: unknown, columns: number): string[] => {
   if (p.display === 'none') return []
   const pad = typeof p.paddingLeft === 'number' ? p.paddingLeft : 0
   if (p.flexDirection === 'column') return kidsOf(el).flatMap(k => rowsOf(k, columns - pad)).map(r => ' '.repeat(pad) + r)
+  // A row Box around one child (an indent) shows that child's rows.
+  if (kidsOf(el).length === 1) return rowsOf(kidsOf(el)[0], columns - pad).map(r => ' '.repeat(pad) + r)
   const parts = kidsOf(el).map(k => rowsOf(k, columns).join(''))
   if (p.justifyContent !== 'space-between' || parts.length < 2) return [' '.repeat(pad) + parts.join('')]
   const left = parts.slice(0, -1).join('')

@@ -80,11 +80,13 @@ const remember = ($: EngineInterface, id: string | undefined, lines: string[]) =
 
 // ---- the blink timer: it runs only while there is something to move ----
 
-// An in-progress task's mark blinks on its own timer, which runs only while one is in progress.
+// An in-progress task's mark blinks on its own timer, which runs only while one is in progress or a
+// subagent runs: each tick's redraw moves the agents' clocks too.
 const BLINK_MS = 500
 let blinkTimer: { cancel: () => void } | undefined
 
-const isLive = async ($: EngineInterface) => (await read($, board)).tasks.some(t => t.status === 'in_progress')
+const isLive = async ($: EngineInterface) =>
+  (await read($, board)).tasks.some(t => t.status === 'in_progress') || Object.values(await read($, agents)).some(a => a.isRunning)
 
 const stopBlink = async ($: EngineInterface) => {
   blinkTimer?.cancel()
@@ -93,6 +95,7 @@ const stopBlink = async ($: EngineInterface) => {
 }
 
 const blinkTick = async ($: EngineInterface) => {
+  await syncRows($)
   if (await isLive($)) await update($, blink, v => !v)
   else await stopBlink($)
 }
@@ -122,15 +125,43 @@ const syncBlink = async ($: EngineInterface) => {
 const DOCK_COLUMNS = 44
 
 // Focus is asked only when the person opened it (Ctrl+Q, /pane), never for an open the mod raised itself.
-const openPane = ($: EngineInterface, focus = false) =>
-  $.ui.open({ id: PANE, title: t.title, columns: DOCK_COLUMNS, ...(focus ? { focus: true as const } : {}) })
+const openPane = async ($: EngineInterface, focus = false) => {
+  const opened = await $.ui.open({ id: PANE, title: t.title, columns: DOCK_COLUMNS, ...(focus ? { focus: true as const } : {}) })
+  await syncRows($)
+  return opened
+}
+
+const closePane = async ($: EngineInterface) => {
+  await $.ui.close({ id: PANE })
+  await syncRows($)
+}
 
 const isOpen = async ($: EngineInterface) => (await $.ui.panes()).some(p => p.id === PANE)
+
+// Whether the person sees the pane: open, seated by the surface and not a tab behind another.
+const isVisible = async ($: EngineInterface) => (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced && p.isShown)
+
+// Whether the pane was visible when the engine's agent rows were last answered (the AgentRow hook
+// below). The engine keeps an answer until it asks again, and no event says a pane lost its seat to
+// a narrow terminal or another tab, so each open, close and blink tick has the rows asked again
+// when this no longer holds.
+let rowsSawPane = false
+
+const syncRows = async ($: EngineInterface) => {
+  try {
+    const isSeen = await isVisible($)
+    if (isSeen === rowsSawPane) return
+    rowsSawPane = isSeen
+    $.ui.invalidate('ui.render')
+  } catch {
+    // The rows keep their last answer until the next sync.
+  }
+}
 
 // Opens the pane, or closes it when open; returns what /pane says.
 const togglePane = async ($: EngineInterface) => {
   if (await isOpen($)) {
-    await $.ui.close({ id: PANE })
+    await closePane($)
     return t.paneClosed
   }
   const opened = await openPane($, true)
@@ -140,7 +171,6 @@ const togglePane = async ($: EngineInterface) => {
 // Ctrl+Q from the prompt opens the pane, or moves the keys into it when open; from the focused
 // pane it closes it. Taken at once and run on the clock: a key hook has 50 ms in all.
 const focusOrOpen = ($: EngineInterface) => openPane($, true)
-const closePane = ($: EngineInterface) => $.ui.close({ id: PANE })
 const onKey = ($: EngineInterface, e: Parameters<typeof isToggleKey>[0], next: () => Promise<object>, inPane = false) => {
   if (!isToggleKey(e)) return next()
   const work = inPane ? () => closePane($) : () => focusOrOpen($)
@@ -564,6 +594,7 @@ export const register: Register = (on, options) => {
   const holdOnExit = o.hold_on_exit === true
   setInteractive(true)
   isWaiting = false
+  rowsSawPane = false
 
   on('session.start', async ($, e, next) => {
     setInteractive(e.isInteractive !== false)
@@ -712,6 +743,7 @@ export const register: Register = (on, options) => {
       const isWorktree = isolatedCalls.delete(e.tool_use_id) || def.isWorktree
       const fresh = newAgent(e, { model, isWorktree, cwd: await $.session.cwd(), startedAt })
       await update($, agents, all => keepLast({ ...all, [id]: fresh }))
+      await syncBlink($).catch(ignore)
       const { taskId } = taskMarkOf(e.description)
       // A workflow's agent() or a teammate raises no `agent.report`, so a task it owned would never
       // close: it neither claims nor gets one, and a `#N` only draws it under an open task N.
@@ -809,7 +841,10 @@ export const register: Register = (on, options) => {
         return { ...a, calls: seq, recent: [call, ...a.recent].slice(0, RECENT_KEPT) }
       }),
     )
-    if (isResumed) await reopen($, agentId, next?.budget?.ms).catch(ignore)
+    if (isResumed) {
+      await syncBlink($).catch(ignore)
+      await reopen($, agentId, next?.budget?.ms).catch(ignore)
+    }
     const callId = e.tool_use_id
     if (callId !== undefined) callAgent.set(callId, agentId)
     const ran = await next(e).finally(() => {
@@ -841,6 +876,7 @@ export const register: Register = (on, options) => {
     if (sent.isDelivered && (await read($, agents))[id]?.isRunning === false) {
       const now = await $.clock.now()
       await update($, agents, all => touch(all, id, a => (a.isRunning ? a : restart(a, now))))
+      await syncBlink($).catch(ignore)
       await reopen($, id, next?.budget?.ms).catch(ignore)
     }
     return sent
@@ -987,6 +1023,23 @@ export const register: Register = (on, options) => {
     const output = lines === undefined ? undefined : withText(e.props.output, lines.join('\n'))
     return next(output === undefined ? e : { ...e, props: { ...e.props, output } })
   })
+
+  // Claude Code's own row for a subagent, under the prompt: hidden while the pane shows, which draws
+  // that agent itself. An agent the pane does not draw running (one it has no record of, an idle
+  // teammate) keeps its row, as every agent does on a surface with a list of its own elsewhere.
+  on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
+    if (e.surface !== 'terminal') return next(e)
+    const isDrawn = (await read($, agents))[e.props.id]?.isRunning === true
+    rowsSawPane = await isVisible($)
+    return next(isDrawn && rowsSawPane ? { ...e, props: { ...e.props, isHidden: true } } : e)
+  }).catch(($, e, next) => next(e))
+
+  // The person's own close (the pane's close mark or key) brings those rows back.
+  on('ui.close', async ($, e, next) => {
+    const out = await next(e)
+    if (e.id === PANE) await syncRows($)
+    return out
+  }).catch(($, e, next) => next(e))
 
   // The pane's one render hook: the header row (the Task section's title and filter), the tasks
   // with each owner and each agent its `#N` named under its task, any unclaimed agent under

@@ -134,7 +134,15 @@ export const stub = (
     panes.delete(e.id)
     return { value: undefined }
   })
-  on('ui.panes', () => ({ value: [...panes].map(id => ({ id, title: 'Tasks', isShown: true, isPlaced: true })) as never }))
+  // Where the surface has the pane: undrawn on a narrow terminal, or a tab behind another pane.
+  const seat = { isPlaced: true, isShown: true }
+  on('ui.panes', () => ({ value: [...panes].map(id => ({ id, title: 'Tasks', isFocused: false, ...seat })) as never }))
+  // Each time the mod has the engine ask its render hooks again.
+  const redraws: string[] = []
+  on('ui.invalidate', ($, e) => {
+    redraws.push(e.event)
+    return { value: undefined }
+  })
   on('fs.write', ($, e) => {
     writes.push(e.path)
     files.set(norm(e.path), e.text)
@@ -160,7 +168,7 @@ export const stub = (
   // A task as the store holds it for the session.
   const json = (sid: string, id: string) =>
     (store.get(`board:${sid}`) as StoredBoard | undefined)?.tasks.find(t => t.id === id)
-  return { opened, focuses, titles, panes, files, writes, reads, argvs, registered, specText, session, json, store, storeSets, described, boards, landAfterRead, toasts, waits, writing }
+  return { opened, focuses, titles, panes, seat, redraws, files, writes, reads, argvs, registered, specText, session, json, store, storeSets, described, boards, landAfterRead, toasts, waits, writing }
 }
 
 export const mountPane = ($: Parameters<Parameters<typeof test>[1]>[0]) =>
@@ -190,7 +198,7 @@ export const DEFS: Record<string, string> = {
 // numbered a1, a2, ... and the built-in tools their calls go to.
 export const agentStub = (
   on: On,
-  out: { files?: Map<string, string>; json?: (sid: string, id: string) => Record<string, unknown> | undefined; titles?: string[] } = {},
+  out: { files?: Map<string, string>; json?: (sid: string, id: string) => Record<string, unknown> | undefined; titles?: string[]; seat?: { isPlaced: boolean; isShown: boolean }; redraws?: string[] } = {},
   o: {
     env?: Record<string, string>
     files?: Record<string, string>
@@ -223,6 +231,8 @@ export const agentStub = (
   out.files = s.files
   out.json = s.json
   out.titles = s.titles
+  out.seat = s.seat
+  out.redraws = s.redraws
   return clock
 }
 

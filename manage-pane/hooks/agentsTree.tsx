@@ -1,7 +1,7 @@
 import type { PaneAgent, PaneOwnerRun, PaneTask } from '../types'
 import { runOf, short, tilde } from './agents'
 import { slashed } from './platform'
-import { cells, tailFit, type Strings } from './strings'
+import { cells, headFit, tailFit, type Strings } from './strings'
 import { type Draw } from './tasks'
 
 // The subagents' drawing: under the task an agent owns, what it is for and the call it is on
@@ -39,7 +39,7 @@ const modelLabel = (id: string) => {
   return id
 }
 
-// 42s, 3m12s, 1h05m. A finished agent's run only: the CLI's footer already counts a running one's.
+// 42s, 3m12s, 1h05m: how long a finished run took, or a running one has so far.
 const elapsed = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
   if (s < 60) return `${s}s`
@@ -77,9 +77,22 @@ const dirFit = (t: Strings, a: PaneAgent, headCells: number, columns: number) =>
   return tailFit(label, room)
 }
 
-// One running agent: who and where, the call it is on; drawn under the task it owns, or under Other.
-// No description row: Claude Code's own bottom bar already shows each running agent's description.
-export const agentBlock = ({ Box, Text }: Draw, t: Strings, id: string, a: PaneAgent, columns: number) => {
+// What a running agent was asked and for how long it has run: `Fix the parser · 1m12s`, the time kept
+// whole and the description cut to the room left. A task line above that says the same (`title`: an
+// unmarked dispatch's own task) leaves the time alone.
+const aboutLine = (a: PaneAgent, now: number, room: number, title?: string) => {
+  const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
+  const time = elapsed(now - a.startedAt)
+  const what = flat(a.description)
+  const left = room - cells(time) - 3
+  if (what === '' || (title !== undefined && what === flat(title)) || left < 2) return time
+  return `${headFit(what, left)} · ${time}`
+}
+
+// One running agent: who and where, what it is for and for how long, the call it is on; drawn under
+// the task it owns, or under Other. Claude Code's own row for it under the prompt is hidden while
+// the pane shows (the AgentRow hook in ./register.tsx), so what that row says is said here.
+export const agentBlock = ({ Box, Text }: Draw, t: Strings, id: string, a: PaneAgent, columns: number, now: number, title?: string) => {
   const model = a.model !== '' ? modelLabel(a.model) : undefined
   const head = 2 + cells(a.type) + (model !== undefined ? cells(model) + 1 : 0) + (a.effort !== undefined ? cells(a.effort) + 1 : 0)
   const dir = dirFit(t, a, head, columns)
@@ -93,6 +106,10 @@ export const agentBlock = ({ Box, Text }: Draw, t: Strings, id: string, a: PaneA
         {model !== undefined && <Text color="cyan"> {model}</Text>}
         {a.effort !== undefined && <Text dimColor>{model !== undefined ? ':' : ' '}{a.effort}</Text>}
         {dir !== undefined && <Text color="blue">  {dir}</Text>}
+      </Text>
+      <Text key={`about:${id}`} wrap="truncate-end" dimColor>
+        {'  '}
+        {aboutLine(a, now, columns - 2, title)}
       </Text>
       {/* The call it is on: yellow while in flight, dim once it returned and the agent thinks. */}
       {a.recent.map(c => (
@@ -120,13 +137,15 @@ export const ownerTree = (
   owner: string,
   a: PaneAgent | undefined,
   columns: number,
+  now: number,
+  title: string,
   frozen?: PaneOwnerRun,
 ) => {
   const { Box, Text } = draw
   if (frozen === undefined && a?.isRunning === true) {
     return (
       <Box key={`pane-owned:${owner}`} paddingLeft={2}>
-        {agentBlock(draw, t, owner, a, columns - 2)}
+        {agentBlock(draw, t, owner, a, columns - 2, now, title)}
       </Box>
     )
   }
@@ -154,15 +173,16 @@ export const taskAgentsTree = (
   task: PaneTask,
   all: Readonly<Record<string, PaneAgent>>,
   columns: number,
+  now: number,
   live: ReadonlySet<string> = new Set(),
 ) => {
   const owner =
     task.owner === undefined
       ? []
-      : [ownerTree(draw, t, task.owner, all[task.owner], columns, task.status === 'completed' ? task.ownerRun : undefined)]
+      : [ownerTree(draw, t, task.owner, all[task.owner], columns, now, task.subject, task.status === 'completed' ? task.ownerRun : undefined)]
   const others = Object.entries(all)
     .filter(([id, a]) => a.taskId === task.id && id !== task.owner && !live.has(id))
-    .map(([id, a]) => ownerTree(draw, t, id, a, columns))
+    .map(([id, a]) => ownerTree(draw, t, id, a, columns, now, task.subject))
   const rows = [...owner, ...others]
   if (rows.length === 0) return undefined
   const { Box } = draw
@@ -184,6 +204,7 @@ export const otherAgentsTree = (
   list: readonly PaneTask[],
   all: Readonly<Record<string, PaneAgent>>,
   columns: number,
+  now: number,
   isDoneHidden = false,
 ) => {
   const owners = new Set(list.flatMap(x => (x.owner === undefined ? [] : [x.owner])))
@@ -207,7 +228,7 @@ export const otherAgentsTree = (
       <Text key="pane-other-heading" dimColor>
         {t.otherAgents}
       </Text>
-      {running.map(([id, a]) => agentBlock(draw, t, id, a, columns))}
+      {running.map(([id, a]) => agentBlock(draw, t, id, a, columns, now))}
       {finished.map(([id, a]) => (
         <Text key={`pane-other-done:${id}`} wrap="truncate-end" dimColor>
           {'  └ '}

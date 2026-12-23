@@ -36,10 +36,10 @@ test('a spawn whose description opens with #N claims task N: owner, in progress,
   await $.agent.spawn({ prompt: 'p', subagentType: 'explorer', description: '#2 Trace the flow' })
   expect(said(await $.tool.call({ tool: LIST }))).toBe('#1 [pending] First\n#2 [in_progress] Second (owner: a1)')
   expect(out.json?.('sid-1', '2')).toMatchObject({ owner: 'a1', status: 'in_progress' })
-  // The pane draws the agent under its task, without its description.
+  // The pane draws the agent under its task, with what it was asked.
   const ui = await mountPane($)
   expect(await ui.find({ key: 'pane-owned:a1' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /Trace the flow/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '  Trace the flow · 0s' })).toBeDefined()
 })
 
 test('a #N naming no task or a completed one claims nothing; a # past the start is no mark and gets its own task', async ($, on) => {

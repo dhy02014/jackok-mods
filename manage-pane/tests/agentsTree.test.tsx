@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { START, CREATE, UPDATE, LIST, mountPane, said, agentStub, mountRows, done, spawn, step, listOf } from './helpers'
 import { cells } from '../hooks/strings'
 
-test('a running agent shows under its task: only the call it is on, no description row', async ($, on) => {
+test('a running agent shows under its task: what it is for, for how long, and the call it is on', async ($, on) => {
   const clock = agentStub(on)
   await $.session.start(START)
   await $.tool.call({ tool: CREATE, subject: 'Some task', description: 'd' })
@@ -17,14 +17,44 @@ test('a running agent shows under its task: only the call it is on, no descripti
   expect(await ui.find({ key: 'pane-owned:a1' })).toBeDefined()
   // Two cells in under its task, the directory gives way from its start.
   expect(await ui.find({ type: 'Text', text: '◐ explorer Sonnet 5.5:medium  …ktrees/fix-parser' })).toBeDefined()
-  // No running clock: the CLI's footer already counts it.
-  expect(await ui.find({ type: 'Text', text: '1m12s' })).toBeUndefined()
+  // What it was asked and its running clock, in one dim row.
+  expect((await ui.find({ type: 'Text', text: '  Fix the parser · 1m12s' }))?.props.dimColor).toBe(true)
   expect(await ui.find({ type: 'Text', text: /calls/ })).toBeUndefined()
-  // No description row: the CLI's footer already shows it.
-  expect(await ui.find({ type: 'Text', text: /Fix the parser/ })).toBeUndefined()
   // Only the latest call, a file by its name; no history, no per-tool counts.
   const calls = await ui.findAll({ type: 'Text', text: /^  · \S/ })
   expect(calls.map(c => c.text)).toEqual(['  · Read parse.ts'])
+})
+
+test('an agent under the task made from its own description shows its clock alone', async ($, on) => {
+  const clock = agentStub(on)
+  await $.session.start(START)
+  await spawn($, 'Review the diff')
+  await clock.advance(5_000)
+  const ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: 'Review the diff' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Review the diff ·/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '  5s' })).toBeDefined()
+})
+
+test('a long description is cut in cells at the 44-column dock and the clock stays whole', async ($, on) => {
+  const clock = agentStub(on)
+  await $.session.start(START)
+  await spawn($, `#9 ${'로그 파서 호출 흐름 '.repeat(6)}`)
+  await clock.advance(72_000)
+  const ui = await mountRows($, 40, 44)
+  const about = (await ui.findAll({ type: 'Text', text: /… · 1m12s$/ })).map(t => String(t.text))
+  expect(about).toHaveLength(1)
+  expect(cells(about[0]!)).toBeLessThanOrEqual(44)
+})
+
+test('the clock of an agent no task holds ticks while it runs', async ($, on) => {
+  const clock = agentStub(on)
+  await $.session.start(START)
+  await spawn($, '#9 Look around')
+  const ui = await mountPane($)
+  expect(await ui.find({ type: 'Text', text: '  Look around · 0s' })).toBeDefined()
+  await clock.advance(3_000)
+  expect(await ui.find({ type: 'Text', text: '  Look around · 3s' })).toBeDefined()
 })
 
 test('a command shows by its first line with ~ for home', async ($, on) => {
@@ -68,7 +98,7 @@ test('an agent no task claims is drawn under Other: running as a block, finished
   expect(await ui.find({ type: 'Text', text: 'Some task' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'Other' })).toBeDefined()
   expect(await ui.find({ key: 'pane-agent:a1' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /Review the diff/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '  Review the diff · 0s' })).toBeDefined()
   await ui.unmount()
 
   await clock.advance(5_000)

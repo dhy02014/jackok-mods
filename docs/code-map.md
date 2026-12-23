@@ -44,11 +44,11 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `tasksDone` | manage-pane/hooks/agents.tsx:85 | — | agent completed-tasks check |
 | `newAgent` | manage-pane/hooks/agents.tsx:98 | — | new agent record builder |
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
-| `agentBlock` | manage-pane/hooks/agentsTree.tsx:82 | — | agent row render block |
-| `ownerTree` | manage-pane/hooks/agentsTree.tsx:117 | — | owner agent tree render |
-| `liveOwners` | manage-pane/hooks/agentsTree.tsx:143 | — | live task owner selector |
-| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:151 | — | task-linked agents tree render |
-| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:181 | README.md § manage-pane | unlinked agents tree render |
+| `agentBlock` | manage-pane/hooks/agentsTree.tsx:95 | README.md § manage-pane | agent row render block |
+| `ownerTree` | manage-pane/hooks/agentsTree.tsx:134 | — | owner agent tree render |
+| `liveOwners` | manage-pane/hooks/agentsTree.tsx:162 | — | live task owner selector |
+| `taskAgentsTree` | manage-pane/hooks/agentsTree.tsx:170 | — | task-linked agents tree render |
+| `otherAgentsTree` | manage-pane/hooks/agentsTree.tsx:201 | README.md § manage-pane | unlinked agents tree render |
 | `flag` | manage-pane/hooks/input.ts:9 | — | boolean input coercer |
 | `idOf` | manage-pane/hooks/input.ts:13 | — | task id normaliser |
 | `isToggleKey` | manage-pane/hooks/input.ts:17 | README.md § manage-pane | toggle key matcher |

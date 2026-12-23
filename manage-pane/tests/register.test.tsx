@@ -520,3 +520,72 @@ test('a /resume or /clear swaps the conversation only once the queued task write
   expect(json('sid-1', '1')).toMatchObject({ subject: 'In flight' })
   await call
 })
+
+// ---- Claude Code's own agent rows under the prompt ----
+
+// Stands beneath the mod for the engine: whether each row asked for was left out of the list.
+const agentRows = ($: Parameters<Parameters<typeof test>[1]>[0], on: Parameters<Parameters<typeof test>[1]>[1]) => {
+  let isHidden: unknown
+  on('ui.render', { component: 'AgentRow' }, ($, e) => {
+    isHidden = e.props.isHidden
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine row</Text>
+  })
+  return async (id: string, surface: 'terminal' | 'desktop' = 'terminal') => {
+    const props = { id, description: 'd', type: 'explorer', status: 'running', kind: 'local_agent', taskStatus: 'running', hasRow: true, rowIds: [id], isHidden: false }
+    const ui = await $.ui.mount({ plugin: 'manage-pane', surface, component: 'AgentRow', requestId: id, props } as never)
+    await ui.unmount()
+    return isHidden
+  }
+}
+
+test('a running agent the pane draws loses its row under the prompt; an unknown or finished one, and the desktop, keep theirs', async ($, on) => {
+  agentStub(on)
+  const isHidden = agentRows($, on)
+  await $.session.start(START)
+  await spawn($, '#9 Look around')
+  expect(await isHidden('a1')).toBe(true)
+  expect(await isHidden('a1', 'desktop')).toBe(false)
+  // One the pane has no record of is on no pane row.
+  expect(await isHidden('unrecorded')).toBe(false)
+  await $.turn.complete(done('a1'))
+  expect(await isHidden('a1')).toBe(false)
+})
+
+test('the rows stay while the pane is closed, waits undrawn or is a tab behind another', async ($, on) => {
+  const out: Parameters<typeof agentStub>[1] = {}
+  agentStub(on, out)
+  const isHidden = agentRows($, on)
+  await $.session.start(START)
+  await spawn($, '#9 Look around')
+  out.seat!.isPlaced = false
+  expect(await isHidden('a1')).toBe(false)
+  Object.assign(out.seat!, { isPlaced: true, isShown: false })
+  expect(await isHidden('a1')).toBe(false)
+  out.seat!.isShown = true
+  expect(await isHidden('a1')).toBe(true)
+  await $.command.run({ command: 'pane' })
+  expect(await isHidden('a1')).toBe(false)
+})
+
+test('the rows are asked again when the pane opens, closes or loses its seat, and not while nothing changed', async ($, on) => {
+  const out: Parameters<typeof agentStub>[1] = {}
+  const clock = agentStub(on, out)
+  const isHidden = agentRows($, on)
+  await $.session.start(START)
+  await spawn($, '#9 Look around')
+  await isHidden('a1')
+  const asked = async (act: () => Promise<unknown>) => {
+    const before = out.redraws!.length
+    await act()
+    return out.redraws!.slice(before)
+  }
+  expect(await asked(() => clock.advance(2_000))).toEqual([])
+  expect(await asked(() => $.command.run({ command: 'pane' }))).toEqual(['ui.render'])
+  expect(await asked(() => $.command.run({ command: 'pane' }))).toEqual(['ui.render'])
+  // A terminal made narrow raises no event: the blink tick finds it.
+  out.seat!.isPlaced = false
+  expect(await asked(() => clock.advance(2_000))).toEqual(['ui.render'])
+  out.seat!.isPlaced = true
+  expect(await asked(() => clock.advance(500))).toEqual(['ui.render'])
+})
