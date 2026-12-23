@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { PaneTask } from '../types'
 import { cells, EN } from '../hooks/strings'
 import { stripParts } from '../hooks/taskStrip'
-import { agentStub, CREATE, type Fire, START, stub, UPDATE } from './helpers'
+import { CREATE, type Fire, START, stub, UPDATE } from './helpers'
 import { rowsOf } from './cardFixture'
 
 const task = (id: string, status: PaneTask['status'] = 'pending', subject = `T${id}`): PaneTask => ({ id, subject, description: '', status, blocks: [], blockedBy: [] })

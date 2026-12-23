@@ -26,7 +26,7 @@ import { homeOf } from './workspace'
 
 // The session's tasks as one row under the terminal's prompt, and one pane, open at session start:
 // the open handoff cards, then the instruction files the context carried with their load
-// counts; /pane opens or closes it, /pane tasks hides or shows the row. Another surface has no such
+// counts; /pane opens or closes it, /pane tasks hides or shows the row, /pane agents the details added to the engine's subagent rows. Another surface has no such
 // row: its pane draws the tasks on top with the subagents working them. The task tools are served here; each session's list is
 // kept in `$.store` under its session id, so a resumed session picks it back up. Nothing is
 // written outside the store: the CLI's tasks directory is never read or written.

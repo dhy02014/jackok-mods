@@ -11,7 +11,7 @@ const X: RowAgent = {
   label: 'Review the parser',
   status: 'running',
   model: 'claude-opus-5-6',
-  effort: 'high',
+  lastRequest: { effort: 'high' },
   contextWindowSize: 200_000,
   tokenCount: 46_000,
   cost: { usd: 0.41 },
@@ -58,7 +58,10 @@ test('whatever is said, the words leave the name, the clock and the tokens their
 test('each part shows only where it is known; an agent that no longer runs keeps the words it came with', () => {
   expect(label(160, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] })).toMatch(/ · +✓ Read pane\.tsx$/)
   expect(tight(label(160, {}, { calls: 1, recent: [] }))).toBe('#3 Review the parser · Opus 5.6:high · ctx 23% · 1 call · $0.41')
-  expect(label(160, { contextWindowSize: undefined, cost: undefined, model: undefined, effort: undefined }, null)).toBe('Review the parser')
+  expect(label(160, { contextWindowSize: undefined, cost: undefined, model: undefined, lastRequest: undefined }, null)).toBe('Review the parser')
+  // The effort the last request ran at, or none; before the first, what the agent's request carried.
+  expect(label(160, { lastRequest: {} })).toMatch(/ Opus 5\.6 +·/)
+  expect(label(160, { lastRequest: undefined }, { effort: 'low' })).toContain('Opus 5.6:low')
   expect(label(160, { label: '#3 Review' })).toMatch(/^#3 Review +· /)
   for (const status of ['waiting', 'idle', 'completed', 'failed', 'killed']) expect(label(160, { status })).toBe('Review the parser')
   expect([undefined, { usd: 0 }, { usd: 0.004 }, { usd: 1.5 }, { usd: 250 }, { usd: 2, hasUnknownPrice: true as const }].map(costLabel)).toEqual(['', '', '<$.01', '$1.50', '$250', '~$2.00'])
@@ -100,7 +103,7 @@ test('the cells left over are shared evenly between the parts, and a call that t
     expect(new Set(g).size).toBe(1)
     // The last share stands before the row's own figures, but for a call shorter than its room.
     const end = columns - 'reviewer'.length - 28 - cells(label(columns)) - (28 - cells('▸ Read pane.tsx 8s'))
-    if (g.length === 5) expect(Math.abs(end - (g[0]! - 3))).toBeLessThan(6)
+    if (columns >= 160) expect(Math.abs(end - (g[0]! - 3))).toBeLessThan(6)
     const before = (a: Partial<PaneAgent>) => label(columns, {}, a).split(/[▸✓]/)[0]
     const last = A.recent[0]!
     expect(before({ recent: [{ ...last, tool: 'Bash', target: 'x'.repeat(90), startedAt: 0 }] })).toBe(before({}))
@@ -114,4 +117,43 @@ test('returned: a call still out takes the place of one that returned beside it;
   expect(returned([c(2), c(1)], 2)).toEqual([c(1)])
   expect(returned([c(2), c(1)], 1)).toEqual([c(2)])
   expect(returned([c(2)], 2)).toEqual([c(2, false)])
+})
+
+test('the row counts a call that is out as the clock runs, keeps it while one beside it returns, and is left alone in a session with no person', async ($, on) => {
+  const clock = agentStub(on)
+  const labels: string[] = []
+  on('ui.render', { component: 'AgentRow' }, ($, e) => {
+    labels.push(tight(e.props.label))
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine row</Text>
+  })
+  let release = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  on('tool.call', { tool: 'Grep' }, async () => {
+    await held
+    return { result: {} } as never
+  })
+  await $.session.start(START)
+  await spawn($, 'Look around')
+  const slow = $.tool.call({ tool: 'Grep', pattern: 'needle', agentId: 'a1', tool_use_id: 'g1' } as never)
+  await clock.settle()
+  // No measured columns: the terminal's stand in.
+  const props = { ...X, id: 'a1', kind: 'local_agent', description: 'd', taskStatus: 'running', hasRow: true, rowIds: ['a1'], isHidden: false }
+  const mount = (over: object = {}) => $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'AgentRow', requestId: 'a1', props: { ...props, ...over }, viewport: { columns: 164, rows: 40 } } as never)
+  const ui = await mount()
+  expect(labels.at(-1)).toMatch(/ · ▸ Grep needle 0s$/)
+  await clock.advance(5_000)
+  await ui.drawn()
+  expect(labels.at(-1)).toMatch(/ ▸ Grep needle 5s$/)
+  await $.tool.call({ tool: 'Read', file_path: '/r/a.ts', agentId: 'a1', tool_use_id: 'r1' } as never)
+  await ui.drawn()
+  expect(labels.at(-1)).toMatch(/2 calls .*▸ Grep needle 5s$/)
+  release()
+  await slow
+  await ui.drawn()
+  expect(labels.at(-1)).toMatch(/ ✓ Grep needle$/)
+  await ui.unmount()
+  await $.session.start({ ...START, isInteractive: false } as never)
+  await (await mount()).unmount()
+  expect(labels.at(-1)).toBe('Review the parser')
 })

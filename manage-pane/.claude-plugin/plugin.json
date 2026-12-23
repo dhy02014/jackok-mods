@@ -2,7 +2,7 @@
   "name": "manage-pane",
   "version": "3.3.0",
   "author": { "name": "jackok" },
-  "description": "Adds task tools (task_create, task_update, task_list), the session's tasks as one row under the terminal's prompt, and a pane that shows the open handoff cards and the instruction files the context loaded with their sizes (on other surfaces also the tasks with the subagents working them); /pane opens or closes it, /pane tasks hides or shows the row. Also serves handoff cards for work left to a later session, kept as markdown files in the repo's handoff/ folder (the session's directory outside git): `card` (create, update, or with status done close a card, which moves it and its doc into handoff/closed/; nothing is deleted) and `card_list`, and points the model at the cards on a session's first prompt",
+  "description": "Adds task tools (task_create, task_update, task_list), the session's tasks as one row under the terminal's prompt, and a pane that shows the open handoff cards and the instruction files the context loaded with their sizes (on other surfaces also the tasks with the subagents working them); /pane opens or closes it, /pane tasks hides or shows the row, /pane agents takes the details off Claude Code's own subagent rows or puts them back. Also serves handoff cards for work left to a later session, kept as markdown files in the repo's handoff/ folder (the session's directory outside git): `card` (create, update, or with status done close a card, which moves it and its doc into handoff/closed/; nothing is deleted) and `card_list`, and points the model at the cards on a session's first prompt",
   "types": "./types/index.d.ts",
   "userConfig": {
     "open_on_start": {

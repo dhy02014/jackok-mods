@@ -5,11 +5,11 @@ A Claude Code plugin marketplace of [mods](https://code.claude.com/docs/en/plugi
 | Plugin | What it adds |
 | :-- | :-- |
 | `state` | A band above the prompt with context trend, model and effort, cwd, the branch and changed-file counts on the top line, 5-hour and 7-day rate limits, cost, tool and subagent tallies, advisor calls, and threshold toasts. `/state` hides or shows it. |
-| `manage-pane` | Task tools (`task_create`, `task_update`, `task_list`), handoff card tools (`card`, `card_list`), the session's tasks as one row under the prompt, and a pane with the open handoff cards and the loaded instruction files. `/pane` or Ctrl+Q opens or closes the pane, `/pane tasks` hides or shows the row. |
+| `manage-pane` | Task tools (`task_create`, `task_update`, `task_list`), handoff card tools (`card`, `card_list`), the session's tasks as one row under the prompt, and a pane with the open handoff cards and the loaded instruction files. `/pane` or Ctrl+Q opens or closes the pane, `/pane tasks` hides or shows the row. It also adds the model, context share, calls, cost and current call to Claude Code's own subagent rows; `/pane agents` takes them off or puts them back. |
 
 ## Requirements
 
-The plugins need Claude Code v2.1.299 or later; the `manage-pane` pane uses text props that earlier releases do not draw. The row of tasks under the prompt needs a Claude Code that raises the `StatusLine` render site (checked on v2.1.356); on an earlier release without it the terminal shows no tasks, so pin the marketplace to that release's tag. Check with `claude --version`.
+The plugins need Claude Code v2.1.299 or later; the `manage-pane` pane uses text props that earlier releases do not draw. The row of tasks under the prompt needs a Claude Code that raises the `StatusLine` render site (checked on v2.1.356); on an earlier release without it the terminal shows no tasks, so pin the marketplace to that release's tag. The details on the subagent rows need v2.1.326 or later. Check with `claude --version`.
 
 Nothing else is required. git is optional: without it, `state` shows no branch or status and `manage-pane` uses the session directory for cards. `manage-pane` runs git (`rev-parse`, `ls-files`, `status`, `check-ignore`) when it is available; it moves and creates files through Claude Code's own file API.
 

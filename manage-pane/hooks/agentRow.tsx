@@ -15,7 +15,8 @@ export type RowAgent = {
   label: string
   status: string
   model?: string
-  effort?: string | number
+  /** Its last request the API answered: its `effort` is what the model ran at, absent where it takes none. */
+  lastRequest?: { effort?: string | number }
   contextWindowSize?: number
   tokenCount: number
   cost?: { usd: number; hasUnknownPrice?: true }
@@ -24,7 +25,8 @@ export type RowAgent = {
 // The least room between two parts, a dot in its middle.
 const GAP_MIN = 3
 // Cells kept for the clock and the tokens Claude Code draws at the row's right end, for the gap after
-// the name, and for a nested row's connector and its count of agents: the row says none of their widths.
+// the name, and for a nested row's connector and its count of agents. A top-level row's count takes its
+// cells from the first of these: room kept for it in every row would only widen the last gap.
 const NATIVE_RIGHT = 26
 const NAME_GAP = 2
 const NESTED = 8
@@ -67,7 +69,8 @@ export const rowLabel = (t: Strings, x: RowAgent, a: PaneAgent | undefined, o: {
   let left = room - Math.min(cells(words), WORDS_MIN) - (hasCall ? GAP_MIN + CALL_MIN : 0)
   if (left < 0) return words
   const model = x.model ?? a?.model ?? ''
-  const effort = a?.effort ?? x.effort
+  // Never the effort set for it: a model may cap it or take none.
+  const effort = x.lastRequest === undefined ? a?.effort : x.lastRequest.effort
   const share = x.contextWindowSize !== undefined && x.contextWindowSize > 0 && x.tokenCount > 0 ? `ctx ${Math.round((x.tokenCount / x.contextWindowSize) * 100)}%` : ''
   const facts = {
     model: [...(model === '' ? [] : [modelLabel(model)]), ...(effort === undefined ? [] : [String(effort)])].join(':'),
