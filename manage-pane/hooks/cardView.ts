@@ -11,7 +11,7 @@ import { loadAll, where } from './workspace'
 // those waits on the git probe. A
 // non-interactive session draws no pane: it reads nothing here and runs no git.
 
-const cardView = atom({ plugin: 'manage-pane', key: 'cardView' } as const, { root: null, cards: [] }, { shape: 'v1' })
+const cardView = atom({ plugin: 'manage-pane', key: 'cardView' } as const, { root: null, cards: [] }, { shape: 'v2' })
 
 const ignore = () => undefined
 

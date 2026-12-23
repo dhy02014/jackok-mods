@@ -192,33 +192,34 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `str` | manage-pane/hooks/cards.tsx:17 | — | trims unknown input to a non-empty string |
 | `asStatus` | manage-pane/hooks/cards.tsx:19 | — | narrows unknown value to a card status |
 | `asGivenStatus` | manage-pane/hooks/cards.tsx:22 | README.md § manage-pane | narrows a card call's status to open or hold |
-| `oneLine` | manage-pane/hooks/cards.tsx:22 | — | collapses text to a single line |
-| `expandHome` | manage-pane/hooks/cards.tsx:28 | — | expands home-relative path |
-| `tildify` | manage-pane/hooks/cards.tsx:31 | — | shortens home path to tilde form |
-| `isAbsolute` | manage-pane/hooks/cards.tsx:36 | — | tests whether path is absolute |
-| `rootOf` | manage-pane/hooks/cards.tsx:43 | — | workspace root from git rev-parse output |
-| `isNoProject` | manage-pane/hooks/cards.tsx:57 | README.md § manage-pane | tests whether root is home or filesystem root |
-| `docPlan` | manage-pane/hooks/cards.tsx:67 | README.md § manage-pane | plans what closing a card does with its doc |
-| `freeName` | manage-pane/hooks/cards.tsx:93 | README.md § manage-pane | picks a file name not already taken |
-| `parseCard` | manage-pane/hooks/cards.tsx:120 | — | parses a handoff card from file text |
-| `cardText` | manage-pane/hooks/cards.tsx:158 | — | serializes a handoff card to text |
-| `slugify` | manage-pane/hooks/cards.tsx:173 | README.md § manage-pane | turns a title into a file slug |
-| `isSlug` | manage-pane/hooks/cards.tsx:181 | — | tests a string is a valid slug |
-| `slugOf` | manage-pane/hooks/cards.tsx:183 | — | derives slug from card file name |
-| `findCard` | manage-pane/hooks/cards.tsx:186 | — | finds a card by key |
-| `freshFile` | manage-pane/hooks/cards.tsx:191 | — | builds a new card file name |
-| `withDocLine` | manage-pane/hooks/cards.tsx:202 | — | replaces the doc line in card text |
+| `oneLine` | manage-pane/hooks/cards.tsx:25 | — | collapses text to a single line |
+| `expandHome` | manage-pane/hooks/cards.tsx:31 | — | expands home-relative path |
+| `tildify` | manage-pane/hooks/cards.tsx:34 | — | shortens home path to tilde form |
+| `isAbsolute` | manage-pane/hooks/cards.tsx:39 | — | tests whether path is absolute |
+| `rootOf` | manage-pane/hooks/cards.tsx:46 | — | workspace root from git rev-parse output |
+| `isNoProject` | manage-pane/hooks/cards.tsx:60 | README.md § manage-pane | tests whether root is home or filesystem root |
+| `docPlan` | manage-pane/hooks/cards.tsx:70 | README.md § manage-pane | plans what closing a card does with its doc |
+| `freeName` | manage-pane/hooks/cards.tsx:96 | README.md § manage-pane | picks a file name not already taken |
+| `parseCard` | manage-pane/hooks/cards.tsx:123 | — | parses a handoff card from file text |
+| `cardText` | manage-pane/hooks/cards.tsx:164 | — | serializes a handoff card to text |
+| `slugify` | manage-pane/hooks/cards.tsx:180 | README.md § manage-pane | turns a title into a file slug |
+| `isSlug` | manage-pane/hooks/cards.tsx:188 | — | tests a string is a valid slug |
+| `slugOf` | manage-pane/hooks/cards.tsx:190 | — | derives slug from card file name |
+| `findCard` | manage-pane/hooks/cards.tsx:193 | — | finds a card by key |
+| `freshFile` | manage-pane/hooks/cards.tsx:198 | — | builds a new card file name |
+| `withDocLine` | manage-pane/hooks/cards.tsx:209 | — | replaces the doc line in card text |
 | `withStatusLine` | manage-pane/hooks/cards.tsx:221 | README.md § manage-pane | sets the status and session lines in card text |
-| `today` | manage-pane/hooks/cards.tsx:214 | — | formats a local calendar date |
-| `cardAge` | manage-pane/hooks/cards.tsx:235 | — | computes card age in days |
-| `isStale` | manage-pane/hooks/cards.tsx:237 | — | tests whether a card is stale |
-| `ordered` | manage-pane/hooks/cards.tsx:240 | — | orders cards active, open, hold, newest first |
-| `cardPath` | manage-pane/hooks/cards.tsx:248 | — | joins directory and card file name |
-| `shownDir` | manage-pane/hooks/cards.tsx:251 | — | card folder path, ~-prefixed under home |
-| `absDir` | manage-pane/hooks/cards.tsx:257 | — | absolute card folder path for tool results |
-| `isPath` | manage-pane/hooks/cards.tsx:260 | — | tests a doc field is a ~-prefixed or absolute path |
-| `contextText` | manage-pane/hooks/cards.tsx:270 | README.md § manage-pane | renders cards as context text |
-| `listText` | manage-pane/hooks/cards.tsx:280 | — | renders the card list text |
+| `today` | manage-pane/hooks/cards.tsx:250 | — | formats a local calendar date |
+| `cardAge` | manage-pane/hooks/cards.tsx:271 | — | computes card age in days |
+| `ageLabel` | manage-pane/hooks/cards.tsx:275 | README.md § manage-pane | card age as the pane shows it |
+| `isStale` | manage-pane/hooks/cards.tsx:282 | — | tests whether a card is stale |
+| `ordered` | manage-pane/hooks/cards.tsx:287 | — | orders cards active, open, hold, newest first |
+| `cardPath` | manage-pane/hooks/cards.tsx:293 | — | joins directory and card file name |
+| `shownDir` | manage-pane/hooks/cards.tsx:296 | — | card folder path, ~-prefixed under home |
+| `absDir` | manage-pane/hooks/cards.tsx:302 | — | absolute card folder path for tool results |
+| `isPath` | manage-pane/hooks/cards.tsx:305 | — | tests a doc field is a ~-prefixed or absolute path |
+| `contextText` | manage-pane/hooks/cards.tsx:315 | README.md § manage-pane | renders cards as context text |
+| `listText` | manage-pane/hooks/cards.tsx:325 | — | renders the card list text |
 | `homeOf` | manage-pane/hooks/workspace.ts:11 | — | reads the home folder from HOME or USERPROFILE |
 | `RUN_LIMIT` | manage-pane/hooks/workspace.ts:17 | — | time limit for one git run |
 | `where` | manage-pane/hooks/workspace.ts:25 | README.md § manage-pane | resolves the workspace root from git or the session directory |
@@ -273,23 +274,29 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `ChecklistItem` | manage-pane/hooks/checklist.ts:10 | — | one checklist item of a card |
 | `checklist` | manage-pane/hooks/checklist.ts:72 | README.md § manage-pane | checkbox items of a card text |
 | `checkCounts` | manage-pane/hooks/checklist.ts:74 | — | checked and total boxes of a card body |
-| `withIds` | manage-pane/hooks/checklist.ts:87 | README.md § manage-pane | assigns item ids in a card text |
-| `BoxMark` | manage-pane/hooks/checklist.ts:128 | — | what a box reads |
-| `relink` | manage-pane/hooks/checklist.ts:133 | README.md § manage-pane | puts a lost item id back by the item's text |
-| `setBox` | manage-pane/hooks/checklist.ts:148 | README.md § manage-pane | sets one item box in a card text |
-| `CheckMark` | manage-pane/hooks/checklist.ts:162 | — | one box to write |
-| `checkMarks` | manage-pane/hooks/checklist.ts:173 | README.md § manage-pane | boxes a task write changes |
-| `OpenedCard` | manage-pane/hooks/checklist.ts:179 | — | an opened card as the task list takes it |
-| `unfoldPlan` | manage-pane/hooks/checklist.ts:185 | README.md § manage-pane | tasks an open adds to the list |
-| `openedText` | manage-pane/hooks/checklist.ts:202 | — | card open result text |
-| `itemIdsOf` | manage-pane/hooks/checklist.ts:214 | — | item ids the session tasks hold for a card |
-| `carryIds` | manage-pane/hooks/checklist.ts:109 | README.md § manage-pane | item ids carried into a rewritten card body |
-| `OPENED_MARK` | manage-pane/hooks/handoffTree.tsx:12 | — | mark of a card opened in this session |
-| `paneCards` | manage-pane/hooks/handoffTree.tsx:15 | — | listed cards as pane cards |
-| `handoffRow` | manage-pane/hooks/handoffTree.tsx:27 | README.md § manage-pane | one Handoff row as plain text |
-| `byAge` | manage-pane/hooks/handoffTree.tsx:34 | — | cards ordered by last change |
-| `copyCardKey` | manage-pane/hooks/handoffTree.tsx:38 | — | key of a Handoff row copy button |
-| `handoffTree` | manage-pane/hooks/handoffTree.tsx:40 | README.md § manage-pane | Handoff section tree |
+| `openSteps` | manage-pane/hooks/checklist.ts:80 | — | unchecked items of a card body |
+| `withIds` | manage-pane/hooks/checklist.ts:91 | README.md § manage-pane | assigns item ids in a card text |
+| `BoxMark` | manage-pane/hooks/checklist.ts:132 | — | what a box reads |
+| `relink` | manage-pane/hooks/checklist.ts:137 | README.md § manage-pane | puts a lost item id back by the item's text |
+| `setBox` | manage-pane/hooks/checklist.ts:152 | README.md § manage-pane | sets one item box in a card text |
+| `CheckMark` | manage-pane/hooks/checklist.ts:166 | — | one box to write |
+| `checkMarks` | manage-pane/hooks/checklist.ts:177 | README.md § manage-pane | boxes a task write changes |
+| `OpenedCard` | manage-pane/hooks/checklist.ts:183 | — | an opened card as the task list takes it |
+| `unfoldPlan` | manage-pane/hooks/checklist.ts:189 | README.md § manage-pane | tasks an open adds to the list |
+| `openedText` | manage-pane/hooks/checklist.ts:206 | — | card open result text |
+| `itemIdsOf` | manage-pane/hooks/checklist.ts:218 | — | item ids the session tasks hold for a card |
+| `carryIds` | manage-pane/hooks/checklist.ts:113 | README.md § manage-pane | item ids carried into a rewritten card body |
+| `OPENED_MARK` | manage-pane/hooks/handoffTree.tsx:14 | — | mark of a card opened in this session |
+| `paneCards` | manage-pane/hooks/handoffTree.tsx:19 | — | listed cards as pane cards |
+| `isElsewhere` | manage-pane/hooks/handoffTree.tsx:33 | README.md § manage-pane | whether another session holds a card |
+| `handoffRow` | manage-pane/hooks/handoffTree.tsx:38 | README.md § manage-pane | one Handoff row as plain text |
+| `HandoffDetail` | manage-pane/hooks/handoffTree.tsx:47 | — | how much detail the cards draw |
+| `DETAILS` | manage-pane/hooks/handoffTree.tsx:50 | README.md § manage-pane | detail levels, most to least |
+| `NO_STEPS` | manage-pane/hooks/handoffTree.tsx:58 | README.md § manage-pane | detail where the Task section lists the steps |
+| `detailRows` | manage-pane/hooks/handoffTree.tsx:62 | README.md § manage-pane | rows under a card title |
+| `byAge` | manage-pane/hooks/handoffTree.tsx:77 | — | cards ordered by last change |
+| `copyCardKey` | manage-pane/hooks/handoffTree.tsx:80 | — | key of a Handoff row copy button |
+| `handoffTree` | manage-pane/hooks/handoffTree.tsx:83 | README.md § manage-pane | Handoff section tree |
 | `cardsShown` | manage-pane/hooks/cardView.ts:24 | — | cards the pane last read |
 | `reloadCards` | manage-pane/hooks/cardView.ts:28 | — | reads a workspace cards into the view, newest refresh wins |
 | `reloadShown` | manage-pane/hooks/cardView.ts:35 | — | reads the view again at its last root |
@@ -301,7 +308,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `releaseCards` | manage-pane/hooks/cardCalls.ts:426 | README.md § manage-pane | hands a session's active cards back to open at its end |
 | `setInteractive` | manage-pane/hooks/session.ts:6 | — | sets whether the session is interactive |
 | `interactive` | manage-pane/hooks/session.ts:10 | — | whether the session is interactive |
-| `lastIdOf` | manage-pane/hooks/checklist.ts:80 | — | highest number among item ids |
+| `lastIdOf` | manage-pane/hooks/checklist.ts:84 | — | highest number among item ids |
 | `readRaw` | manage-pane/hooks/workspace.ts:81 | — | card file text with its version |
 | `headFit` | manage-pane/hooks/strings.ts:72 | — | cell-width cut keeping the start |
 | `grouped` | manage-pane/hooks/tasks.tsx:199 | — | tasks grouped by card |

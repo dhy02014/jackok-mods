@@ -76,6 +76,10 @@ export const checkCounts = (body: string) => {
   return { checked: items.filter(x => x.isChecked).length, total: items.length }
 }
 
+// The items of a card body still to do, in file order; `[~]` reads as the one being worked.
+export const openSteps = (body: string) =>
+  find(body, false).flatMap(x => (x.isChecked ? [] : [{ text: x.text, isLive: body[x.mark] === '~' }]))
+
 // The highest number among item ids (`t3`); a text that is no id, or a number too large to count on from, is passed over.
 export const lastIdOf = (ids: readonly string[]) =>
   Math.max(0, ...ids.flatMap(x => (/^t\d+$/.test(x) && Number.isSafeInteger(Number(x.slice(1))) ? [Number(x.slice(1))] : [])))

@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { PaneTask } from '../types'
-import { carryIds, checkCounts, checklist, checkMarks, itemIdsOf, openedText, relink, setBox, unfoldPlan, withIds } from '../hooks/checklist'
+import { carryIds, checkCounts, openSteps, checklist, checkMarks, itemIdsOf, openedText, relink, setBox, unfoldPlan, withIds } from '../hooks/checklist'
 
 const FILE = [
   '---',
@@ -46,6 +46,7 @@ test('checklist items are found by structure under any heading or language; fron
   // A body alone has no frontmatter to skip.
   expect(checkCounts('- [x] a\n- [ ] b\n- [x] c <!-- t9 -->')).toEqual({ checked: 2, total: 3 })
   expect(checkCounts('')).toEqual({ checked: 0, total: 0 })
+  expect(openSteps('- [x] a\n- [~] b <!-- t2 -->\n- [ ] c')).toEqual([{ text: 'b', isLive: true }, { text: 'c', isLive: false }])
 })
 
 test('withIds gives each item lacking one a trailing id past every id seen, keeps the ids there, and changes no other byte', () => {

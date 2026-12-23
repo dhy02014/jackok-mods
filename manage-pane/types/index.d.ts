@@ -118,9 +118,15 @@ export type PaneCard = {
   title: string
   status: HandoffStatus
   mtimeMs?: number
+  /** The next thing to do, as the card says it; empty when it says none. */
+  next: string
+  /** The session that holds an `active` card; absent on any other status. */
+  session?: string
   /** Its checklist: boxes checked, and boxes in all. */
   checked: number
   total: number
+  /** The items not checked yet, in file order; `isLive` for a `[~]` one. */
+  steps: { text: string; isLive: boolean }[]
 }
 
 declare module 'claude-code' {

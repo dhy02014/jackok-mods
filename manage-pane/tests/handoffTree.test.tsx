@@ -1,21 +1,21 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { PaneCard } from '../types'
-import { byAge, handoffRow, paneCards } from '../hooks/handoffTree'
+import { byAge, detailRows, DETAILS, handoffRow, isElsewhere, NO_STEPS, paneCards } from '../hooks/handoffTree'
 import { cells } from '../hooks/strings'
 import { NOW } from './cardFixture'
 
 const DAY = 86_400_000
-const cardAt = (file: string, title: string, days: number, status: PaneCard['status'] = 'open'): PaneCard => ({ path: `/r/handoff/${file}`, file, title, status, mtimeMs: NOW - days * DAY, checked: 0, total: 0 })
+const cardAt = (file: string, title: string, days: number, status: PaneCard['status'] = 'open'): PaneCard => ({ path: `/r/handoff/${file}`, file, title, status, mtimeMs: NOW - days * DAY, next: '', checked: 0, total: 0, steps: [] })
 
 test('a Handoff row is exactly the pane wide: the mark, the title giving way with an ellipsis, the age and status at the right edge', () => {
   const row = (c: PaneCard, isOpened: boolean, columns = 44) => {
     const r = handoffRow(c, NOW, isOpened, columns)
     return r.mark + r.title + r.gap + r.right
   }
-  expect(row(cardAt('a.md', 'Short title', 0, 'hold'), true)).toBe('● Short title                        0d hold')
+  expect(row(cardAt('a.md', 'Short title', 0, 'hold'), true)).toBe('● Short title                       <1h hold')
   expect(row(cardAt('b.md', 'Short title', 2), false)).toBe('  Short title                        2d open')
-  expect(row(cardAt('f.md', 'Short title', 0, 'active'), true)).toBe('● Short title                      0d active')
+  expect(row(cardAt('f.md', 'Short title', 0, 'active'), true)).toBe('● Short title                     <1h active')
   const wide = row(cardAt('c.md', '공개 mods 전환을 마무리하고 문서까지 정리하는 긴 제목', 12), false)
   expect(wide).toBe('  공개 mods 전환을 마무리하고 문…   12d open')
   for (const r of [row(cardAt('a.md', 'x', 0), true), wide, row(cardAt('d.md', '가'.repeat(40), 100, 'hold'), true)]) expect(cells(r)).toBe(44)
@@ -29,10 +29,38 @@ test('the rows run from the most recently changed card; paneCards counts each ca
   expect(
     paneCards('/r', [
       { file: 'a.md', title: 'A', status: 'hold', next: 'n', body: '- [x] one\n- [ ] two <!-- t2 -->\nfree text', mtimeMs: 7 },
-      { file: 'b.md', title: 'B', status: 'open', next: 'n', body: '' },
+      { file: 'b.md', title: 'B', status: 'open', next: 'n', session: 's9', body: '' },
     ]),
   ).toEqual([
-    { path: '/r/handoff/a.md', file: 'a.md', title: 'A', status: 'hold', mtimeMs: 7, checked: 1, total: 2 },
-    { path: '/r/handoff/b.md', file: 'b.md', title: 'B', status: 'open', checked: 0, total: 0 },
+    { path: '/r/handoff/a.md', file: 'a.md', title: 'A', status: 'hold', next: 'n', mtimeMs: 7, checked: 1, total: 2, steps: [{ text: 'two', isLive: false }] },
+    { path: '/r/handoff/b.md', file: 'b.md', title: 'B', status: 'open', next: 'n', session: 's9', checked: 0, total: 0, steps: [] },
   ])
+})
+
+test('under a title: the count and the next step, or an opened card’s steps with the one in progress first, each row at most the pane wide', () => {
+  const step = (n: number, isLive = false) => ({ text: `step ${n}`, isLive })
+  const c = { ...cardAt('a.md', 'A', 0), next: 'Wire  the\ncount', checked: 3, total: 7, steps: [step(1), step(2, true), step(3), step(4)] }
+  const rows = (x: PaneCard, isOpened: boolean, detail = DETAILS[0]!, columns = 44) => detailRows(x, isOpened, columns, detail).map(r => r.text)
+  expect(rows(c, false)).toEqual(['  3/7 · Wire the count'])
+  expect(rows(c, true)).toEqual(['  3/7', '    [~] step 2', '    [ ] step 1', '    [ ] step 3', '    [ ] step 4'])
+  expect(rows(c, true, DETAILS[1]!)).toEqual(['  3/7', '    [~] step 2', '    [ ] step 1', '    +2'])
+  // One left over is drawn: its count would take the same row.
+  expect(rows({ ...c, steps: c.steps.slice(0, 3) }, true, DETAILS[1]!)).toHaveLength(4)
+  expect(rows(c, true, NO_STEPS)).toEqual(['  3/7 · Wire the count'])
+  expect(rows(c, false, DETAILS[2]!)).toEqual([])
+  expect(rows(c, true, DETAILS[3]!)).toEqual([])
+  // Each part only where the card has it.
+  expect(rows({ ...c, total: 0, checked: 0, steps: [] }, true)).toEqual(['  Wire the count'])
+  expect(rows({ ...c, next: '' }, false)).toEqual(['  3/7'])
+  expect(rows(cardAt('b.md', 'B', 0), true)).toEqual([])
+  for (const r of rows({ ...c, next: '가'.repeat(40), steps: [{ text: '나'.repeat(40), isLive: false }] }, true)) expect(cells(r)).toBeLessThanOrEqual(44)
+  expect(cells(rows({ ...c, next: '가'.repeat(40) }, false)[0]!)).toBeLessThanOrEqual(44)
+})
+
+test('a card is in use elsewhere only when it is active under a known session that is not this one', () => {
+  expect(isElsewhere({ status: 'active', session: 's2' }, 's1')).toBe(true)
+  expect(isElsewhere({ status: 'active', session: 's1' }, 's1')).toBe(false)
+  expect(isElsewhere({ status: 'active', session: 's2' }, undefined)).toBe(false)
+  expect(isElsewhere({ status: 'active' }, 's1')).toBe(false)
+  expect(isElsewhere({ status: 'open', session: 's2' }, 's1')).toBe(false)
 })

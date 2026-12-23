@@ -2,7 +2,7 @@ import type { RenderSurface } from 'claude-code'
 
 import type { PaneAgent, PaneCard, PaneTask } from '../types'
 import { type AgentsLive, type AgentUse, liveOwners, otherAgentsTree, taskAgentsTree } from './agentsTree'
-import { handoffTree } from './handoffTree'
+import { DETAILS, type HandoffDetail, handoffTree, NO_STEPS } from './handoffTree'
 import { formatBytes, instructionsTree, loadsTotal, type Loads } from './instructions'
 import { cells, type Strings } from './strings'
 import type { Draw } from './tasks'
@@ -247,6 +247,8 @@ export const paneView = (
     /** The workspace's open cards as last read, and the time their ages and a running agent's clock count to. */
     cards: readonly PaneCard[]
     now: number
+    /** This session's id, where known: an active card naming another is drawn as in use. */
+    session?: string
     isHidden: boolean
     isLit: boolean
     top: ScrollTop
@@ -268,9 +270,11 @@ export const paneView = (
     ...(v.viewed !== undefined ? { viewed: v.viewed } : {}),
     ...(cbs.onView !== undefined ? { onView: cbs.onView } : {}),
   }
-  const later: { id: keyof ScrollTop; view: JSX.Element }[] = [
-    { id: 'handoff', view: handoffTree(draw, t, v.cards, new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), v.now, columns, cbs.onCopyCard) },
-    { id: 'prompt', view: instructionsTree(draw, t, v.loads, v.config) },
+  const about = { opened: new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), now: v.now, columns, ...(v.session !== undefined ? { session: v.session } : {}) }
+  const promptView = instructionsTree(draw, t, v.loads, v.config)
+  const laterAt = (detail: HandoffDetail): { id: keyof ScrollTop; view: JSX.Element }[] => [
+    { id: 'handoff', view: handoffTree(draw, t, v.cards, about, detail, cbs.onCopyCard) },
+    { id: 'prompt', view: promptView },
   ]
   if (v.surface !== 'terminal') {
     const tasks = (
@@ -279,7 +283,7 @@ export const paneView = (
         {otherAgentsTree(draw, t, list, v.agents, columns, live, isHidden)}
       </Box>
     )
-    const regions: { id: RegionId; view: JSX.Element }[] = [{ id: 'task', view: tasks }, ...later]
+    const regions: { id: RegionId; view: JSX.Element }[] = [{ id: 'task', view: tasks }, ...laterAt(NO_STEPS)]
     const controls = doneFilter(draw, t, list, { isHidden, onSet: cbs.onDoneHidden })
     // Another surface scrolls the whole tree itself; a phone wraps cut lines, so no count there.
     const body = (
@@ -295,7 +299,12 @@ export const paneView = (
     const below = v.surface === 'mobile' ? 0 : rowsBelow(HEADER_ROWS + treeRows(body), v.scroll)
     return { tree: paneTree(draw, titles.task, controls, body, columns, { above: 0, below }), window: undefined }
   }
-  const placed = sectionRows(v.scroll.bodyRows, later.map(r => treeRows(r.view)))
+  // The cards' detail goes before any title scrolls out: the most of it that fits, else titles alone.
+  const layouts = DETAILS.map(detail => {
+    const later = laterAt(detail)
+    return { later, placed: sectionRows(v.scroll.bodyRows, later.map(r => treeRows(r.view))) }
+  })
+  const { later, placed } = layouts.find(x => treeRows(x.later[0]!.view) <= x.placed[0]!.win) ?? layouts.at(-1)!
   const shown = later.map((r, i) => ({ ...r, ...placed[i]!, w: windowed(r.view, placed[i]!.win, v.top[r.id]) }))
   const body = (
     <Box flexDirection="column">

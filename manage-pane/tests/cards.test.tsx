@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { absDir, cardAge, cardText, freeName, isPath, isStale, listText, ordered, parseCard, rootOf, shownDir, withStatusLine } from '../hooks/cards'
+import { absDir, ageLabel, cardAge, cardText, freeName, isPath, isStale, listText, ordered, parseCard, rootOf, shownDir, withStatusLine } from '../hooks/cards'
 import { card, CARDS, HOME, MAIN, NOW, WORKTREE } from './cardFixture'
 
 // ---- the card format ----
@@ -113,6 +113,11 @@ test('a card’s age counts from its file’s mtime, the filename’s date only 
   expect(cardAge({ ...c, mtimeMs: new Date(2026, 9, 9, 23).getTime() }, NOW)).toBe(2)
   expect(cardAge({ ...c, mtimeMs: NOW }, NOW)).toBe(0)
   expect(cardAge(c, NOW)).toBe(71)
+  // The pane's label: hours inside a day of a known mtime, calendar days past it or without one.
+  const HOUR = 3_600_000
+  expect([0.5, 3.9, 23.9, 24, 72].map(h => ageLabel({ ...c, mtimeMs: NOW - h * HOUR }, NOW))).toEqual(['<1h', '3h', '23h', '1d', '3d'])
+  expect(ageLabel({ ...c, mtimeMs: NOW + HOUR }, NOW)).toBe('<1h')
+  expect(ageLabel(c, NOW)).toBe('71d')
   expect(isStale({ ...c, mtimeMs: new Date(2026, 8, 27, 12).getTime() }, NOW)).toBe(false)
   expect(isStale({ ...c, mtimeMs: new Date(2026, 8, 26, 12).getTime() }, NOW)).toBe(true)
 })

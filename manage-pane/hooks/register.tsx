@@ -1057,6 +1057,7 @@ export const register: Register = (on, options) => {
     const isLit = !isTerminal && (await read($, blink))
     const top = await read($, scrollTop)
     const cards = await cardsShown($)
+    const session = await sessionId($)
     const now = await $.clock.now().catch(() => Date.now())
     const uses = Object.keys(all).length === 0 ? {} : await usesNow($)
     if (!isTerminal) shownUses = uses
@@ -1064,7 +1065,7 @@ export const register: Register = (on, options) => {
     const out = paneView(
       draw,
       t,
-      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, uses, ...(viewed === undefined ? {} : { viewed }), loads, ...(config === undefined ? {} : { config }), cards, now, isHidden, isLit, top },
+      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, uses, ...(viewed === undefined ? {} : { viewed }), loads, ...(config === undefined ? {} : { config }), cards, now, ...(session === undefined ? {} : { session }), isHidden, isLit, top },
       {
         onDoneHidden: v => update($, isDoneHidden, () => v),
         onView: id => viewAgent($, id),

@@ -135,7 +135,7 @@ Card tasks and the file:
 
 In the Task section, card tasks draw first, grouped under `▾ <title>  checked/total` (count from the card file), indented two cells; tasks without a card follow. The header row does not fold. The row under the terminal's prompt keeps that order without the headers. Pressing the title on a header copies the card file's absolute path. Under `[open]` a group with no visible task draws no header. A card closed while its tasks remain shows its slug and the session's own count.
 
-The Handoff section comes before Prompt, first on the terminal (its title on the header row) and under the tasks elsewhere (rule `── Handoff N ──`): one row per open, hold or active card, `●` when this session opened it, then title, age in days, status; most recently changed first. Pressing a card's title copies its file's absolute path to the clipboard and says so in a toast. With no open card it shows `Handoff 0` and `No open cards.`
+The Handoff section comes before Prompt, first on the terminal (its title on the header row) and under the tasks elsewhere (rule `── Handoff N ──`): each open, hold or active card, most recently changed first. A card's title row has `●` when this session opened it, then the title, the age and the status. The age is in hours for the first day (`<1h`, `3h`), then in days, yellow past 14 days; the hours move on only when the pane is drawn again. A card another session holds `active` reads `in use`; one a crashed session left `active` reads so too. Under the title a row shows the boxes checked and the card's `next` (`0/4 · Draft the 3.4.0 section`), each only where the card has it. On the terminal a card this session opened lists its unchecked steps there instead, the one in progress (`[~]`) first, at most 8 and `+N` for the rest; elsewhere the Task section lists them. When the terminal's pane is too short for all of it, the steps are cut to 2, then only opened cards keep the rows under their title, then none does; titles scroll only after that. Pressing a card's title copies its file's absolute path to the clipboard and says so in a toast. With no open card it shows `Handoff 0` and `No open cards.`
 
 The section refreshes at session start, on a cwd change, when the session turns idle or waiting, and after this session's card write, close, open or box check. The refresh after a state change runs in the background and never holds a turn. Session start and a cwd change do not wait on the section's git probe; the section fills in when the probe lands. When that probe times out, the section re-reads the last known workspace.
 
@@ -144,9 +144,14 @@ An example 44-column pane on the terminal:
 ```
 Handoff 3
 ────────────────────────────────────────────
-● Merge the handoff cards into th…   0d hold
+● Merge the handoff cards into …   3h active
+  3/5
+    [~] Wire the count into the row
+    [ ] Update the README
   Release notes for the next tag     2d open
-  Windows path check                 5d open
+  0/4 · Draft the 3.4.0 section
+  Windows path check                16d hold
+  Run the suite on Windows
 
 ── Prompt 0 ────────────────────────────────
 None loaded yet.

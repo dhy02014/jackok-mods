@@ -270,7 +270,16 @@ const changedAt = (c: Pick<HandoffCard, 'file' | 'mtimeMs'>) => {
 // Whole calendar days from the card's last change to today, counted afresh each call.
 export const cardAge = (c: Pick<HandoffCard, 'file' | 'mtimeMs'>, now: number) => daysBetween(changedAt(c), now)
 
-export const isStale = (c: HandoffCard, now: number) => cardAge(c, now) > STALE_DAYS
+// The age as the pane shows it: hours in the first day where the file's mtime is known (`<1h`, `3h`),
+// else calendar days (`2d`).
+export const ageLabel = (c: Pick<HandoffCard, 'file' | 'mtimeMs'>, now: number) => {
+  const days = cardAge(c, now)
+  if (c.mtimeMs === undefined || c.mtimeMs <= 0) return `${days}d`
+  const hours = Math.floor((now - c.mtimeMs) / 3_600_000)
+  return hours >= 24 ? `${Math.max(1, days)}d` : hours < 1 ? '<1h' : `${hours}h`
+}
+
+export const isStale = (c: Pick<HandoffCard, 'file' | 'mtimeMs'>, now: number) => cardAge(c, now) > STALE_DAYS
 
 const RANK: Record<HandoffStatus, number> = { active: 0, open: 1, hold: 2 }
 

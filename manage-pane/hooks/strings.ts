@@ -20,6 +20,8 @@ export const EN = {
   // What a Prompt row's file is, dim before its size.
   loadTags: { skill: 'skill', rule: 'rule' },
   noOpenCards: 'No open cards.',
+  // The status of a card another session holds active.
+  cardInUse: 'in use',
   worktree: 'worktree',
   // Drawn behind its hotkey, `b: back`.
   viewBack: 'back',

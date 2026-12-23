@@ -238,7 +238,7 @@ test('card tasks group under their card in list order, loose tasks after; the he
   expect(grouped(list).groups.map(g => [g.path, g.tasks.map(x => x.id)])).toEqual([['/b', ['2', '5']], ['/a', ['3']]])
   expect(drawnOrder(list).map(x => x.id)).toEqual(['2', '5', '3', '1', '4'])
   const h = (title: string, columns = 44) => {
-    const r = groupHeader([mk('2', '/b')], { path: '/b', file: 'b.md', title, status: 'open', checked: 2, total: 11 }, columns)
+    const r = groupHeader([mk('2', '/b')], { path: '/b', file: 'b.md', title, status: 'open', next: '', checked: 2, total: 11, steps: [] }, columns)
     return r.lead + r.title + r.gap + r.count
   }
   expect(h('Short')).toBe('▾ Short                                 2/11')

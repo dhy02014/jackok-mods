@@ -213,9 +213,12 @@ test('at 44 columns a card’s tasks sit under its header row, loose tasks after
     '○ #1 Task without a card',
     '✓ #2 Done without a card',
     '── Handoff 3 ───────────────────────────────',
-    '● 핸드오프를 pane으로 합치는 작업 …  0d hold',
+    '● 핸드오프를 pane으로 합치는 작업…  <1h hold',
+    '  2/4 · next of 핸드오프를 pane으로 합치는 …',
     '  Release notes for the next tag     2d open',
+    '  next of Release notes for the next tag',
     '  Windows 경로 점검                  5d open',
+    '  next of Windows 경로 점검',
     '── Prompt 0 ────────────────────────────────',
     'None loaded yet.',
   ])
@@ -266,13 +269,44 @@ test('at 44 columns a terminal pane too short cuts Handoff with its count and dr
   const cut = [
     'Handoff 3',
     '──────────────────────────── 1 more below ──',
-    '● 핸드오프를 pane으로 합치는 작업 …  0d hold',
+    '● 핸드오프를 pane으로 합치는 작업…  <1h hold',
     '  Release notes for the next tag     2d open',
   ]
   // Six rows: the header's two, two of the three cards, Prompt's rule and one row.
   expect(await shown(6)).toEqual([...cut, '── Prompt 0 ────────────────────────────────', 'None loaded yet.'])
   // Four rows: Prompt goes.
   expect(await shown(4)).toEqual(cut)
+})
+
+test('the terminal’s Handoff section draws the opened card’s steps and each other card’s next, and gives that detail up before a title scrolls out', async ($, on) => {
+  cardStub(on, { files: { [PLAN_FILE]: PLAN, ...OTHERS } })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  const shown = async (rows: number) => {
+    const ui = await mountDock($, rows)
+    const drawn = await paneRows(ui)
+    await ui.unmount()
+    return drawn.slice(2, -2).filter(r => r !== '')
+  }
+  const opened = ['● 핸드오프를 pane으로 합치는 작업…  <1h hold', '  2/4', '    [~] 체크리스트를 Task로 펼치기', '    [ ] 문서 고치기']
+  const release = '  Release notes for the next tag     2d open'
+  const windows = '  Windows 경로 점검                  5d open'
+  const whole = [...opened, release, '  next of Release notes for the next tag', windows, '  next of Windows 경로 점검']
+  expect(await shown(24)).toEqual(whole)
+  expect(await shown(12)).toEqual(whole)
+  // Rows for less: the opened card's detail alone, then the titles alone.
+  expect(await shown(10)).toEqual([...opened, release, windows])
+  expect(await shown(9)).toEqual([opened[0]!, release, windows])
+})
+
+test('a card another session holds active reads in use', async ($, on) => {
+  const held = card({ title: 'Held', status: 'active' }).replace('next:', 'session: another-session\nnext:')
+  const { clock } = cardStub(on, { files: { [`${CARDS}/2026-10-09-held.md`]: held } })
+  await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await mountDock($, 12)
+  expect((await paneRows(ui))[2]).toMatch(/^  Held +2d in use$/)
+  await ui.unmount()
 })
 
 test('pressing a card’s title, on its group header or in the Handoff section, copies the card file’s path', async ($, on) => {
