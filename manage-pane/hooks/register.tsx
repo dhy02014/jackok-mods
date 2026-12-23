@@ -8,7 +8,7 @@ import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
-import { agentRowTree, nestOf, rowParts } from './agentRow'
+import { rowLabel } from './agentRow'
 import { type AgentUse, usesOf } from './agentsTree'
 import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
 import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow, treeRows } from './pane'
@@ -1046,18 +1046,16 @@ export const register: Register = (on, options) => {
     )
   }).catch(($, e, next) => next(e))
 
-  // Claude Code's own row for a subagent under the terminal's prompt, its words drawn here. A row the
-  // person's settings already draw or hide stays theirs.
+  // Claude Code's own row for a subagent under the terminal's prompt: only its words are added to, so
+  // the engine still draws the row. One the person's settings already draw or hide stays theirs.
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
-    const below = await next(e)
-    if (e.surface !== 'terminal' || !interactive() || e.props.isHidden || e.props.body !== undefined || (await read($, isAgentRowNative))) return below
+    if (e.surface !== 'terminal' || !interactive() || e.props.isHidden || e.props.body !== undefined || (await read($, isAgentRowNative))) return next(e)
     const a = (await read($, agents))[e.props.id]
-    // The blink moves the clocks: a read redraws the row at each tick, so only a running agent's reads it.
-    if (a?.isRunning === true) await read($, blink)
+    // The blink moves the call's clock: a read redraws the row at each tick, so only a call that is out reads it.
+    if (a?.isRunning === true && a.recent[0]?.isCalling === true) await read($, blink)
     const now = await $.clock.now().catch(() => Date.now())
-    const nest = e.props.rowIds.length > 1 ? nestOf(e.props.id, await $.agent.list().catch(() => [])) : { depth: 0, below: 0 }
     const columns = e.props.columns ?? Math.max(0, (e.viewport?.columns ?? 80) - 4)
-    return agentRowTree($.ui.resolve(e), rowParts(t, e.props, a, { now, columns, indent: nest.depth * 2, below: nest.below }))
+    return next({ ...e, props: { ...e.props, label: rowLabel(t, e.props, a, { now, columns }) } })
   }).catch(($, e, next) => next(e))
 
   // The pane's one render hook. On the terminal: the open handoff cards, then the Prompt section (the

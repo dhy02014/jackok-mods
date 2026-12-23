@@ -10,8 +10,7 @@ export const EN = {
   stripShown: 'Tasks under the prompt shown.',
   agentRowsNative: 'Subagent rows back to Claude Code’s own.',
   agentRowsShown: 'Subagent details shown under the prompt.',
-  // What a subagent's row says in place of a call, and its count of calls.
-  agentStates: { starting: 'starting', waiting: 'waiting', idle: 'idle', done: 'done', failed: 'failed', stopped: 'stopped' },
+  // A subagent row's count of its tool calls.
   agentCalls: (n: number) => `${n} ${n === 1 ? 'call' : 'calls'}`,
   paneWaits: (reason: string) => `Pane waits: ${reason}`,
   title: 'Manage',
