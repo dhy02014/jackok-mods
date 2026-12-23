@@ -1,6 +1,7 @@
 import type { PaneAgent, PaneOwnerRun, PaneTask } from '../types'
 import { runOf, short, tilde } from './agents'
 import { slashed } from './platform'
+import { wrapCells } from './select'
 import { cells, headFit, tailFit, type Strings } from './strings'
 import { type Draw } from './tasks'
 
@@ -68,14 +69,7 @@ export const dirLabel = (path: string) => {
   return rest.slice(-2).join('/')
 }
 
-// The directory as the head row has room for: cut from its start, so the name, model and
-// effort before it give way only once it is gone.
-const dirFit = (t: Strings, a: PaneAgent, headCells: number, columns: number) => {
-  const label = a.dir !== undefined ? dirLabel(a.dir) : a.isWorktree === true ? t.worktree : undefined
-  const room = columns - headCells - 2
-  if (label === undefined || room < 2) return undefined
-  return tailFit(label, room)
-}
+const dirOf = (t: Strings, a: PaneAgent) => (a.dir !== undefined ? dirLabel(a.dir) : a.isWorktree === true ? t.worktree : undefined)
 
 // What the engine counts of an agent it lists: the tokens used, and the model's context window.
 export type AgentUse = { tokens: number; window?: number }
@@ -114,16 +108,19 @@ const viewedRow = ({ Box, Button }: Draw, t: Strings, line: JSX.Element, live: A
   </Box>
 )
 
-// What a running agent was asked and for how long it has run, with its tokens: `Fix the parser · 1m12s · 45.2K 23%`, the figures kept
-// whole and the description cut to the room left. A task line above that says the same (`title`: an
-// unmarked dispatch's own task) leaves the figures alone.
-const aboutLine = (a: PaneAgent, live: AgentsLive, id: string, room: number, title?: string) => {
+// What a running agent was asked, for how long it has run and its tokens, in rows of at most `room`
+// cells: `Fix the parser · 1m12s · 45.2K 23%`, the description wrapped whole and the figures on a row
+// of their own when its last row has no room for them. A task line above that shows the same whole
+// (`title`: an unmarked dispatch's own task) leaves the figures alone.
+const aboutLines = (a: PaneAgent, live: AgentsLive, id: string, room: number, title?: string) => {
   const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
-  const time = [elapsed(live.now - a.startedAt), tokensLabel(live.uses[id])].filter(s => s !== undefined).join(' · ')
+  const figures = [elapsed(live.now - a.startedAt), tokensLabel(live.uses[id])].filter(s => s !== undefined).join(' · ')
   const what = flat(a.description)
-  const left = room - cells(time) - 3
-  if (what === '' || (title !== undefined && what === flat(title)) || left < 2) return time
-  return `${headFit(what, left)} · ${time}`
+  const lines = title !== undefined && what === flat(title) ? [] : wrapCells(what, room)
+  const last = lines.at(-1)
+  if (last === undefined) return [figures]
+  const joined = `${last} · ${figures}`
+  return cells(joined) <= room ? [...lines.slice(0, -1), joined] : [...lines, figures]
 }
 
 // One running agent: who and where, what it is for and for how long, the call it is on; drawn under
@@ -135,19 +132,29 @@ export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, col
   const isViewed = live.viewed === id
   const room = isViewed ? columns - cells(t.viewBack) - 1 : columns
   const model = a.model !== '' ? modelLabel(a.model) : undefined
-  const run = (model !== undefined ? cells(model) + 1 : 0) + (a.effort !== undefined ? cells(a.effort) + 1 : 0)
-  // Cut here: a Button does not cut what it holds.
-  const type = headFit(a.type, Math.max(4, room - 2 - run))
-  const dir = dirFit(t, a, 2 + cells(type) + run, room)
+  const run = `${model ?? ''}${a.effort !== undefined ? `${model !== undefined ? ':' : ''}${a.effort}` : ''}`
+  const dir = dirOf(t, a)
+  // The type, the model and effort, then the directory: each goes on to a row of its own, two cells
+  // in, when the row before it has no room. Only a part longer than a whole row is cut.
+  const type = headFit(a.type, Math.max(1, room - 2))
+  const typeCells = 2 + cells(type)
+  const isRunBelow = run !== '' && typeCells + 1 + cells(run) > room
+  const before = run === '' ? typeCells : isRunBelow ? 2 + cells(run) : typeCells + 1 + cells(run)
+  const isDirBelow = dir !== undefined && before + 2 + cells(dir) > (isRunBelow ? columns : room)
+  const runPart = [
+    model !== undefined && <Text key="model" color="cyan">{model}</Text>,
+    a.effort !== undefined && <Text key="effort" dimColor>{model !== undefined ? ':' : ''}{a.effort}</Text>,
+  ]
+  const dirPart = dir !== undefined && !isDirBelow && <Text color="blue">  {dir}</Text>
   const line = (
     <Text wrap="truncate-end">
       <Text color={isViewed ? 'cyan' : 'yellow'}>{isViewed ? '▶ ' : '◐ '}</Text>
       <Text weight="bold" color="magenta">
         {type}
       </Text>
-      {model !== undefined && <Text color="cyan"> {model}</Text>}
-      {a.effort !== undefined && <Text dimColor>{model !== undefined ? ':' : ' '}{a.effort}</Text>}
-      {dir !== undefined && <Text color="blue">  {dir}</Text>}
+      {run !== '' && !isRunBelow && ' '}
+      {!isRunBelow && runPart}
+      {!isRunBelow && dirPart}
     </Text>
   )
   const onView = live.uses[id] === undefined ? undefined : live.onView
@@ -162,10 +169,25 @@ export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, col
           {line}
         </Button>
       )}
-      <Text key={`about:${id}`} wrap="truncate-end" dimColor>
-        {'  '}
-        {aboutLine(a, live, id, columns - 2, title)}
-      </Text>
+      {isRunBelow && (
+        <Text key={`run:${id}`} wrap="truncate-end">
+          {'  '}
+          {runPart}
+          {dirPart}
+        </Text>
+      )}
+      {isDirBelow && (
+        <Text key={`dir:${id}`} wrap="truncate-end" color="blue">
+          {'  '}
+          {tailFit(dir, columns - 2)}
+        </Text>
+      )}
+      {aboutLines(a, live, id, columns - 2, title).map((row, i) => (
+        <Text key={`about:${id}:${i}`} wrap="truncate-end" dimColor>
+          {'  '}
+          {row}
+        </Text>
+      ))}
       {/* The call it is on: yellow while in flight, dim once it returned and the agent thinks. */}
       {a.recent.map(c => (
         <Text key={`call:${id}:${c.seq}`} wrap="truncate-end">
@@ -205,7 +227,7 @@ export const ownerTree = (
   a: PaneAgent | undefined,
   columns: number,
   live: AgentsLive,
-  title: string,
+  title: string | undefined,
   frozen?: PaneOwnerRun,
 ) => {
   const { Box } = draw
@@ -238,13 +260,16 @@ export const taskAgentsTree = (
   live: AgentsLive,
   owners: ReadonlySet<string> = new Set(),
 ) => {
+  // The task line is cut at the pane's edge: an agent repeats what it says only when that cuts it.
+  const subject = task.subject.replace(/\s+/g, ' ')
+  const title = cells(`◐ #${task.id} ${subject}`) <= columns ? subject : undefined
   const owner =
     task.owner === undefined
       ? []
-      : [ownerTree(draw, t, task.owner, all[task.owner], columns, live, task.subject, task.status === 'completed' ? task.ownerRun : undefined)]
+      : [ownerTree(draw, t, task.owner, all[task.owner], columns, live, title, task.status === 'completed' ? task.ownerRun : undefined)]
   const others = Object.entries(all)
     .filter(([id, a]) => a.taskId === task.id && id !== task.owner && !owners.has(id))
-    .map(([id, a]) => ownerTree(draw, t, id, a, columns, live, task.subject))
+    .map(([id, a]) => ownerTree(draw, t, id, a, columns, live, title))
   const rows = [...owner, ...others]
   if (rows.length === 0) return undefined
   const { Box } = draw

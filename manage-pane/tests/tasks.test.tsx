@@ -174,9 +174,10 @@ test('with the language set to Korean, the pane still reads in English and shows
   expect(await ui.find({ type: 'Text', text: ' (blocked by #3)' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '◐ isolated Sonnet 5.5  worktree' })).toBeDefined()
   await ui.unmount()
-  // 30 columns leave the label 5 cells: `…` and the last four letters. The Hangul cut is in the `cells`/`tailFit` test.
+  // 30 columns leave the label no room: it goes on to the next row.
   ui = await mountRows($, 30, 30)
-  expect(await ui.find({ type: 'Text', text: '◐ isolated Sonnet 5.5  …tree' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '◐ isolated Sonnet 5.5' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '  worktree' })).toBeDefined()
 })
 
 test('the pane is drawn whole: no box is sized to the rows, so a long list scrolls', async ($, on) => {

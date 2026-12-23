@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { START, CREATE, UPDATE, LIST, mountPane, said, agentStub, mountRows, done, spawn, step, listOf } from './helpers'
+import { paneRows } from './cardFixture'
 import { tokensLabel } from '../hooks/agentsTree'
 import { cells } from '../hooks/strings'
 
@@ -16,8 +17,9 @@ test('a running agent shows under its task: what it is for, for how long, and th
   const ui = await mountPane($)
   expect(await ui.find({ type: 'Text', text: 'Some task' })).toBeDefined()
   expect(await ui.find({ key: 'pane-owned:a1' })).toBeDefined()
-  // Two cells in under its task, the directory gives way from its start.
-  expect(await ui.find({ type: 'Text', text: '◐ explorer Sonnet 5.5:medium  …ktrees/fix-parser' })).toBeDefined()
+  // Two cells in under its task, the directory has no room and goes on to a row of its own.
+  expect(await ui.find({ type: 'Text', text: '◐ explorer Sonnet 5.5:medium' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '  worktrees/fix-parser' })).toBeDefined()
   // What it was asked and its running clock, in one dim row.
   expect((await ui.find({ type: 'Text', text: '  Fix the parser · 1m12s' }))?.props.dimColor).toBe(true)
   expect(await ui.find({ type: 'Text', text: /calls/ })).toBeUndefined()
@@ -37,15 +39,15 @@ test('an agent under the task made from its own description shows its clock alon
   expect(await ui.find({ type: 'Text', text: '  5s' })).toBeDefined()
 })
 
-test('a long description is cut in cells at the 44-column dock and the clock stays whole', async ($, on) => {
+test('a long description wraps in cells at the 44-column dock, none of it lost', async ($, on) => {
   const clock = agentStub(on)
   await $.session.start(START)
   await spawn($, `#9 ${'로그 파서 호출 흐름 '.repeat(6)}`)
   await clock.advance(72_000)
   const ui = await mountRows($, 40, 44)
-  const about = (await ui.findAll({ type: 'Text', text: /… · 1m12s$/ })).map(t => String(t.text))
-  expect(about).toHaveLength(1)
-  expect(cells(about[0]!)).toBeLessThanOrEqual(44)
+  const about = (await paneRows(ui)).filter(r => /로그|파서|호출|흐름|1m12s/.test(r))
+  expect(about.join(' ').replace(/\s+/g, ' ').trim()).toBe(`${'로그 파서 호출 흐름 '.repeat(6).trim()} 1m12s`)
+  for (const r of about) expect(cells(r)).toBeLessThanOrEqual(44)
 })
 
 test('the clock of an agent no task holds ticks while it runs', async ($, on) => {
@@ -194,7 +196,7 @@ test('an owned agent whose turn ended is one dim line under its task, and its ta
   expect(await ui.find({ type: 'Text', text: '✓ explorer Does the owned work' })).toBeUndefined()
 })
 
-test('an agent’s directory follows its effort: the last two segments, cut before the name is', async ($, on) => {
+test('an agent’s directory follows its effort: the last two segments, on a row of its own when there is no room', async ($, on) => {
   agentStub(on)
   on('tool.call', { tool: 'Agent' }, () => ({ result: { status: 'async_launched', agentId: 'a4', description: 'Call', prompt: 'p', outputFile: '/o' } }) as never)
   const heads = async (ui: { findAll: (q: { type: 'Text'; text: RegExp }) => Promise<{ text: string }[]> }) =>
@@ -213,10 +215,10 @@ test('an agent’s directory follows its effort: the last two segments, cut befo
   ui = await mountPane($)
   expect(await heads(ui)).toContain('◐ checker Sonnet 5.5:high  c/dddddddddddd')
   await ui.unmount()
-  // Under its task the block is 2 cells in: 42 columns leave the directory 13 cells, cut
-  // from its start; 30 leave it none.
+  // Under its task the block is 2 cells in: at 42 columns the directory goes to the next row.
   ui = await mountRows($, 30, 42)
-  expect(await heads(ui)).toContain('◐ checker Sonnet 5.5:high  …dddddddddddd')
+  expect(await heads(ui)).toContain('◐ checker Sonnet 5.5:high')
+  expect(await ui.find({ type: 'Text', text: '  c/dddddddddddd' })).toBeDefined()
   await ui.unmount()
   ui = await mountRows($, 30, 30)
   expect(await heads(ui)).toContain('◐ checker Sonnet 5.5:high')
@@ -299,18 +301,17 @@ test('tokens read short with their share of the context window; none before the 
   expect([tokensLabel(undefined), tokensLabel({ tokens: 0, window: 200_000 })]).toEqual([undefined, undefined])
 })
 
-test('a running agent’s tokens follow its clock and stay whole when the description is cut at 44 columns', async ($, on) => {
+test('a running agent’s tokens follow its clock, on a row of their own when the description leaves no room', async ($, on) => {
   const listed = [{ id: 'a1', tokenCount: 0, contextWindowSize: 200_000 }]
   const clock = agentStub(on, {}, { listed })
   await $.session.start(START)
-  await spawn($, `#9 ${'로그 파서 호출 흐름 '.repeat(6)}`)
+  await spawn($, '#9 로그 파서의 호출 흐름을 끝까지 추적')
   const ui = await mountRows($, 40, 44)
-  expect(await ui.find({ type: 'Text', text: /… · 0s$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '  로그 파서의 호출 흐름을 끝까지 추적 · 0s' })).toBeDefined()
   listed[0]!.tokenCount = 45_230
   await clock.advance(72_000)
-  const about = (await ui.findAll({ type: 'Text', text: /… · 1m12s · 45\.2K 23%$/ })).map(t => String(t.text))
-  expect(about).toHaveLength(1)
-  expect(cells(about[0]!)).toBeLessThanOrEqual(44)
+  expect(await ui.find({ type: 'Text', text: '  로그 파서의 호출 흐름을 끝까지 추적' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '  1m12s · 45.2K 23%' })).toBeDefined()
 })
 
 test('pressing a listed agent shows its conversation; one the engine does not list is no button', async ($, on) => {
@@ -358,4 +359,36 @@ test('a refused switch says why', async ($, on) => {
   const ui = await mountPane($)
   await ui.press({ key: 'view-agent:a1' })
   expect(out.toasts!.map(t => t.text)).toEqual(['Could not show that conversation (no agent holds the id)'])
+})
+
+test('at 44 columns every part of an agent’s block goes on to the next row instead of being cut', async ($, on) => {
+  const listed = [{ id: 'a1', tokenCount: 45_230, contextWindowSize: 200_000 }, { id: 'a2', tokenCount: 950 }]
+  const clock = agentStub(on, {}, { listed })
+  await $.session.start(START)
+  // Its task's line cuts the description, so the agent says it whole.
+  await $.agent.spawn({ prompt: 'p', subagentType: 'implementer', description: '결제 모듈의 로그 파서 호출 흐름을 추적하고 정리', cwd: '/repo/worktrees/fix-parser' } as never)
+  await $.agent.spawn({ prompt: 'p', subagentType: 'a-very-long-plugin:subagent-type', description: '#9 Look' } as never)
+  await step($, 'a1', 'medium')
+  await step($, 'a2', 'medium')
+  await clock.advance(72_000)
+  const drawn = async (agentId?: string) => {
+    const ui = await mountRows($, 40, 44, agentId === undefined ? {} : { agentId })
+    const rows = await paneRows(ui)
+    await ui.unmount()
+    for (const r of rows.slice(3, 13)) expect(cells(r)).toBeLessThanOrEqual(44)
+    return rows.slice(3, 13)
+  }
+  expect(await drawn()).toEqual([
+    '  ◐ implementer Sonnet 5.5:medium',
+    '    worktrees/fix-parser',
+    '    결제 모듈의 로그 파서 호출 흐름을',
+    '    추적하고 정리 · 1m12s · 45.2K 23%',
+    '',
+    'Other',
+    '◐ a-very-long-plugin:subagent-type',
+    '  Sonnet 5.5:medium  ~/proj',
+    '  Look · 1m12s · 950',
+    '',
+  ])
+  expect((await drawn('a1'))[0]).toBe('  ▶ implementer Sonnet 5.5:medium     [back]')
 })
