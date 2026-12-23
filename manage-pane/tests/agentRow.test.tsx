@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { PaneAgent } from '../types'
 import { costLabel, type RowAgent, rowLabel } from '../hooks/agentRow'
 import { cells, EN } from '../hooks/strings'
+import { returned } from '../hooks/agents'
 import { agentStub, type Fire, spawn, START } from './helpers'
 
 const X: RowAgent = {
@@ -26,11 +27,13 @@ const A: PaneAgent = {
   calls: 32,
   recent: [{ seq: 32, tool: 'Read', target: 'pane.tsx', isCalling: true, startedAt: 126_000 }],
 }
+// The label with its shared-out gaps closed up again.
+const tight = (s: string) => s.replace(/ {2,}/g, ' ')
 const label = (columns: number, x: Partial<RowAgent> = {}, a: Partial<PaneAgent> | null = {}) => rowLabel(EN, { ...X, ...x }, a === null ? undefined : { ...A, ...a }, { now: 134_000, columns })
 
 test('the row’s own words come first, then what the row lacks, the call last; a narrower row leaves out the cost, the calls, the model, the context', () => {
   const call = '▸ Read pane.tsx 8s'
-  expect(label(160)).toBe(`#3 Review the parser · Opus 5.6:high · ctx 23% · 32 calls · $0.41 · ${call}`)
+  expect(tight(label(160))).toBe(`#3 Review the parser · Opus 5.6:high · ctx 23% · 32 calls · $0.41 · ${call}`)
   const has = (columns: number) => ['Opus', 'ctx', 'calls', '$', '▸'].filter(s => label(columns).includes(s)).join(' ')
   const widest = (want: string) => Array.from({ length: 200 }, (_, i) => 200 - i).find(c => has(c) === want)
   const steps = ['Opus ctx calls $ ▸', 'Opus ctx calls ▸', 'Opus ctx ▸', 'ctx ▸', '▸', ''].map(widest)
@@ -53,10 +56,10 @@ test('whatever is said, the words leave the name, the clock and the tokens their
 })
 
 test('each part shows only where it is known; an agent that no longer runs keeps the words it came with', () => {
-  expect(label(160, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] })).toMatch(/ · · Read pane\.tsx$/)
-  expect(label(160, {}, { calls: 1, recent: [] })).toBe('#3 Review the parser · Opus 5.6:high · ctx 23% · 1 call · $0.41')
+  expect(label(160, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] })).toMatch(/ · +✓ Read pane\.tsx$/)
+  expect(tight(label(160, {}, { calls: 1, recent: [] }))).toBe('#3 Review the parser · Opus 5.6:high · ctx 23% · 1 call · $0.41')
   expect(label(160, { contextWindowSize: undefined, cost: undefined, model: undefined, effort: undefined }, null)).toBe('Review the parser')
-  expect(label(160, { label: '#3 Review' })).toMatch(/^#3 Review · /)
+  expect(label(160, { label: '#3 Review' })).toMatch(/^#3 Review +· /)
   for (const status of ['waiting', 'idle', 'completed', 'failed', 'killed']) expect(label(160, { status })).toBe('Review the parser')
   expect([undefined, { usd: 0 }, { usd: 0.004 }, { usd: 1.5 }, { usd: 250 }, { usd: 2, hasUnknownPrice: true as const }].map(costLabel)).toEqual(['', '', '<$.01', '$1.50', '$250', '~$2.00'])
 })
@@ -74,7 +77,8 @@ test('Claude Code draws the row, handed only other words; other surfaces, a row 
     const ui = await $.ui.mount({ plugin: 'manage-pane', surface, component: 'AgentRow', requestId: 'a1', props } as never)
     expect(await ui.find({ type: 'Text', text: 'engine row' })).toBeDefined()
     await ui.unmount()
-    return seen.at(-1)!
+    const last = seen.at(-1)!
+    return { ...last, label: tight(last.label) }
   }
   await $.session.start(START)
   await spawn($, 'Look around')
@@ -87,4 +91,27 @@ test('Claude Code draws the row, handed only other words; other surfaces, a row 
   expect((await asked($)).label).toBe(own)
   expect(await $.command.run({ command: 'pane', args: 'agents' } as never)).toMatchObject({ text: 'Subagent details shown under the prompt.' })
   expect((await asked($)).label).toMatch(/^#1 /)
+})
+
+test('the cells left over are shared evenly between the parts, and a call that ticks or changes moves none before it', () => {
+  const gaps = (s: string) => [...s.matchAll(/ +· +/g)].map(m => m[0].length)
+  for (const columns of [130, 160, 200, 240]) {
+    const g = gaps(label(columns))
+    expect(new Set(g).size).toBe(1)
+    // The last share stands before the row's own figures, but for a call shorter than its room.
+    const end = columns - 'reviewer'.length - 28 - cells(label(columns)) - (28 - cells('▸ Read pane.tsx 8s'))
+    if (g.length === 5) expect(Math.abs(end - (g[0]! - 3))).toBeLessThan(6)
+    const before = (a: Partial<PaneAgent>) => label(columns, {}, a).split(/[▸✓]/)[0]
+    const last = A.recent[0]!
+    expect(before({ recent: [{ ...last, tool: 'Bash', target: 'x'.repeat(90), startedAt: 0 }] })).toBe(before({}))
+    expect(before({ recent: [{ ...last, isCalling: false }] })).toBe(before({}))
+  }
+  expect(gaps(label(240))[0]!).toBeGreaterThan(gaps(label(160))[0]!)
+})
+
+test('returned: a call still out takes the place of one that returned beside it; the last one stays', () => {
+  const c = (seq: number, isCalling = true) => ({ seq, tool: 'Read', target: String(seq), isCalling })
+  expect(returned([c(2), c(1)], 2)).toEqual([c(1)])
+  expect(returned([c(2), c(1)], 1)).toEqual([c(2)])
+  expect(returned([c(2)], 2)).toEqual([c(2, false)])
 })

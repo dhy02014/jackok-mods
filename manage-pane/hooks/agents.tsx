@@ -6,8 +6,14 @@ import { isWindowsPath, slashed } from './platform'
 // lookup are in ./register.tsx.
 
 const AGENTS_KEPT = 30
-// Calls kept per agent: only the current one is shown, so one is all the pane needs.
-export const RECENT_KEPT = 1
+// Calls kept per agent: those still out, newest first, or the last one that returned. The first is shown.
+export const RECENT_KEPT = 8
+
+// The calls kept once `seq` returned: a call made beside it and still out takes its place.
+export const returned = (recent: PaneAgent['recent'], seq: number): PaneAgent['recent'] => {
+  const out = recent.filter(c => c.isCalling && c.seq !== seq)
+  return out.length > 0 ? out : recent.filter(c => c.seq === seq).map(c => ({ ...c, isCalling: false }))
+}
 const TARGET_MAX = 200
 
 export const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)

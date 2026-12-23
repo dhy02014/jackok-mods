@@ -6,7 +6,7 @@ import { cardCall, cardFailure, cardListCall, cardPointers, cardRowLines, checkC
 import { cardToolsFor } from './cardSpec'
 import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView'
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
-import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
+import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, returned, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
 import { rowLabel } from './agentRow'
 import { type AgentUse, usesOf } from './agentsTree'
@@ -839,7 +839,7 @@ export const register: Register = (on, options) => {
         const a = prev.isRunning ? prev : restart(prev, now)
         seq = a.calls + 1
         const call: PaneCall = { seq, tool: String(e.tool), target: targetOf(e as Record<string, unknown>), isCalling: true, startedAt: now }
-        return { ...a, calls: seq, recent: [call, ...a.recent].slice(0, RECENT_KEPT) }
+        return { ...a, calls: seq, recent: [call, ...a.recent.filter(c => c.isCalling)].slice(0, RECENT_KEPT) }
       }),
     )
     if (isResumed) {
@@ -848,13 +848,11 @@ export const register: Register = (on, options) => {
     }
     const callId = e.tool_use_id
     if (callId !== undefined) callAgent.set(callId, agentId)
-    const ran = await next(e).finally(() => {
+    // A call that throws has returned too: left out, it would be shown running for good.
+    return await next(e).finally(async () => {
       if (callId !== undefined) callAgent.delete(callId)
+      await update($, agents, all => touch(all, agentId, a => (a.recent.some(c => c.seq === seq) ? { ...a, recent: returned(a.recent, seq) } : a))).catch(ignore)
     })
-    await update($, agents, all =>
-      touch(all, agentId, a => ({ ...a, recent: a.recent.map(c => (c.seq === seq ? { ...c, isCalling: false } : c)) })),
-    )
-    return ran
   })
 
   // Each run that ends or is stopped reports here before its parent hears of it, foreground or

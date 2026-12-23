@@ -71,7 +71,7 @@ export type PaneAgent = {
   endedAt?: number
   /** Calls made so far. */
   calls: number
-  /** The last few calls, newest first. */
+  /** The calls still out, newest first, or the last one that returned. */
   recent: PaneCall[]
 }
 

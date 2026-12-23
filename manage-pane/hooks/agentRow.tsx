@@ -21,16 +21,17 @@ export type RowAgent = {
   cost?: { usd: number; hasUnknownPrice?: true }
 }
 
-const SEP = ' · '
+// The least room between two parts, a dot in its middle.
+const GAP_MIN = 3
 // Cells kept for the clock and the tokens Claude Code draws at the row's right end, for the gap after
 // the name, and for a nested row's connector and its count of agents: the row says none of their widths.
 const NATIVE_RIGHT = 26
 const NAME_GAP = 2
 const NESTED = 8
-// The least of its own words a row keeps, and the least and most of a call.
+// The least of its own words a row keeps, and the least and most room set aside for a call.
 const WORDS_MIN = 22
 const CALL_MIN = 16
-const CALL_MAX = 48
+const CALL_ROOM = 28
 
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
@@ -41,26 +42,29 @@ export const costLabel = (cost: RowAgent['cost']) => {
   return cost.usd < 0.01 ? `${about}<$.01` : `${about}$${cost.usd < 100 ? cost.usd.toFixed(2) : Math.round(cost.usd)}`
 }
 
-// `▸ Read pane.tsx 8s` while a call is out, `· Read pane.tsx` once it returned; the time is never cut.
+// `▸ Read pane.tsx 8s` while a call is out, `✓ Read pane.tsx` once it returned; the time is never cut.
 const callText = (a: PaneAgent | undefined, now: number, room: number) => {
   const c = a?.recent[0]
-  if (c === undefined || room < CALL_MIN) return ''
+  if (c === undefined) return ''
   const time = c.isCalling && c.startedAt !== undefined ? ` ${elapsed(now - c.startedAt)}` : ''
-  return `${headFit(`${c.isCalling ? '▸' : '·'} ${flat(`${toolLabel(c.tool)} ${c.target}`)}`, Math.min(room, CALL_MAX) - cells(time))}${time}`
+  return `${headFit(`${c.isCalling ? '▸' : '✓'} ${flat(`${toolLabel(c.tool)} ${c.target}`)}`, room - cells(time))}${time}`
 }
 
+const gapText = (n: number) => `${' '.repeat(Math.floor((n - 1) / 2))}·${' '.repeat(Math.ceil((n - 1) / 2))}`
+
 // The row's words: `#3 Fix the parser · Opus 5.6:high · ctx 23% · 32 calls · $0.41 · ▸ Read pane.tsx 8s`
-// in what a row `columns` wide leaves beside its name and figures. Too narrow for all of it, it leaves
-// out the cost, the calls, the model and the context share, in that order, then cuts its own words and
-// the call. The words as they came where there is no room to add any, or once the agent no longer runs.
+// in what a row `columns` wide leaves beside its name and figures, the cells left over shared out evenly
+// between the parts and before the row's own figures. The shares count a call at a set width, so one
+// that comes, goes or ticks moves nothing. Too narrow for all of it, the row leaves out the cost, the
+// calls, the model and the context share, in that order, then cuts its own words and the call. The
+// words as they came where there is no room to add any, or once the agent no longer runs.
 export const rowLabel = (t: Strings, x: RowAgent, a: PaneAgent | undefined, o: { now: number; columns: number }) => {
   if (x.status !== 'running') return x.label
   const own = flat(x.label)
   const words = a?.taskId !== undefined && !own.startsWith('#') ? `#${a.taskId} ${own}` : own
   const room = o.columns - cells(x.name ?? x.type) - NAME_GAP - NATIVE_RIGHT - (x.parentId === undefined ? 0 : NESTED)
-  const call = callText(a, o.now, CALL_MAX)
-  const callMin = call === '' ? 0 : cells(SEP) + CALL_MIN
-  let left = room - Math.min(cells(words), WORDS_MIN) - callMin
+  const hasCall = a?.recent[0] !== undefined
+  let left = room - Math.min(cells(words), WORDS_MIN) - (hasCall ? GAP_MIN + CALL_MIN : 0)
   if (left < 0) return words
   const model = x.model ?? a?.model ?? ''
   const effort = a?.effort ?? x.effort
@@ -74,14 +78,17 @@ export const rowLabel = (t: Strings, x: RowAgent, a: PaneAgent | undefined, o: {
   const kept = new Set<keyof typeof facts>()
   for (const id of ['context', 'model', 'calls', 'cost'] as const) {
     if (facts[id] === '') continue
-    const w = cells(SEP) + cells(facts[id])
+    const w = GAP_MIN + cells(facts[id])
     if (w > left) break
     kept.add(id)
     left -= w
   }
   const said = headFit(words, Math.min(cells(words), WORDS_MIN) + left)
-  const used = cells(said) + [...kept].reduce((n, id) => n + cells(SEP) + cells(facts[id]), 0)
-  return [said, ...(['model', 'context', 'calls', 'cost'] as const).filter(id => kept.has(id)).map(id => facts[id]), callText(a, o.now, room - used - cells(SEP))]
-    .filter(s => s !== '')
-    .join(SEP)
+  left -= cells(said) - Math.min(cells(words), WORDS_MIN)
+  const callRoom = hasCall ? CALL_MIN + Math.min(left, CALL_ROOM - CALL_MIN) : 0
+  left -= Math.max(0, callRoom - CALL_MIN)
+  const parts = [said, ...(['model', 'context', 'calls', 'cost'] as const).filter(id => kept.has(id)).map(id => facts[id])]
+  // One share after each part, the last one before the row's own figures: a long call runs on into it.
+  const extra = Math.floor(left / (parts.length + (hasCall ? 1 : 0)))
+  return [...parts, ...(hasCall ? [callText(a, o.now, callRoom + Math.max(0, extra - GAP_MIN))] : [])].join(gapText(GAP_MIN + extra))
 }

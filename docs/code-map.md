@@ -28,27 +28,28 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | symbol | file | owning doc section | role |
 |---|---|---|---|
 | `RECENT_KEPT` | manage-pane/hooks/agents.tsx:10 | — | agent history retention limit |
-| `short` | manage-pane/hooks/agents.tsx:13 | — | string truncation with ellipsis |
-| `tilde` | manage-pane/hooks/agents.tsx:16 | — | home-directory path shortener |
-| `targetOf` | manage-pane/hooks/agents.tsx:19 | — | agent target extraction |
-| `runOf` | manage-pane/hooks/agents.tsx:30 | — | owner run record builder |
-| `restart` | manage-pane/hooks/agents.tsx:38 | — | agent restart state transition |
-| `frontmatterIn` | manage-pane/hooks/agents.tsx:44 | — | agent frontmatter key reader |
-| `ended` | manage-pane/hooks/agents.tsx:50 | — | ended agent run transition |
-| `keepLast` | manage-pane/hooks/agents.tsx:52 | — | agent map retention trimmer |
-| `touch` | manage-pane/hooks/agents.tsx:54 | — | agent map single-entry updater |
-| `taskMarkOf` | manage-pane/hooks/agents.tsx:62 | README.md § manage-pane | task id marker parser |
-| `busyOwner` | manage-pane/hooks/agents.tsx:68 | README.md § manage-pane | busy task owner lookup |
-| `agentTask` | manage-pane/hooks/agents.tsx:72 | — | agent-to-task lookup |
-| `isLiveRun` | manage-pane/hooks/agents.tsx:79 | — | agent run liveness check |
-| `tasksDone` | manage-pane/hooks/agents.tsx:85 | — | agent completed-tasks check |
-| `newAgent` | manage-pane/hooks/agents.tsx:98 | — | new agent record builder |
+| `returned` | manage-pane/hooks/agents.tsx:13 | README.md § manage-pane | calls kept once one returned |
+| `short` | manage-pane/hooks/agents.tsx:19 | — | string truncation with ellipsis |
+| `tilde` | manage-pane/hooks/agents.tsx:22 | — | home-directory path shortener |
+| `targetOf` | manage-pane/hooks/agents.tsx:25 | — | agent target extraction |
+| `runOf` | manage-pane/hooks/agents.tsx:36 | — | owner run record builder |
+| `restart` | manage-pane/hooks/agents.tsx:44 | — | agent restart state transition |
+| `frontmatterIn` | manage-pane/hooks/agents.tsx:50 | — | agent frontmatter key reader |
+| `ended` | manage-pane/hooks/agents.tsx:56 | — | ended agent run transition |
+| `keepLast` | manage-pane/hooks/agents.tsx:58 | — | agent map retention trimmer |
+| `touch` | manage-pane/hooks/agents.tsx:60 | — | agent map single-entry updater |
+| `taskMarkOf` | manage-pane/hooks/agents.tsx:68 | README.md § manage-pane | task id marker parser |
+| `busyOwner` | manage-pane/hooks/agents.tsx:74 | README.md § manage-pane | busy task owner lookup |
+| `agentTask` | manage-pane/hooks/agents.tsx:78 | — | agent-to-task lookup |
+| `isLiveRun` | manage-pane/hooks/agents.tsx:85 | — | agent run liveness check |
+| `tasksDone` | manage-pane/hooks/agents.tsx:91 | — | agent completed-tasks check |
+| `newAgent` | manage-pane/hooks/agents.tsx:104 | — | new agent record builder |
 | `toolLabel` | manage-pane/hooks/agentsTree.tsx:11 | — | tool name as a row shows it |
 | `modelLabel` | manage-pane/hooks/agentsTree.tsx:29 | — | model id as a row shows it |
 | `elapsed` | manage-pane/hooks/agentsTree.tsx:43 | — | duration label |
 | `RowAgent` | manage-pane/hooks/agentRow.tsx:11 | — | what the engine says of a row's agent |
-| `costLabel` | manage-pane/hooks/agentRow.tsx:38 | README.md § manage-pane | estimated cost label |
-| `rowLabel` | manage-pane/hooks/agentRow.tsx:56 | README.md § manage-pane | words of a subagent's row |
+| `costLabel` | manage-pane/hooks/agentRow.tsx:39 | README.md § manage-pane | estimated cost label |
+| `rowLabel` | manage-pane/hooks/agentRow.tsx:61 | README.md § manage-pane | words of a subagent's row |
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
 | `AgentUse` | manage-pane/hooks/agentsTree.tsx:74 | — | engine token count type |
 | `AgentsLive` | manage-pane/hooks/agentsTree.tsx:78 | — | agents draw context type |

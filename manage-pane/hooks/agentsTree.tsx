@@ -199,7 +199,7 @@ export const agentBlock = (draw: Draw, t: Strings, id: string, a: PaneAgent, col
         </Text>
       ))}
       {/* The call it is on: yellow while in flight, dim once it returned and the agent thinks. */}
-      {a.recent.map(c => (
+      {a.recent.slice(0, 1).map(c => (
         <Text key={`call:${id}:${c.seq}`} wrap="truncate-end">
           <Text color={c.isCalling ? 'yellow' : 'green'} dimColor={!c.isCalling}>
             {c.isCalling ? '  ▸ ' : '  · '}
