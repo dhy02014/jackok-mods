@@ -75,7 +75,8 @@ test('each later section takes what it holds up to a quarter, or up to what the 
   }
   // Two later sections share what the first leaves free: the first is not starved.
   expect(sectionRows(30, [8, 6, 20]).map(p => p.win)).toEqual([8, 6, 12])
-  expect(sectionRows(40, [8, 20, 20])[0]!.win).toBe(7)
+  expect(sectionRows(40, [8, 20, 20])[0]!.win).toBe(8)
+  expect(sectionRows(30, [10, 14, 20])[0]!.win).toBe(10)
   // Generalised: a third section stacks under the second.
   expect(sectionRows(40, [3, 2, 30])).toEqual([{ top: 2, win: 4, ruled: false }, { top: 7, win: 2, ruled: true }, { top: 10, win: 30, ruled: true }])
 })

@@ -27,6 +27,10 @@ export const workingOf = (list: readonly PaneTask[], all: Readonly<Record<string
   return [...blocks, ...ids.filter(id => !placed.has(id)).map(id => ({ agents: [id] }))]
 }
 
+// The tasks whose number stands in a running agent's own row under the prompt.
+export const numberedTasks = (blocks: readonly WorkingBlock[], all: Readonly<Record<string, PaneAgent>>): ReadonlySet<string> =>
+  new Set(blocks.flatMap(b => (b.task !== undefined && b.agents.some(id => all[id]!.taskId === b.task!.id) ? [b.task.id] : [])))
+
 export const workingCount = (blocks: readonly WorkingBlock[]) => new Set(blocks.flatMap(b => b.agents)).size
 
 const NAME_MAX = 14
@@ -49,13 +53,14 @@ export type WorkingAbout = {
 }
 
 // `◐ #3 Fix the parser`, then a row for each agent on it: `  reviewer  ▸ Read pane.tsx 8s`. Pressing an
-// agent's row shows its conversation; pressing the one on screen (`▶`) goes back to the main one.
+// agent's row shows its conversation; pressing the one on screen (`▶`) goes back to the main one. Pressing
+// the task's row shows its first agent, then each next one, then the main conversation.
 export const workingTree = (draw: Draw, t: Strings, blocks: readonly WorkingBlock[], o: WorkingAbout, onView?: (id: string | undefined) => unknown) => {
   const { Box, Text, Button } = draw
   const nameOf = (id: string) => headFit(o.agents[id]!.type, NAME_MAX)
   const nameRoom = Math.max(0, ...blocks.flatMap(b => b.agents).map(id => cells(nameOf(id))))
-  const pressed = (key: string, id: string, row: JSX.Element) => (
-    <Button key={key} plain onPress={() => onView?.(o.viewed === id ? undefined : id)}>
+  const pressed = (key: string, to: string | undefined, row: JSX.Element) => (
+    <Button key={key} plain onPress={() => onView?.(to)}>
       {row}
     </Button>
   )
@@ -76,6 +81,7 @@ export const workingTree = (draw: Draw, t: Strings, blocks: readonly WorkingBloc
     <Box key="pane-working" flexDirection="column">
       {blocks.map(b => {
         const at = b.task?.id ?? b.agents[0]!
+        const next = b.agents[o.viewed === undefined ? 0 : b.agents.indexOf(o.viewed) + 1]
         if (o.isCompact) {
           const id = b.agents.find(x => x === o.viewed) ?? b.agents[0]!
           const more = b.agents.length > 1 ? ` +${b.agents.length - 1}` : ''
@@ -84,7 +90,7 @@ export const workingTree = (draw: Draw, t: Strings, blocks: readonly WorkingBloc
           const line = head(b, o.columns - GAP - cells(name + more))
           return pressed(
             `working-task:${at}`,
-            id,
+            next,
             <Text wrap="truncate-end">
               {line.parts}
               {' '.repeat(Math.max(0, o.columns - line.width - cells(name + more)))}
@@ -94,15 +100,15 @@ export const workingTree = (draw: Draw, t: Strings, blocks: readonly WorkingBloc
           )
         }
         return (
-          <Box key={`working-task:${at}`} flexDirection="column">
-            <Text wrap="truncate-end">{head(b, o.columns).parts}</Text>
+          <Box key={`working-block:${at}`} flexDirection="column">
+            {pressed(`working-task:${at}`, next, <Text wrap="truncate-end">{head(b, o.columns).parts}</Text>)}
             {b.agents.map(id => {
               const a = o.agents[id]!
               const name = nameOf(id)
               const call = callText(a, o.now, Math.max(1, o.columns - INDENT - nameRoom - GAP))
               return pressed(
                 `working-agent:${id}:${at}`,
-                id,
+                o.viewed === id ? undefined : id,
                 <Text wrap="truncate-end">
                   <Text color="cyan">{o.viewed === id ? '▶ ' : '  '}</Text>
                   <Text color={o.colors[a.type]} weight="bold">{name}</Text>

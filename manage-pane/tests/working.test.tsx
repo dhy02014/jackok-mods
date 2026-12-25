@@ -76,12 +76,39 @@ test('pressing an agent’s row shows its conversation; pressing the one on scre
   await spawn($, 'Survey')
   const ui = await mountDock($, 20)
   await ui.press({ key: 'working-agent:a1:1' })
-  expect(out.views).toEqual(['a1'])
+  await ui.press({ key: 'working-task:1' })
+  expect(out.views).toEqual(['a1', 'a1'])
   await ui.unmount()
   const props = { title: 'Manage', isFocused: false, bodyColumns: 44, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: { agentId: 'a1' } }
   const seen = await $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'Pane', requestId: 'manage-pane', props } as never)
   expect((await paneRows(seen as never)).join('\n')).toContain('▶ explorer')
   await seen.press({ key: 'working-agent:a1:1' })
-  expect(out.views).toEqual(['a1', undefined])
+  expect(out.views).toEqual(['a1', 'a1', undefined])
+  // A second agent on the task: the task's row goes on to it.
+  await spawn($, '#1 Survey more')
+  await seen.drawn()
+  await seen.press({ key: 'working-task:1' })
+  expect(out.views!.at(-1)).toBe('a2')
   await seen.unmount()
+})
+
+test('the call’s clock runs in the open pane', async ($, on) => {
+  const clock = agentStub(on)
+  let release = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  on('tool.call', { tool: 'Grep' }, async () => {
+    await held
+    return { result: {} } as never
+  })
+  await $.session.start(START)
+  await spawn($, 'Survey')
+  const slow = $.tool.call({ tool: 'Grep', pattern: 'needle', agentId: 'a1', tool_use_id: 'g1' } as never)
+  await clock.settle()
+  const ui = await mountDock($, 20)
+  await clock.advance(5_000)
+  await ui.drawn()
+  expect((await paneRows(ui)).join('\n')).toContain('▸ Grep needle 5s')
+  release()
+  await slow
+  await ui.unmount()
 })

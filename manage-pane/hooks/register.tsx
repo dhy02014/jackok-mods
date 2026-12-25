@@ -23,7 +23,7 @@ import { stripTree } from './taskStrip'
 import { askLine, createdLines, createLines, summary, updatedLines, updatedText, withText } from './toolrow'
 import { toolsFor } from './tools'
 import { homeOf } from './workspace'
-import { workingOf } from './working'
+import { numberedTasks, workingOf } from './working'
 
 // The session's tasks as one row under the terminal's prompt, and one pane, open at session start:
 // the open handoff cards, then the instruction files the context carried with their load
@@ -533,6 +533,12 @@ const agentDef = async ($: EngineInterface, type: string): Promise<AgentDef> => 
   return found
 }
 
+// The first agent to run opens the Working section anew, from its top.
+const topWorking = async ($: EngineInterface, id: string) => {
+  const others = Object.fromEntries(Object.entries(await read($, agents)).filter(([k]) => k !== id))
+  if (workingOf([], others).length === 0) await update($, scrollTop, cur => ({ ...cur, working: 0 }))
+}
+
 // The agents with a row, listed once for each set of rows: every running row draws at each blink.
 let rowsKey: string | undefined
 let rowsList: ReturnType<EngineInterface['agent']['list']> | undefined
@@ -542,10 +548,11 @@ const rowAgents = async ($: EngineInterface, rowIds: readonly string[]) => {
     rowsKey = key
     rowsList = $.agent.list()
   }
-  return rowsList.catch(() => {
-    rowsList = undefined
-    return []
-  })
+  const asked = rowsList
+  const list = await asked.catch(() => undefined)
+  // A list that failed or lacks a row is asked again at the next draw.
+  if ((list === undefined || rowIds.some(id => !list.some(x => x.id === id))) && rowsList === asked) rowsList = undefined
+  return list ?? []
 }
 
 // A tracked agent's model and effort as its latest request had them; written only on a change,
@@ -761,8 +768,7 @@ export const register: Register = (on, options) => {
       // worktree path is on no event while it runs, so it shows as `worktree`.
       const isWorktree = isolatedCalls.delete(e.tool_use_id) || def.isWorktree
       const fresh = { ...newAgent(e, { model, isWorktree, cwd: await $.session.cwd(), startedAt }), ...(e.workflow !== undefined ? { isWorkflow: true as const } : {}) }
-      // A first agent opens the Working section anew, from its top.
-      if (workingOf([], await read($, agents)).length === 0) await update($, scrollTop, cur => ({ ...cur, working: 0 }))
+      await topWorking($, id)
       await update($, agents, all => keepLast({ ...all, [id]: fresh }))
       await syncBlink($).catch(ignore)
       const { taskId } = taskMarkOf(e.description)
@@ -863,6 +869,7 @@ export const register: Register = (on, options) => {
       }),
     )
     if (isResumed) {
+      await topWorking($, agentId).catch(ignore)
       await syncBlink($).catch(ignore)
       await reopen($, agentId, next?.budget?.ms).catch(ignore)
     }
@@ -895,6 +902,7 @@ export const register: Register = (on, options) => {
     if (sent.isDelivered && (await read($, agents))[id]?.isRunning === false) {
       const now = await $.clock.now()
       await update($, agents, all => touch(all, id, a => (a.isRunning ? a : restart(a, now))))
+      await topWorking($, id).catch(ignore)
       await syncBlink($).catch(ignore)
       await reopen($, id, next?.budget?.ms).catch(ignore)
     }
@@ -1053,7 +1061,9 @@ export const register: Register = (on, options) => {
     // The blink is read only while a mark blinks: a read redraws the row at each tick.
     const isLit = list.some(x => x.status === 'in_progress') && (await read($, blink))
     const draw = $.ui.resolve(e)
-    const strip = stripTree(draw, t, list, isLit, e.props.columns)
+    // Claude Code's own agent rows say no task number: the subjects stay beside them.
+    const all = (await read($, isAgentRowNative)) ? {} : await read($, agents)
+    const strip = stripTree(draw, t, list, isLit, e.props.columns, numberedTasks(workingOf(list, all), all))
     if (strip === undefined) return below
     const { Box } = draw
     return (
@@ -1070,7 +1080,8 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
     if (e.surface !== 'terminal' || !interactive() || e.props.isHidden || e.props.body !== undefined || (await read($, isAgentRowNative))) return next(e)
     const a = (await read($, agents))[e.props.id]
-    if (e.props.status !== 'running') return next(e)
+    // One that waits keeps its task's number, which the task row above may show alone.
+    if (e.props.status !== 'running') return next(a?.isRunning === true ? { ...e, props: { ...e.props, label: rowWords(e.props, a) } } : e)
     // The blink moves the clocks: a read redraws the row at each tick, so only a running agent's reads it.
     if (a?.isRunning === true) await read($, blink)
     const now = await $.clock.now().catch(() => Date.now())

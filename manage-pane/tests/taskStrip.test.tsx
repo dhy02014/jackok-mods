@@ -2,15 +2,15 @@ import { expect, test } from 'claude-code/testing'
 import type { PaneTask } from '../types'
 import { cells, EN } from '../hooks/strings'
 import { stripParts } from '../hooks/taskStrip'
-import { CREATE, type Fire, START, stub, UPDATE } from './helpers'
+import { agentStub, CREATE, type Fire, spawn, START, stub, UPDATE } from './helpers'
 import { rowsOf } from './cardFixture'
 
 const task = (id: string, status: PaneTask['status'] = 'pending', subject = `T${id}`): PaneTask => ({ id, subject, description: '', status, blocks: [], blockedBy: [] })
 
 // The parts as the row reads.
-const line = (list: readonly PaneTask[], columns: number) => {
-  const p = stripParts(EN, list, columns)
-  return p === undefined ? undefined : `Task ${p.count}${p.items.map(x => `  ${x.mark} #${x.id} ${x.subject}`).join('')}${p.more > 0 ? `  +${p.more}` : ''}`
+const line = (list: readonly PaneTask[], columns: number, numbered: string[] = []) => {
+  const p = stripParts(EN, list, columns, new Set(numbered))
+  return p === undefined ? undefined : `Task ${p.count}${p.items.map(x => `  ${x.mark} #${x.id}${x.subject === '' ? '' : ` ${x.subject}`}`).join('')}${p.more > 0 ? `  +${p.more}` : ''}`
 }
 
 test('the strip reads the tasks in progress, then the pending ones; the completed are only counted', () => {
@@ -31,6 +31,13 @@ test('one long subject leaves room for the next; a lone task takes the whole row
   expect(line([task('1', 'in_progress', long), task('2')], 100)).toBe('Task 0/2  ◐ #1 Rewrite the parser so that nest…  ○ #2 T2')
   expect(line([task('1', 'in_progress', long)], 100)).toBe(`Task 0/1  ◐ #1 ${long}`)
   expect(line([task('1', 'pending', 'Two\nlines')], 100)).toBe('Task 0/1  ○ #1 Two lines')
+})
+
+test('a task an agent’s row says is its number alone, and leaves its room to the others', () => {
+  const list = [task('1', 'in_progress', 'Unfold the checklist'), task('2', 'in_progress', 'Fix the docs'), task('3', 'pending', 'Release notes for the next tag and the one after')]
+  expect(line(list, 100, ['1', '2'])).toBe('Task 0/3  ◐ #1  ◐ #2  ○ #3 Release notes for the next tag and the one after')
+  expect(line(list, 19, ['1', '2', '3'])).toBe('Task 0/3  ◐ #1  +2')
+  for (let columns = 13; columns <= 100; columns++) expect(cells(line(list, columns, ['1', '3'])!)).toBeLessThanOrEqual(columns)
 })
 
 const mountLine = ($: Fire, props: { maxRows?: number; columns?: number; text?: string } = {}) =>
@@ -64,6 +71,17 @@ test('the tasks are one row under the prompt, above the person’s own status li
   expect(await shown($, { maxRows: 2, text: 'two\nlines' })).toEqual(['own line'])
   await $.tool.call({ tool: UPDATE, updates: [{ taskId: '1', status: 'completed' }, { taskId: '2', status: 'completed' }] })
   expect(await shown($)).toEqual(['Task 2/2', 'own line'])
+})
+
+test('while an agent runs, its task is its number; beside Claude Code’s own agent rows the subject stays', async ($, on) => {
+  agentStub(on)
+  engineLine(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: CREATE, subject: 'Mine' })
+  await spawn($, 'Look around')
+  expect((await shown($))[0]).toBe('Task 0/2  ◐ #2  ○ #1 Mine')
+  await $.command.run({ command: 'pane', args: 'agents' } as never)
+  expect((await shown($))[0]).toBe('Task 0/2  ◐ #2 Look around  ○ #1 Mine')
 })
 
 test('/pane tasks hides the row whole and shows it again, leaving the pane as it was', async ($, on) => {

@@ -113,22 +113,23 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `sliceRows` | manage-pane/hooks/pane.tsx:93 | — | tree row window slicer |
 | `clampOffset` | manage-pane/hooks/pane.tsx:116 | — | scroll offset clamp |
 | `windowed` | manage-pane/hooks/pane.tsx:120 | — | windowed view wrapper |
-| `sectionRows` | manage-pane/hooks/pane.tsx:133 | README.md § manage-pane | pane section height split |
-| `rowsBelow` | manage-pane/hooks/pane.tsx:159 | — | rows below viewport counter |
-| `ruleLabel` | manage-pane/hooks/pane.tsx:165 | — | scroll rule label formatter |
-| `ruleParts` | manage-pane/hooks/pane.tsx:168 | — | scroll rule parts builder |
-| `sectionRule` | manage-pane/hooks/pane.tsx:196 | — | section rule render |
-| `ScrollTop` | manage-pane/hooks/pane.tsx:216 | — | pane scroll offsets type |
-| `RegionWindow` | manage-pane/hooks/pane.tsx:220 | — | drawn section window type |
-| `ShownWindow` | manage-pane/hooks/pane.tsx:223 | — | drawn pane windows type |
-| `regionAt` | manage-pane/hooks/pane.tsx:227 | README.md § manage-pane | scroll target section picker |
-| `paneView` | manage-pane/hooks/pane.tsx:237 | README.md § manage-pane | pane render composition |
-| `scrolledTop` | manage-pane/hooks/pane.tsx:353 | — | scroll offset update after a tick |
+| `sectionRows` | manage-pane/hooks/pane.tsx:134 | README.md § manage-pane | pane section height split |
+| `rowsBelow` | manage-pane/hooks/pane.tsx:163 | — | rows below viewport counter |
+| `ruleLabel` | manage-pane/hooks/pane.tsx:169 | — | scroll rule label formatter |
+| `ruleParts` | manage-pane/hooks/pane.tsx:172 | — | scroll rule parts builder |
+| `sectionRule` | manage-pane/hooks/pane.tsx:200 | — | section rule render |
+| `ScrollTop` | manage-pane/hooks/pane.tsx:220 | — | pane scroll offsets type |
+| `RegionWindow` | manage-pane/hooks/pane.tsx:224 | — | drawn section window type |
+| `ShownWindow` | manage-pane/hooks/pane.tsx:227 | — | drawn pane windows type |
+| `regionAt` | manage-pane/hooks/pane.tsx:231 | README.md § manage-pane | scroll target section picker |
+| `paneView` | manage-pane/hooks/pane.tsx:241 | README.md § manage-pane | pane render composition |
+| `scrolledTop` | manage-pane/hooks/pane.tsx:357 | — | scroll offset update after a tick |
 | `WorkingBlock` | manage-pane/hooks/working.tsx:12 | — | a task and the agents on it |
 | `workingOf` | manage-pane/hooks/working.tsx:16 | README.md § manage-pane | running agents by the open task they work |
-| `workingCount` | manage-pane/hooks/working.tsx:30 | — | agents the Working section lists |
-| `WorkingAbout` | manage-pane/hooks/working.tsx:38 | — | Working draw context type |
-| `workingTree` | manage-pane/hooks/working.tsx:53 | README.md § manage-pane | Working section tree |
+| `numberedTasks` | manage-pane/hooks/working.tsx:31 | README.md § manage-pane | tasks the agent rows already number |
+| `workingCount` | manage-pane/hooks/working.tsx:34 | — | agents the Working section lists |
+| `WorkingAbout` | manage-pane/hooks/working.tsx:42 | — | Working draw context type |
+| `workingTree` | manage-pane/hooks/working.tsx:58 | README.md § manage-pane | Working section tree |
 | `isWindowsPath` | manage-pane/hooks/platform.ts:6 | — | Windows path detector |
 | `slashed` | manage-pane/hooks/platform.ts:10 | — | path separator normaliser |
 | `isUnder` | manage-pane/hooks/platform.ts:16 | — | tests whether a path lies under a root |
@@ -172,8 +173,8 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `doneFilter` | manage-pane/hooks/tasks.tsx:183 | — | completed task filter |
 | `tasksTree` | manage-pane/hooks/tasks.tsx:249 | — | task list tree render |
 | `StripItem` | manage-pane/hooks/taskStrip.tsx:14 | — | task strip item type |
-| `stripParts` | manage-pane/hooks/taskStrip.tsx:19 | README.md § manage-pane | task strip fit to the row's width |
-| `stripTree` | manage-pane/hooks/taskStrip.tsx:42 | README.md § manage-pane | task strip render |
+| `stripParts` | manage-pane/hooks/taskStrip.tsx:20 | README.md § manage-pane | task strip fit to the row's width |
+| `stripTree` | manage-pane/hooks/taskStrip.tsx:50 | README.md § manage-pane | task strip render |
 | `summary` | manage-pane/hooks/toolrow.tsx:32 | — | tool call summary builder |
 | `createLines` | manage-pane/hooks/toolrow.tsx:47 | README.md § manage-pane | created task lines formatter |
 | `updateLines` | manage-pane/hooks/toolrow.tsx:51 | — | updated task lines formatter |

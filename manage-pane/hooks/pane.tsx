@@ -11,9 +11,9 @@ import { type WorkingBlock, workingCount, workingTree } from './working'
 
 // The pane's sections, top to bottom. The terminal draws its tasks under the prompt (./taskStrip.tsx)
 // and its pane from Handoff down, with a Working section under it while a subagent runs; every other
-// surface has the Task section first. On the terminal the
-// first section fills the rows the other leaves, and Prompt opens with its own rule and takes as many
-// rows as it holds, up to a quarter of the pane or what the first leaves free, whichever is more.
+// surface has the Task section first. On the terminal
+// Handoff fills the rows the others leave; Working and Prompt each open with a rule of their own and take
+// what they hold, up to a quarter of the pane or what Handoff leaves free, whichever is more.
 // A pane too short gives up Prompt.
 export type RegionId = 'task' | 'handoff' | 'working' | 'prompt'
 
@@ -126,7 +126,8 @@ export const windowed = (view: JSX.Element, win: number, want: number) => {
 }
 
 // Each section's rows on a `bodyRows`-row pane: a later section takes its rule plus what it holds,
-// at most a quarter of the pane or the rows the first section leaves free, whichever is more, and
+// at most a quarter of the pane or the rows the first section leaves free (less what the sections after
+// it are owed), whichever is more, and
 // never under two rows (its rule and one row), or none at all when fewer than two rows are left after the first section's one; the first takes
 // what is left under the header, at least one row, blank rows filling what its view leaves so the
 // later sections sit at the pane's foot. `top` is the first row of its window.
@@ -136,8 +137,11 @@ export const sectionRows = (bodyRows: number, held: readonly number[]) => {
   // The first keeps one row; a later section gets only what is left, and none (no rule
   // either) when that is under two rows, so the tree never outgrows the pane.
   let room = Math.max(0, bodyRows - HEADER_ROWS - 1)
-  const later = held.slice(1).map(n => {
-    const want = Math.min(1 + n, Math.max(2, Math.floor(bodyRows / 4), free))
+  const quarter = Math.max(2, Math.floor(bodyRows / 4))
+  const later = held.slice(1).map((n, i, all) => {
+    // What the sections after this one are sure of is not free to it.
+    const owed = all.slice(i + 1).reduce((sum, k) => sum + Math.min(1 + k, quarter), 0)
+    const want = Math.min(1 + n, Math.max(quarter, free - owed))
     const got = want <= room ? want : room >= 2 ? room : 0
     room -= got
     free -= got

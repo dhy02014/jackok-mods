@@ -165,8 +165,11 @@ test('a running subagent’s row is drawn in one line in its definition’s colo
   await ui.unmount()
   expect(labels).toEqual([])
   expect(await drawn($, {}, 'desktop')).toBe('engine row')
-  for (const over of [{ body: 'mine' }, { isHidden: true }, { status: 'waiting' }]) expect(await drawn($, over)).toBe('engine row')
+  for (const over of [{ body: 'mine' }, { isHidden: true }]) expect(await drawn($, over)).toBe('engine row')
   expect(new Set(labels)).toEqual(new Set([own]))
+  // One that waits keeps its task's number.
+  expect(await drawn($, { status: 'waiting' })).toBe('engine row')
+  expect(labels.at(-1)).toBe(`#1 ${own}`)
   // Too narrow to draw: Claude Code's row, its words behind the task's number.
   expect(await drawn($, { columns: 50 })).toBe('engine row')
   expect(labels.at(-1)).toBe(`#1 ${own}`)
@@ -178,7 +181,8 @@ test('a running subagent’s row is drawn in one line in its definition’s colo
 
 test('rows of several agents share the widest name’s column; a list that fails or a broken event still draws a row', async ($, on) => {
   const listed = [{ id: 'a1', type: 'reviewer', parentId: 'a2', hasRow: true }, { id: 'a2', type: 'terraform-validator', hasRow: true }]
-  agentStub(on, {}, { listed: listed as never })
+  let isFailing = false
+  agentStub(on, {}, { listed: listed as never, isListFailing: () => isFailing })
   engineRow(on)
   await $.session.start(START)
   const one = async (over: object) => {
@@ -191,6 +195,12 @@ test('rows of several agents share the widest name’s column; a list that fails
   const parent = await one({ id: 'a2', type: 'terraform-validator', rowIds: ['a1', 'a2'] })
   expect(parent).toMatch(/^terraform-valid.* \(\+1\) {2}Review/)
   expect(at(own, 'Review the') + 2).toBe(at(parent, 'Review the'))
+  // A new set of rows whose list fails: the row alone, then lined up again once it answers.
+  isFailing = true
+  const alone = await one({ rowIds: ['a2', 'a1'] })
+  expect(alone).toMatch(/^reviewer {2}#?\d* ?Review the parser/)
+  isFailing = false
+  expect(at(await one({ rowIds: ['a2', 'a1'] }), 'Review the')).toBe(at(own, 'Review the'))
   expect(await one({ rowIds: undefined })).toBe('engine row')
 })
 

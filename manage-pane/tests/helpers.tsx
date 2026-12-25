@@ -211,6 +211,8 @@ export const agentStub = (
     isStreamed?: boolean
     /** The agents as the engine lists them; read at each call, so a test may change it. */
     listed?: { id: string; tokenCount: number; contextWindowSize?: number }[]
+    /** While it answers true, the engine's agent list fails. */
+    isListFailing?: () => boolean
     /** Why a switch of the main view is refused. */
     viewDeny?: string
   } = {},
@@ -240,7 +242,10 @@ export const agentStub = (
   // Each switch of the main view asked for: an agent's id, or undefined for the main conversation.
   const views: (string | undefined)[] = []
   out.views = views
-  on('agent.list', () => ({ value: o.listed ?? [] }) as never)
+  on('agent.list', () => {
+    if (o.isListFailing?.() === true) throw new Error('no list')
+    return { value: o.listed ?? [] } as never
+  })
   on('ui.view', ($, e) => {
     views.push(e.agentId)
     return { value: o.viewDeny === undefined ? {} : { deny: o.viewDeny } }
