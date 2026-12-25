@@ -6,7 +6,8 @@ import { checkCounts, openSteps } from './checklist'
 import { cells, headFit, type Strings } from './strings'
 import type { Draw } from './tasks'
 
-// The pane's Handoff section: each open card of the workspace, the most recently changed first: its
+// The pane's Handoff section: each open card of the workspace, the most recently changed first, then those
+// of the repo the session started in when that is another: its
 // title row, then as much of its detail (progress, next step, the steps left of a card this session
 // opened) as the pane has rows for. Pressing a card's title copies its file's path (`onCopy`).
 // Plain values in, no `$`.
@@ -16,10 +17,12 @@ export const OPENED_MARK = '●'
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 // The listed cards of the workspace at `root` as the pane draws them.
-export const paneCards = (root: string, cards: readonly HandoffCard[]): PaneCard[] =>
+// `repo`: its name, for cards of the repo the session started in while it works in another.
+export const paneCards = (root: string, cards: readonly HandoffCard[], repo?: string): PaneCard[] =>
   cards.map(c => ({
     path: `${root}/${DIR}/${c.file}`,
     file: c.file,
+    ...(repo !== undefined ? { repo } : {}),
     title: c.title,
     status: c.status,
     next: c.next,
@@ -79,6 +82,15 @@ export const byAge = (cards: readonly PaneCard[], now: number) =>
 
 export const copyCardKey = (file: string) => `copy-card:${file}`
 
+// Two repos may hold cards of one file name.
+const keyOf = (c: PaneCard) => (c.repo === undefined ? c.file : `${c.repo}/${c.file}`)
+
+// The workspace's own cards, then under their repo's name those of the repo the session started in.
+const grouped = (cards: readonly PaneCard[], now: number) => {
+  const others = byAge(cards.filter(c => c.repo !== undefined), now)
+  return [...byAge(cards.filter(c => c.repo === undefined), now), ...others].map(c => ({ c, heading: c === others[0] ? c.repo : undefined }))
+}
+
 // `opened`: the card files a task of this session was unfolded from; `session`: this session's id.
 export const handoffTree = (
   { Box, Text, Button }: Draw,
@@ -90,17 +102,22 @@ export const handoffTree = (
 ) => (
   <Box key="pane-handoff" flexDirection="column">
     {cards.length === 0 && <Text dimColor>{t.noOpenCards}</Text>}
-    {byAge(cards, v.now).map(c => {
+    {grouped(cards, v.now).map(({ c, heading }) => {
       const isOpened = v.opened.has(c.path)
       const isInUse = isElsewhere(c, v.session)
       const r = handoffRow(c, v.now, isOpened, v.columns, isInUse ? t.cardInUse : c.status)
       const stale = isStale(c, v.now)
       const statusColor = isInUse ? 'cyan' : c.status === 'active' ? 'green' : undefined
       return (
-        <Box key={`pane-handoff:${c.file}`} flexDirection="column">
-          <Box key={`pane-handoff-title:${c.file}`}>
+        <Box key={`pane-handoff:${keyOf(c)}`} flexDirection="column">
+          {heading !== undefined && (
+            <Text key={`pane-handoff-repo:${heading}`} dimColor>
+              {headFit(heading, v.columns)}
+            </Text>
+          )}
+          <Box key={`pane-handoff-title:${keyOf(c)}`}>
             <Text color="green">{r.mark}</Text>
-            <Button key={copyCardKey(c.file)} plain onPress={p => onCopy(c.path, p.surface)}>
+            <Button key={copyCardKey(keyOf(c))} plain onPress={p => onCopy(c.path, p.surface)}>
               <Text>{r.title}</Text>
             </Button>
             <Text>
@@ -114,7 +131,7 @@ export const handoffTree = (
             </Text>
           </Box>
           {detailRows(c, isOpened, v.columns, detail).map((d, i) => (
-            <Text key={`pane-handoff-detail:${c.file}:${i}`} wrap="truncate-end" dimColor={!d.isLive}>
+            <Text key={`pane-handoff-detail:${keyOf(c)}:${i}`} wrap="truncate-end" dimColor={!d.isLive}>
               {d.text}
             </Text>
           ))}

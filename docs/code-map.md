@@ -181,13 +181,13 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `askLine` | manage-pane/hooks/toolrow.tsx:109 | — | task line above a permission prompt |
 | `toolsFor` | manage-pane/hooks/tools.ts:25 | docs/manage-pane.md | task tool list selector |
 | `TOOLS` | manage-pane/hooks/tools.ts:38 | docs/manage-pane.md | task tool definitions |
-| `cardRowLines` | manage-pane/hooks/cardCalls.ts:74 | — | kept result lines of a card call |
-| `cardFailure` | manage-pane/hooks/cardCalls.ts:101 | — | card hook error handler |
-| `cardCall` | manage-pane/hooks/cardCalls.ts:331 | docs/manage-pane.md | card tool call body |
-| `cardListCall` | manage-pane/hooks/cardCalls.ts:408 | docs/manage-pane.md | card_list tool call body |
-| `cardPointers` | manage-pane/hooks/cardCalls.ts:418 | docs/manage-pane.md | first-prompt card pointer line |
-| `heldLoad` | manage-pane/hooks/cardCalls.ts:440 | docs/manage-pane.md | leave hold text for a load |
-| `heldExit` | manage-pane/hooks/cardCalls.ts:447 | docs/manage-pane.md | leave hold text for /exit |
+| `cardRowLines` | manage-pane/hooks/cardCalls.ts:77 | — | kept result lines of a card call |
+| `cardFailure` | manage-pane/hooks/cardCalls.ts:104 | — | card hook error handler |
+| `cardCall` | manage-pane/hooks/cardCalls.ts:361 | docs/manage-pane.md | card tool call body |
+| `cardListCall` | manage-pane/hooks/cardCalls.ts:469 | docs/manage-pane.md | card_list tool call body |
+| `cardPointers` | manage-pane/hooks/cardCalls.ts:485 | docs/manage-pane.md | first-prompt card pointer line |
+| `heldLoad` | manage-pane/hooks/cardCalls.ts:510 | docs/manage-pane.md | leave hold text for a load |
+| `heldExit` | manage-pane/hooks/cardCalls.ts:517 | docs/manage-pane.md | leave hold text for /exit |
 | `moveInto` | manage-pane/hooks/cardClosing.ts:20 | docs/manage-pane.md | moves a file into a folder under a free name, never overwriting |
 | `retireDoc` | manage-pane/hooks/cardClosing.ts:39 | docs/manage-pane.md | moves a closed card's doc into the closed folder |
 | `QUEUED` | manage-pane/hooks/cardQueue.ts:9 | — | deny text for a card call that waited too long |
@@ -234,19 +234,20 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `shownDir` | manage-pane/hooks/cards.tsx:296 | — | card folder path, ~-prefixed under home |
 | `absDir` | manage-pane/hooks/cards.tsx:302 | — | absolute card folder path for tool results |
 | `isPath` | manage-pane/hooks/cards.tsx:305 | — | tests a doc field is a ~-prefixed or absolute path |
-| `contextText` | manage-pane/hooks/cards.tsx:315 | docs/manage-pane.md | renders cards as context text |
-| `listText` | manage-pane/hooks/cards.tsx:325 | — | renders the card list text |
+| `contextText` | manage-pane/hooks/cards.tsx:316 | docs/manage-pane.md | renders cards as context text |
+| `listText` | manage-pane/hooks/cards.tsx:324 | — | renders the card list text |
+| `Workspace` | manage-pane/hooks/workspace.ts:25 | — | a workspace root as git gave it |
 | `homeOf` | manage-pane/hooks/workspace.ts:11 | — | reads the home folder from HOME or USERPROFILE |
 | `RUN_LIMIT` | manage-pane/hooks/workspace.ts:17 | — | time limit for one git run |
-| `where` | manage-pane/hooks/workspace.ts:25 | docs/manage-pane.md | resolves the workspace root from git or the session directory |
-| `GIT_SLOW` | manage-pane/hooks/workspace.ts:47 | — | deny text when git timed out |
-| `LIST_SLOW` | manage-pane/hooks/workspace.ts:48 | — | card_list's deny text when git timed out |
-| `baseName` | manage-pane/hooks/workspace.ts:50 | — | last path segment |
-| `loadAll` | manage-pane/hooks/workspace.ts:55 | — | reads every card in the workspace card folder |
-| `reread` | manage-pane/hooks/workspace.ts:73 | — | reads one card again with its file version |
-| `exists` | manage-pane/hooks/workspace.ts:80 | — | tests a path exists, false on error |
-| `dirtyCount` | manage-pane/hooks/workspace.ts:86 | docs/manage-pane.md | counts uncommitted changes outside the card folder |
-| `unignoredNote` | manage-pane/hooks/workspace.ts:95 | docs/manage-pane.md | note for a card folder git does not ignore |
+| `where` | manage-pane/hooks/workspace.ts:27 | docs/manage-pane.md | resolves the workspace root from git or the session directory |
+| `GIT_SLOW` | manage-pane/hooks/workspace.ts:49 | — | deny text when git timed out |
+| `LIST_SLOW` | manage-pane/hooks/workspace.ts:50 | — | card_list's deny text when git timed out |
+| `baseName` | manage-pane/hooks/workspace.ts:52 | — | last path segment |
+| `loadAll` | manage-pane/hooks/workspace.ts:57 | — | reads every card in the workspace card folder |
+| `reread` | manage-pane/hooks/workspace.ts:75 | — | reads one card again with its file version |
+| `exists` | manage-pane/hooks/workspace.ts:89 | — | tests a path exists, false on error |
+| `dirtyCount` | manage-pane/hooks/workspace.ts:95 | docs/manage-pane.md | counts uncommitted changes outside the card folder |
+| `unignoredNote` | manage-pane/hooks/workspace.ts:104 | docs/manage-pane.md | note for a card folder git does not ignore |
 | `Draw` | state/hooks/band.tsx:13 | — | render-surface subset type for the band |
 | `kTokens` | state/hooks/band.tsx:31 | — | token count label |
 | `short` | state/hooks/band.tsx:38 | — | string truncation with ellipsis |
@@ -302,30 +303,33 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `openedText` | manage-pane/hooks/checklist.ts:206 | — | card open result text |
 | `itemIdsOf` | manage-pane/hooks/checklist.ts:218 | — | item ids the session tasks hold for a card |
 | `carryIds` | manage-pane/hooks/checklist.ts:113 | docs/manage-pane.md | item ids carried into a rewritten card body |
-| `OPENED_MARK` | manage-pane/hooks/handoffTree.tsx:14 | — | mark of a card opened in this session |
-| `paneCards` | manage-pane/hooks/handoffTree.tsx:19 | — | listed cards as pane cards |
-| `isElsewhere` | manage-pane/hooks/handoffTree.tsx:33 | docs/manage-pane.md | whether another session holds a card |
-| `handoffRow` | manage-pane/hooks/handoffTree.tsx:38 | docs/manage-pane.md | one Handoff row as plain text |
-| `HandoffDetail` | manage-pane/hooks/handoffTree.tsx:47 | — | how much detail the cards draw |
-| `DETAILS` | manage-pane/hooks/handoffTree.tsx:50 | docs/manage-pane.md | detail levels, most to least |
-| `NO_STEPS` | manage-pane/hooks/handoffTree.tsx:58 | docs/manage-pane.md | detail where the Task section lists the steps |
-| `detailRows` | manage-pane/hooks/handoffTree.tsx:62 | docs/manage-pane.md | rows under a card title |
-| `byAge` | manage-pane/hooks/handoffTree.tsx:77 | — | cards ordered by last change |
-| `copyCardKey` | manage-pane/hooks/handoffTree.tsx:80 | — | key of a Handoff row copy button |
-| `handoffTree` | manage-pane/hooks/handoffTree.tsx:83 | docs/manage-pane.md | Handoff section tree |
-| `cardsShown` | manage-pane/hooks/cardView.ts:24 | — | cards the pane last read |
-| `reloadCards` | manage-pane/hooks/cardView.ts:28 | — | reads a workspace cards into the view, newest refresh wins |
-| `reloadShown` | manage-pane/hooks/cardView.ts:35 | — | reads the view again at its last root |
-| `refreshCards` | manage-pane/hooks/cardView.ts:42 | docs/manage-pane.md | finds the workspace and reads its cards into the view |
-| `cardsOnStart` | manage-pane/hooks/cardView.ts:50 | — | session-start card view refresh |
-| `cardsOnState` | manage-pane/hooks/cardView.ts:57 | docs/manage-pane.md | card view refresh on a non-busy state change |
-| `Unfold` | manage-pane/hooks/cardCalls.ts:264 | — | what the task list gives a card open |
-| `checkCards` | manage-pane/hooks/cardCalls.ts:393 | docs/manage-pane.md | writes task check marks into card files |
-| `releaseCards` | manage-pane/hooks/cardCalls.ts:426 | docs/manage-pane.md | hands a session's active cards back to open at its end |
+| `OPENED_MARK` | manage-pane/hooks/handoffTree.tsx:15 | — | mark of a card opened in this session |
+| `paneCards` | manage-pane/hooks/handoffTree.tsx:21 | — | listed cards as pane cards |
+| `isElsewhere` | manage-pane/hooks/handoffTree.tsx:36 | docs/manage-pane.md | whether another session holds a card |
+| `handoffRow` | manage-pane/hooks/handoffTree.tsx:41 | docs/manage-pane.md | one Handoff row as plain text |
+| `HandoffDetail` | manage-pane/hooks/handoffTree.tsx:50 | — | how much detail the cards draw |
+| `DETAILS` | manage-pane/hooks/handoffTree.tsx:53 | docs/manage-pane.md | detail levels, most to least |
+| `NO_STEPS` | manage-pane/hooks/handoffTree.tsx:61 | docs/manage-pane.md | detail where the Task section lists the steps |
+| `detailRows` | manage-pane/hooks/handoffTree.tsx:65 | docs/manage-pane.md | rows under a card title |
+| `byAge` | manage-pane/hooks/handoffTree.tsx:80 | — | cards ordered by last change |
+| `copyCardKey` | manage-pane/hooks/handoffTree.tsx:83 | — | key of a Handoff row copy button |
+| `handoffTree` | manage-pane/hooks/handoffTree.tsx:95 | docs/manage-pane.md | Handoff section tree |
+| `markStart` | manage-pane/hooks/cardHome.ts:16 | docs/manage-pane.md | records where the session started |
+| `startWorkspace` | manage-pane/hooks/cardHome.ts:24 | docs/manage-pane.md | the starting workspace, when another |
+| `cardRoots` | manage-pane/hooks/cardHome.ts:37 | docs/manage-pane.md | roots whose cards the session shows |
+| `cardsShown` | manage-pane/hooks/cardView.ts:25 | — | cards the pane last read |
+| `reloadCards` | manage-pane/hooks/cardView.ts:30 | — | reads a workspace cards into the view, newest refresh wins |
+| `reloadShown` | manage-pane/hooks/cardView.ts:37 | — | reads the view again at its last root |
+| `refreshCards` | manage-pane/hooks/cardView.ts:45 | docs/manage-pane.md | finds the workspace and reads its cards into the view |
+| `cardsOnStart` | manage-pane/hooks/cardView.ts:54 | — | session-start card view refresh |
+| `cardsOnState` | manage-pane/hooks/cardView.ts:62 | docs/manage-pane.md | card view refresh on a non-busy state change |
+| `Unfold` | manage-pane/hooks/cardCalls.ts:281 | — | what the task list gives a card open |
+| `checkCards` | manage-pane/hooks/cardCalls.ts:423 | docs/manage-pane.md | writes task check marks into card files |
+| `releaseCards` | manage-pane/hooks/cardCalls.ts:440 | docs/manage-pane.md | hands a session's active cards back to open at its end |
 | `setInteractive` | manage-pane/hooks/session.ts:6 | — | sets whether the session is interactive |
 | `interactive` | manage-pane/hooks/session.ts:10 | — | whether the session is interactive |
 | `lastIdOf` | manage-pane/hooks/checklist.ts:84 | — | highest number among item ids |
-| `readRaw` | manage-pane/hooks/workspace.ts:81 | — | card file text with its version |
+| `readRaw` | manage-pane/hooks/workspace.ts:83 | — | card file text with its version |
 | `headFit` | manage-pane/hooks/strings.ts:84 | — | cell-width cut keeping the start |
 | `grouped` | manage-pane/hooks/tasks.tsx:199 | — | tasks grouped by card |
 | `drawnOrder` | manage-pane/hooks/tasks.tsx:207 | — | tasks in drawn order |

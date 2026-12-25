@@ -3,6 +3,7 @@ import type { CommandRunInput, EngineInterface } from 'claude-code'
 
 import type { HandoffCard } from '../types'
 import { moveInto, retireDoc } from './cardClosing'
+import { cardRoots, startWorkspace } from './cardHome'
 import { QUEUED, serially } from './cardQueue'
 import { reloadCards, reloadShown } from './cardView'
 import { carryIds, type CheckMark, lastIdOf, type OpenedCard, setBox, withIds } from './checklist'
@@ -36,7 +37,7 @@ import { cardLines, closedLines, listLines } from './cardToolrow'
 import { slashed } from './platform'
 import { HOOK_LIMIT_MS, QUEUE_MARGIN_MS } from './queue'
 import { EN } from './strings'
-import { baseName, dirtyCount, exists, GIT_SLOW, homeOf, LIST_SLOW, loadAll, readRaw, reread, unignoredNote, where } from './workspace'
+import { baseName, dirtyCount, exists, GIT_SLOW, homeOf, LIST_SLOW, loadAll, readRaw, reread, unignoredNote, where, type Workspace } from './workspace'
 
 // Work left for a later session is a card in the workspace's handoff/ folder: a local note,
 // not committed by default. The mod never edits .gitignore or .git; creating a card in a
@@ -106,6 +107,16 @@ export function cardFailure(e: { tool_use_id?: string }, next: Budgeted) {
     : { deny: 'manage-pane: the card tool failed; no card changed.' }
 }
 
+// Where the card `key` names is: in the workspace, else in the one the session started in, whose cards
+// are listed too. A key neither holds stays with the workspace: a new card is written there.
+async function holding($: EngineInterface, here: Workspace, key: string | undefined) {
+  const own = await loadAll($, here.root)
+  if (key === undefined || findCard(own.cards, key) !== undefined) return { at: here, ...own }
+  const start = await startWorkspace($, here)
+  const theirs = start === undefined ? undefined : await loadAll($, start.root)
+  return start !== undefined && theirs !== undefined && findCard(theirs.cards, key) !== undefined ? { at: start, ...theirs } : { at: here, ...own }
+}
+
 // card with `status: done`: the card moves into handoff/closed/, and its doc beside it when
 // retireDoc allows.
 async function retire($: EngineInterface, slug: unknown, toolUseId: string | undefined, isLate: () => boolean) {
@@ -113,10 +124,10 @@ async function retire($: EngineInterface, slug: unknown, toolUseId: string | und
   if (key === undefined) return { deny: 'card: status done needs slug, the card to close.' }
   const home = await homeOf($)
   const shown = (p: string) => (home === undefined ? p : tildify(p, home))
-  const at = await where($)
-  if (at.isTimedOut) return { deny: GIT_SLOW }
+  const here = await where($)
+  if (here.isTimedOut) return { deny: GIT_SLOW }
+  const { at, cards: all } = await holding($, here, key)
   const { root } = at
-  const { cards: all } = await loadAll($, root)
   const card = findCard(all, key)
   if (card === undefined) return { deny: `No handoff card "${key}" in ${shownDir(root, home)}/.` }
   const from = `${root}/${DIR}/${card.file}`
@@ -125,7 +136,7 @@ async function retire($: EngineInterface, slug: unknown, toolUseId: string | und
   const moved = await moveInto($, from, `${root}/${CLOSED_DIR}`)
   if ('left' in moved) return { deny: `card: left ${shown(from)} in place: ${moved.left}` }
   const docLine = await retireDoc($, at, home, card, all, moved.to).catch(() => 'Left its doc in place: the move could not run.')
-  await reloadCards($, root).catch(ignore)
+  await reloadCards($, await cardRoots($, here)).catch(ignore)
   await markTouched($)
   await remember($, toolUseId, closedLines(card.title, t.rowClosed))
   const closed = `Closed ${cardPath(absDir(root), card)} into ${slashed(moved.to)}`
@@ -151,14 +162,14 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
   }
   const home = await homeOf($)
   if (home === undefined) return { deny: 'card: HOME/USERPROFILE is unset; no card written.' }
-  const at = await where($)
-  if (at.isTimedOut) return { deny: GIT_SLOW }
-  const { root, isGit } = at
+  const here = await where($)
+  if (here.isTimedOut) return { deny: GIT_SLOW }
   const doc = typeof e.doc === 'string' ? (e.doc.trim() === '' ? null : tildify(expandHome(e.doc.trim(), home), home)) : undefined
   const body = typeof e.body === 'string' ? e.body.trim() : undefined
   const summary = typeof e.summary === 'string' ? oneLine(e.summary) : undefined
-  const { cards: all, names, unreadable } = await loadAll($, root)
   const key = str(e.slug)
+  const { at, cards: all, names, unreadable } = await holding($, here, key)
+  const { root, isGit } = at
   const date = today(await $.clock.now())
   const listed = key === undefined ? undefined : findCard(all, key)
   const now = listed === undefined ? undefined : await reread($, `${root}/${DIR}/${listed.file}`)
@@ -249,14 +260,15 @@ async function cardBody($: EngineInterface, tool: string, e: CardInput, isLate: 
     }
   }
   const note = found === undefined && isGit && names.length === 0 ? await unignoredNote($, root, path, shownDir(root, home)) : undefined
-  await reloadCards($, root).catch(ignore)
+  const roots = await cardRoots($, here)
+  await reloadCards($, roots).catch(ignore)
   await markTouched($)
   await remember($, e.tool_use_id, cardLines(card, found !== undefined ? t.rowUpdated : t.rowCreated))
   // A slug another card shares would reach whichever card lists first: name this one by its file.
   const slug = slugOf(card.file)
   const handle = all.some(c => c.file !== card.file && slugOf(c.file) === slug) ? card.file.replace(/\.md$/, '') : slug
   const done = `${found !== undefined ? 'Updated' : 'Created'} ${cardPath(absDir(root), card)}\nslug: ${handle}`
-  return { result: note === undefined ? done : `${done}\n${note}`, slug: handle, root }
+  return { result: note === undefined ? done : `${done}\n${note}`, slug: handle, root, roots }
 }
 
 // A human or another session may edit the card between a read and its write: the write holds
@@ -287,16 +299,18 @@ const activated = new Set<string>()
 // and comes back for the task list to unfold. A card with no item is left as it is.
 // `written`: the workspace of the card this same call just wrote, whose transcript row stands
 // (no second git run, and the row keeps saying what the write did).
-async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: () => boolean, taken: Unfold['taken'], written?: { root: string }) {
+async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: () => boolean, taken: Unfold['taken'], written?: { root: string; roots: readonly string[] }) {
   const key = str(e.slug)
   if (key === undefined) return { deny: 'card: open needs slug, the card to open.' }
   const refused = await refusal($, tool, { slug: key, open: true }, written === undefined ? undefined : 'nothing opened.')
   if (refused !== undefined) return { deny: refused }
   const home = await homeOf($)
-  const at = written ?? (await where($))
-  if ('isTimedOut' in at && at.isTimedOut) return { deny: GIT_SLOW }
-  const { root } = at
-  const { cards: all } = await loadAll($, root)
+  const here = written === undefined ? await where($) : undefined
+  if (here?.isTimedOut) return { deny: GIT_SLOW }
+  const held = here === undefined ? undefined : await holding($, here, key)
+  const root = written?.root ?? held?.at.root ?? ''
+  const roots = written?.roots ?? (here === undefined ? [root] : await cardRoots($, here))
+  const all = held?.cards ?? (await loadAll($, root)).cards
   const card = findCard(all, key)
   if (card === undefined) return { deny: `No handoff card "${key}" in ${shownDir(root, home)}/.` }
   const path = `${root}/${DIR}/${card.file}`
@@ -307,8 +321,8 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
     const raw = await readRaw($, path)
     if (raw === undefined) return { deny: `card: ${shown} could not be read again; nothing opened. Call it again.` }
     const mark = await idMark($, path)
-    const held = await taken(path)
-    const ided = withIds(raw.text, [...held, ...(mark > 0 ? [`t${mark}`] : [])])
+    const ids = await taken(path)
+    const ided = withIds(raw.text, [...ids, ...(mark > 0 ? [`t${mark}`] : [])])
     if (ided.items.length === 0) {
       return { deny: `card: ${shown} has no checklist items; nothing opened. Write its steps as \`- [ ]\` items in the body to make it openable.` }
     }
@@ -325,11 +339,11 @@ async function openBody($: EngineInterface, tool: string, e: CardInput, isLate: 
         writing.delete(path)
       }
       if (!wrote.isSet) continue
-      await reloadCards($, root).catch(ignore)
+      await reloadCards($, roots).catch(ignore)
     }
     if (isActivating) activated.add(path)
     // An id a task holds counts too: its line may be gone from the text with the store's mark lost.
-    const top = lastIdOf([...ided.items.flatMap(x => (x.id === undefined ? [] : [x.id])), ...held])
+    const top = lastIdOf([...ided.items.flatMap(x => (x.id === undefined ? [] : [x.id])), ...ids])
     if (top > mark) await $.store.set(`${IDS_PREFIX}${path}`, top).catch(ignore)
     if (written === undefined) await remember($, e.tool_use_id, cardLines(isActivating ? { ...card, status: 'active' } : card, t.rowOpened))
     return { opened: { path, slug: slugOf(card.file), title: card.title, items: ided.items } satisfies OpenedCard }
@@ -365,7 +379,7 @@ export async function cardCall($: EngineInterface, tool: string, e: CardInput, n
       if (refused !== undefined) return { deny: refused }
       const wrote = await cardBody($, tool, e, isLate)
       if (!('slug' in wrote)) return wrote
-      const then = await openBody($, tool, { ...e, slug: wrote.slug }, isLate, unfold.taken, { root: wrote.root })
+      const then = await openBody($, tool, { ...e, slug: wrote.slug }, isLate, unfold.taken, { root: wrote.root, roots: wrote.roots })
       return 'deny' in then ? { result: `${wrote.result}\nNot opened: ${then.deny}` } : { ...then, wrote: wrote.result }
     })
     const opened = 'opened' in ran ? ran.opened : undefined
@@ -456,8 +470,14 @@ export async function cardListCall($: EngineInterface, toolUseId: string | undef
   const at = await where($)
   if (at.isTimedOut) return { deny: LIST_SLOW }
   const { cards, unreadable } = await loadAll($, at.root)
-  await remember($, toolUseId, listLines(cards, unreadable, { none: t.noCards, unreadable: t.rowUnreadable }))
-  return { result: listText(absDir(at.root), cards, await homeOf($), unreadable) }
+  const start = await startWorkspace($, at)
+  const theirs = start === undefined ? undefined : await loadAll($, start.root)
+  await remember($, toolUseId, listLines([...cards, ...(theirs?.cards ?? [])], [...unreadable, ...(theirs?.unreadable ?? [])], { none: t.noCards, unreadable: t.rowUnreadable }))
+  const home = await homeOf($)
+  const own = listText(absDir(at.root), cards, home, unreadable)
+  if (start === undefined || theirs === undefined || theirs.cards.length + theirs.unreadable.length === 0) return { result: own }
+  const more = [...(theirs.cards.length > 0 ? [listText(absDir(start.root), theirs.cards, home)] : []), ...theirs.unreadable.map(n => `[unreadable] ${absDir(start.root)}/${n}`)]
+  return { result: [own, `In ${baseName(start.root)}, where this session started:`, ...more].join('\n') }
 }
 
 // Once per transcript, on its first prompt from the person: where the cards are, never what
@@ -468,7 +488,10 @@ export async function cardPointers($: EngineInterface, originKind: string) {
   const at = await where($)
   if (at.isTimedOut) return undefined
   const { cards } = await loadAll($, at.root)
-  return contextText(shownDir(at.root, await homeOf($)), cards, await $.clock.now())
+  const home = await homeOf($)
+  const start = await startWorkspace($, at)
+  const theirs = start === undefined ? undefined : { dir: shownDir(start.root, home), cards: (await loadAll($, start.root)).cards }
+  return contextText(shownDir(at.root, home), cards, await $.clock.now(), theirs)
 }
 
 // A load (/clear, /resume, /branch, however raised) and /exit leave this transcript: with

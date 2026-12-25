@@ -48,7 +48,7 @@ test('the Handoff section refreshes when the session turns idle or waiting, once
   expect(await shows(ui, 'Busy')).toBe(true)
 })
 
-test('a cwd change reads the cards of the workspace the session moved to; a card_list call changes nothing drawn', async ($, on) => {
+test('a cwd change adds the cards of the workspace the session moved to ahead of those it started beside, under their repo’s name; a card_list call changes nothing drawn', async ($, on) => {
   const OUT = '/home/u/other'
   const { clock } = stub(on, { files: { [`${CARDS}/2026-10-10-main.md`]: card({ title: 'Main card' }), [`${OUT}/handoff/2026-10-10-out.md`]: card({ title: 'Outside card' }) } })
   await $.session.start(START)
@@ -61,8 +61,10 @@ test('a cwd change reads the cards of the workspace the session moved to; a card
   expect(await shows(ui, 'Main card')).toBe(true)
   await $.classic.CwdChanged({ old_cwd: WORKTREE, new_cwd: OUT })
   await clock.settle()
-  expect(await shows(ui, 'Outside card')).toBe(true)
-  expect(await shows(ui, 'Main card')).toBe(false)
+  const drawn = (await paneRows(ui as never)).map(r => r.trim().split('  ')[0])
+  expect(drawn).toContain('Handoff 2')
+  const at = (s: string) => drawn.indexOf(s)
+  expect([at('Outside card') > 0, at('repo') > at('Outside card'), at('Main card') === at('repo') + 1]).toEqual([true, true, true])
   await $.tool.call({ tool: LIST })
   expect(await shows(ui, 'Outside card')).toBe(true)
 })
@@ -160,5 +162,4 @@ test('a refresh whose git timed out leaves a newer refresh alone: the cards of t
   expect(await shows(ui, 'Main card')).toBe(true)
   await clock.advance(1000)
   expect(await shows(ui, 'Outside card')).toBe(true)
-  expect(await shows(ui, 'Main card')).toBe(false)
 })

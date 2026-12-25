@@ -54,7 +54,7 @@ A handoff card is a markdown file in your repo's `handoff/` folder that holds wo
 - "Open the order totals card." Its unchecked `- [ ]` steps become tasks, and finishing a task checks its box in the file.
 - "Close that card." It moves to `handoff/closed/`; nothing is deleted.
 
-A new session is told which cards exist, and the pane lists them. From a git worktree you see the main checkout's cards. To keep cards out of `git status`, add `/handoff/` to `.gitignore`.
+A new session is told which cards exist, and the pane lists them. From a git worktree you see the main checkout's cards, and in another repo's worktree also those of the repo you started in. To keep cards out of `git status`, add `/handoff/` to `.gitignore`.
 
 ### Commands and options
 

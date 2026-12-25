@@ -312,12 +312,11 @@ const pointer = (dir: string, c: HandoffCard, now: number) => {
 
 // Pointers only: the cards may be stale or forgotten, so neither `next` nor a body
 // goes in, and the line says not to act on them unasked.
-export const contextText = (dir: string, cards: readonly HandoffCard[], now: number) =>
-  cards.length === 0
+// `start`: the cards of the repo the session started in, when it works in another.
+export const contextText = (dir: string, cards: readonly HandoffCard[], now: number, start?: { dir: string; cards: readonly HandoffCard[] }) =>
+  cards.length + (start?.cards.length ?? 0) === 0
     ? undefined
-    : `Handoff cards exist for this workspace (pointers only — do not read or act on them unless the user asks to resume that work): ${ordered(cards)
-        .map(c => pointer(dir, c, now))
-        .join('; ')}`
+    : `Handoff cards exist for this workspace (pointers only — do not read or act on them unless the user asks to resume that work): ${[...ordered(cards).map(c => pointer(dir, c, now)), ...ordered(start?.cards ?? []).map(c => pointer(start?.dir ?? dir, c, now))].join('; ')}`
 
 // One line per card, then one per `.md` file in the folder that does not parse as a card
 // (`unreadable`, file names), so none goes unseen; `dir` and every path here are absolute,

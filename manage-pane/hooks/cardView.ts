@@ -1,9 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
+import { cardRoots, markStart } from './cardHome'
 import { paneCards } from './handoffTree'
 import { interactive } from './session'
-import { loadAll, where } from './workspace'
+import { baseName, loadAll, where } from './workspace'
 
 // The workspace's open cards as the pane's Handoff section last read them. Another session may
 // write or close a card at any time, so the view is read again at session start, on a cwd
@@ -11,7 +12,7 @@ import { loadAll, where } from './workspace'
 // those waits on the git probe. A
 // non-interactive session draws no pane: it reads nothing here and runs no git.
 
-const cardView = atom({ plugin: 'manage-pane', key: 'cardView' } as const, { root: null, cards: [] }, { shape: 'v2' })
+const cardView = atom({ plugin: 'manage-pane', key: 'cardView' } as const, { roots: [], cards: [] }, { shape: 'v3' })
 
 const ignore = () => undefined
 
@@ -25,16 +26,17 @@ export async function cardsShown($: EngineInterface) {
   return (await read($, cardView)).cards
 }
 
-export async function reloadCards($: EngineInterface, root: string, seq = ++refreshSeq) {
+// `roots`: the workspace's own, then the one the session started in, whose cards carry its name.
+export async function reloadCards($: EngineInterface, roots: readonly string[], seq = ++refreshSeq) {
   if (!interactive()) return
-  const { cards } = await loadAll($, root)
-  if (seq === refreshSeq) await update($, cardView, () => ({ root, cards: paneCards(root, cards) }))
+  const lists = await Promise.all(roots.map(async (root, i) => paneCards(root, (await loadAll($, root)).cards, i === 0 ? undefined : baseName(root))))
+  if (seq === refreshSeq) await update($, cardView, () => ({ roots: [...roots], cards: lists.flat() }))
 }
 
 // The view read again where it was last read: no git run, so a tool call may await it.
 export async function reloadShown($: EngineInterface) {
-  const { root } = await read($, cardView)
-  if (root !== null) await reloadCards($, root)
+  const { roots } = await read($, cardView)
+  if (roots.length > 0) await reloadCards($, roots)
 }
 
 // A git run past its limit leaves the root unknown: the last known root is read again, since this
@@ -44,13 +46,14 @@ export async function refreshCards($: EngineInterface, cwd?: string) {
   if (!interactive()) return
   const seq = ++refreshSeq
   const at = await where($, cwd)
-  if (!at.isTimedOut) return reloadCards($, at.root, seq)
-  const { root } = await read($, cardView)
-  if (root !== null && seq === refreshSeq) await reloadCards($, root, seq)
+  if (!at.isTimedOut) return reloadCards($, await cardRoots($, at), seq)
+  const { roots } = await read($, cardView)
+  if (roots.length > 0 && seq === refreshSeq) await reloadCards($, roots, seq)
 }
 
-export function cardsOnStart($: EngineInterface, cwd: string | undefined) {
+export async function cardsOnStart($: EngineInterface, cwd: string | undefined) {
   lastStatus = undefined
+  await markStart($, cwd)
   return refreshCards($, cwd)
 }
 

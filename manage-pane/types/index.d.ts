@@ -119,6 +119,8 @@ export type PaneCard = {
   /** The card file, absolute: what a task's `card.path` names. */
   path: string
   file: string
+  /** The name of the repo the session started in, on a card of it while the session works in another one. */
+  repo?: string
   title: string
   status: HandoffStatus
   mtimeMs?: number
@@ -164,8 +166,10 @@ declare module 'claude-code' {
       isLeaveWarned: boolean
       /** The result lines of each card and card_list call, by tool_use_id (the newest 200), drawn under its transcript row. */
       cardRows: Shaped<Record<string, string[]>>
-      /** The workspace's open cards as last read, for the pane, and the workspace root they were read from; null until the first read ends. */
-      cardView: Shaped<{ root: string | null; cards: PaneCard[] }>
+      /** The open cards as last read, for the pane, and the roots they were read from (the workspace's, then the one the session started in when that is another); empty until the first read ends. */
+      cardView: Shaped<{ roots: string[]; cards: PaneCard[] }>
+      /** The directory the session started in, whose cards stay shown; empty until its start. */
+      cardStart: string
     }
   }
 }

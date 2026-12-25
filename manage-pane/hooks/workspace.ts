@@ -22,7 +22,9 @@ export const RUN_LIMIT = { timeoutMs: 5000 }
 // a repo, the session's directory is the workspace. `isGit`: git resolved the root.
 // `isTimedOut`: a git run failed only after RUN_LIMIT, so whether this is a repo is unknown
 // and the session's directory may be the wrong workspace; a clock that fails never sets it.
-export async function where($: EngineInterface, cwd?: string) {
+export type Workspace = { root: string; cwd: string; isGit: boolean; isTimedOut: boolean }
+
+export async function where($: EngineInterface, cwd?: string): Promise<Workspace> {
   const at = slashed(cwd ?? (await $.session.cwd()))
   let isTimedOut = false
   const git = async (args: string[]) => {
