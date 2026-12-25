@@ -20,6 +20,6 @@ Adding, renaming or moving an exported `const`, `function`, `type`, `interface` 
 
 ## Before you edit
 
-- `README.md` § `<mod>` owns each mod's user-visible behaviour; a behaviour change keeps it true.
+- `docs/<mod>.md` owns each mod's user-visible behaviour; a behaviour change keeps it true, and `README.md` too where it names that behaviour. A release adds its user-visible changes to `CHANGELOG.md`.
 - `bash scripts/test-summary.sh <mod>` runs that mod's whole suite (`claude plugin test <mod>`, no file filter) and prints only failures with their assertions and the pass/fail counts — run tests through it, not the bare command; `claude plugin validate <mod>` lists each file's TS warnings and its `$` state reads/writes.
 - Live behaviour (bands, pane, tool calls) is verified only in a session after `/reload-plugins`.
