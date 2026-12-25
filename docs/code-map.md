@@ -31,31 +31,32 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `returned` | manage-pane/hooks/agents.tsx:13 | README.md § manage-pane | calls kept once one returned |
 | `short` | manage-pane/hooks/agents.tsx:19 | — | string truncation with ellipsis |
 | `tilde` | manage-pane/hooks/agents.tsx:22 | — | home-directory path shortener |
-| `targetOf` | manage-pane/hooks/agents.tsx:25 | — | agent target extraction |
-| `runOf` | manage-pane/hooks/agents.tsx:36 | — | owner run record builder |
-| `restart` | manage-pane/hooks/agents.tsx:44 | — | agent restart state transition |
-| `frontmatterIn` | manage-pane/hooks/agents.tsx:50 | — | agent frontmatter key reader |
-| `ended` | manage-pane/hooks/agents.tsx:56 | — | ended agent run transition |
-| `keepLast` | manage-pane/hooks/agents.tsx:58 | — | agent map retention trimmer |
-| `touch` | manage-pane/hooks/agents.tsx:60 | — | agent map single-entry updater |
-| `taskMarkOf` | manage-pane/hooks/agents.tsx:68 | README.md § manage-pane | task id marker parser |
-| `busyOwner` | manage-pane/hooks/agents.tsx:74 | README.md § manage-pane | busy task owner lookup |
-| `agentTask` | manage-pane/hooks/agents.tsx:78 | — | agent-to-task lookup |
-| `isLiveRun` | manage-pane/hooks/agents.tsx:85 | — | agent run liveness check |
-| `tasksDone` | manage-pane/hooks/agents.tsx:91 | — | agent completed-tasks check |
-| `newAgent` | manage-pane/hooks/agents.tsx:104 | — | new agent record builder |
+| `pathOf` | manage-pane/hooks/agents.tsx:25 | — | path of the file a call acts on |
+| `targetOf` | manage-pane/hooks/agents.tsx:31 | — | agent target extraction |
+| `runOf` | manage-pane/hooks/agents.tsx:42 | — | owner run record builder |
+| `restart` | manage-pane/hooks/agents.tsx:50 | — | agent restart state transition |
+| `frontmatterIn` | manage-pane/hooks/agents.tsx:56 | — | agent frontmatter key reader |
+| `ended` | manage-pane/hooks/agents.tsx:62 | — | ended agent run transition |
+| `keepLast` | manage-pane/hooks/agents.tsx:64 | — | agent map retention trimmer |
+| `touch` | manage-pane/hooks/agents.tsx:66 | — | agent map single-entry updater |
+| `taskMarkOf` | manage-pane/hooks/agents.tsx:74 | README.md § manage-pane | task id marker parser |
+| `busyOwner` | manage-pane/hooks/agents.tsx:80 | README.md § manage-pane | busy task owner lookup |
+| `agentTask` | manage-pane/hooks/agents.tsx:84 | — | agent-to-task lookup |
+| `isLiveRun` | manage-pane/hooks/agents.tsx:91 | — | agent run liveness check |
+| `tasksDone` | manage-pane/hooks/agents.tsx:97 | — | agent completed-tasks check |
+| `newAgent` | manage-pane/hooks/agents.tsx:110 | — | new agent record builder |
 | `toolLabel` | manage-pane/hooks/agentsTree.tsx:11 | — | tool name as a row shows it |
 | `modelLabel` | manage-pane/hooks/agentsTree.tsx:29 | — | model id as a row shows it |
 | `elapsed` | manage-pane/hooks/agentsTree.tsx:43 | — | duration label |
-| `RowAgent` | manage-pane/hooks/agentRow.tsx:12 | — | what the engine says of a row's agent |
-| `RowPart` | manage-pane/hooks/agentRow.tsx:28 | — | one coloured text of a row |
-| `agentColor` | manage-pane/hooks/agentRow.tsx:59 | README.md § manage-pane | colour of an agent's name |
-| `costLabel` | manage-pane/hooks/agentRow.tsx:71 | README.md § manage-pane | estimated cost label |
-| `rowWords` | manage-pane/hooks/agentRow.tsx:122 | — | a row's own words behind its task number |
-| `nameCells` | manage-pane/hooks/agentRow.tsx:128 | — | width of an agent's name in its row |
-| `rowParts` | manage-pane/hooks/agentRow.tsx:141 | README.md § manage-pane | a subagent row's coloured parts |
-| `agentRowTree` | manage-pane/hooks/agentRow.tsx:199 | README.md § manage-pane | a subagent row's render tree |
-| `nestOf` | manage-pane/hooks/agentRow.tsx:210 | — | depth and children count of an agent |
+| `RowAgent` | manage-pane/hooks/agentRow.tsx:14 | — | what the engine says of a row's agent |
+| `RowPart` | manage-pane/hooks/agentRow.tsx:30 | — | one coloured text of a row |
+| `agentColor` | manage-pane/hooks/agentRow.tsx:62 | README.md § manage-pane | colour of an agent's name |
+| `costLabel` | manage-pane/hooks/agentRow.tsx:74 | README.md § manage-pane | estimated cost label |
+| `rowWords` | manage-pane/hooks/agentRow.tsx:139 | — | a row's own words behind its task number |
+| `nameCells` | manage-pane/hooks/agentRow.tsx:145 | — | width of an agent's name in its row |
+| `rowParts` | manage-pane/hooks/agentRow.tsx:158 | README.md § manage-pane | a subagent row's coloured parts |
+| `agentRowTree` | manage-pane/hooks/agentRow.tsx:218 | README.md § manage-pane | a subagent row's render tree |
+| `nestOf` | manage-pane/hooks/agentRow.tsx:229 | — | depth and children count of an agent |
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
 | `AgentUse` | manage-pane/hooks/agentsTree.tsx:74 | — | engine token count type |
 | `AgentsLive` | manage-pane/hooks/agentsTree.tsx:78 | — | agents draw context type |

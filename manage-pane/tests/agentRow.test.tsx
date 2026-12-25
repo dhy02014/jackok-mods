@@ -108,12 +108,26 @@ test('each part shows only where it is known', () => {
   expect([undefined, { usd: 0 }, { usd: 0.004 }, { usd: 1.5 }, { usd: 250 }, { usd: 2, hasUnknownPrice: true as const }].map(costLabel)).toEqual(['', '', '<$.01', '$1.50', '$250', '~$2.00'])
 })
 
-test('a row names the last folder of the directory the agent works in, a home as ~; before the engine says one, where it was spawned', () => {
+test('a row names the last folder of the directory the agent works in, a home as ~, a worktree behind its repo; before the engine says one, where it was spawned', () => {
   const place = (cwd: string | undefined, a: Partial<PaneAgent> | null = {}) => /the parser +· +(.*?) +· +Opus/.exec(row(160, { cwd }, a)!)?.[1]
-  expect(['/r/app', '/r/.claude/worktrees/fix-x', 'C:\\Users\\u\\app', '/home/u', '/'].map(cwd => place(cwd))).toEqual(['app', 'fix-x', 'app', '~', '/'])
-  expect(place('/r/a-folder-with-a-long-name')).toBe('a-folder-with…')
+  expect(['/r/app', '/r/.claude/worktrees/fix-x', '/w/r/.claude/worktrees/fix-x/src/lib', '/home/u/.claude/worktrees/y', 'C:\\Users\\u\\app', '/home/u', '/'].map(cwd => place(cwd))).toEqual(['app', 'r:fix-x', 'r:fix-x', '~:y', 'app', '~', '/'])
+  expect(place('/r/a-folder-with-a-long-name')).toBe('a-folder-with-a-long-na…')
   expect([place(undefined, { dir: '/r/lib' }), place(undefined, { isWorktree: true }), place('/r/fix-x', { isWorktree: true })]).toEqual(['lib', 'worktree', 'fix-x'])
   expect(place(undefined, null)).toBeUndefined()
+})
+
+test('a call on a file says its path from the agent’s directory, else whole; one too long is cut from its start, the name and the time kept', () => {
+  const call = (path: string, x: Partial<RowAgent> = {}, columns = 240) => /[▸✓].*$/.exec(tight(row(columns, x, { recent: [{ ...A.recent[0]!, path }] })))![0]
+  expect(call('/r/app/src/pane.tsx')).toBe('▸ Read src/pane.tsx 8s')
+  expect(call('/r/apple/pane.tsx')).toBe('▸ Read /r/apple/pane.tsx 8s')
+  expect(call('/home/u/other/pane.tsx')).toBe('▸ Read ~/other/pane.tsx 8s')
+  expect(call('src/pane.tsx')).toBe('▸ Read src/pane.tsx 8s')
+  expect(call('C:/w/app/src/pane.tsx', { cwd: 'c:\\w\\app\\' })).toBe('▸ Read src/pane.tsx 8s')
+  for (let columns = 90; columns <= 260; columns++) {
+    const path = `/r/app/${'deep/'.repeat(60)}p.ts`
+    expect(cells(row(columns, {}, { recent: [{ ...A.recent[0]!, path }] })!)).toBe(columns)
+    expect(call(path, {}, columns)).toMatch(/^▸ Read ….*p\.ts 8s$/)
+  }
 })
 
 test('each column has its colour; of the context only the share has one, which turns yellow, then red; a call is yellow while out, green once back', () => {
@@ -242,6 +256,9 @@ test('the row counts a call that is out as the clock runs, keeps it while one be
   await slow
   await ui.drawn()
   expect(await shown()).toMatch(/ · 5s · ✓ Grep needle$/)
+  await $.tool.call({ tool: 'Read', file_path: '/r/app/src/b.ts', agentId: 'a1', tool_use_id: 'r2' } as never)
+  await ui.drawn()
+  expect(await shown()).toMatch(/3 calls .*✓ Read src\/b\.ts$/)
   await ui.unmount()
   await $.session.start({ ...START, isInteractive: false } as never)
   expect(await drawn($)).toBe('engine row')

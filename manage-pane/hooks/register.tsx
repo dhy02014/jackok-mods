@@ -6,7 +6,7 @@ import { cardCall, cardFailure, cardListCall, cardPointers, cardRowLines, checkC
 import { cardToolsFor } from './cardSpec'
 import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView'
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
-import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, returned, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
+import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, pathOf, RECENT_KEPT, restart, returned, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
 import { agentColor, agentRowTree, nameCells, nestOf, rowParts, rowWords } from './agentRow'
 import { type AgentUse, usesOf } from './agentsTree'
@@ -848,6 +848,7 @@ export const register: Register = (on, options) => {
     // its own (its input names no target); the calls it makes are.
     if (e.tool === REPL || (await read($, agents))[agentId] === undefined) return next(e)
     const now = await $.clock.now()
+    const path = pathOf(e as Record<string, unknown>)
     // Calls of one agent may run side by side: each is marked done by its own sequence number.
     let seq = 0
     let isResumed = false
@@ -857,7 +858,7 @@ export const register: Register = (on, options) => {
         isResumed = !prev.isRunning
         const a = prev.isRunning ? prev : restart(prev, now)
         seq = a.calls + 1
-        const call: PaneCall = { seq, tool: String(e.tool), target: targetOf(e as Record<string, unknown>), isCalling: true, startedAt: now }
+        const call: PaneCall = { seq, tool: String(e.tool), target: targetOf(e as Record<string, unknown>), ...(path === undefined ? {} : { path }), isCalling: true, startedAt: now }
         return { ...a, calls: seq, recent: [call, ...a.recent.filter(c => c.isCalling)].slice(0, RECENT_KEPT) }
       }),
     )

@@ -43,6 +43,8 @@ export type PaneCall = {
   tool: string
   /** What the call acts on, shortened: a file's name, a command's first line, a pattern. */
   target: string
+  /** The whole path of the file it acts on, as the call gave it; absent for a call on no file. */
+  path?: string
   /** True while the call is in flight. */
   isCalling: boolean
   /** When it was made; the agents' clocks count from it. */

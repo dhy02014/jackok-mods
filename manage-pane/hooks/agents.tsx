@@ -21,6 +21,12 @@ export const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n -
 // A home directory reads as `~`, whoever's it is: `C:/Users/u` and Git Bash's `/c/Users/u` too.
 export const tilde = (s: string) => s.replace(/(?:(?:[A-Za-z]:|\/[A-Za-z])?\/Users|\/home)\/[^/\s]+(?=\/|\s|$)/g, '~')
 
+// The path of the file a call acts on, if it names one.
+export const pathOf = (e: Record<string, unknown>) => {
+  const path = e.file_path ?? e.notebook_path
+  return typeof path === 'string' && path.trim() !== '' ? slashed(path) : undefined
+}
+
 // The one thing the call acts on: a file's name, a command's first line, a pattern, a URL.
 export const targetOf = (e: Record<string, unknown>) => {
   const path = e.file_path ?? e.notebook_path
