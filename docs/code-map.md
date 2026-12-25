@@ -48,14 +48,14 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `modelLabel` | manage-pane/hooks/agentsTree.tsx:29 | — | model id as a row shows it |
 | `elapsed` | manage-pane/hooks/agentsTree.tsx:43 | — | duration label |
 | `RowAgent` | manage-pane/hooks/agentRow.tsx:12 | — | what the engine says of a row's agent |
-| `RowPart` | manage-pane/hooks/agentRow.tsx:26 | — | one coloured text of a row |
-| `agentColor` | manage-pane/hooks/agentRow.tsx:57 | README.md § manage-pane | colour of an agent's name |
-| `costLabel` | manage-pane/hooks/agentRow.tsx:69 | README.md § manage-pane | estimated cost label |
-| `rowWords` | manage-pane/hooks/agentRow.tsx:111 | — | a row's own words behind its task number |
-| `nameCells` | manage-pane/hooks/agentRow.tsx:117 | — | width of an agent's name in its row |
-| `rowParts` | manage-pane/hooks/agentRow.tsx:130 | README.md § manage-pane | a subagent row's coloured parts |
-| `agentRowTree` | manage-pane/hooks/agentRow.tsx:182 | README.md § manage-pane | a subagent row's render tree |
-| `nestOf` | manage-pane/hooks/agentRow.tsx:193 | — | depth and children count of an agent |
+| `RowPart` | manage-pane/hooks/agentRow.tsx:28 | — | one coloured text of a row |
+| `agentColor` | manage-pane/hooks/agentRow.tsx:59 | README.md § manage-pane | colour of an agent's name |
+| `costLabel` | manage-pane/hooks/agentRow.tsx:71 | README.md § manage-pane | estimated cost label |
+| `rowWords` | manage-pane/hooks/agentRow.tsx:122 | — | a row's own words behind its task number |
+| `nameCells` | manage-pane/hooks/agentRow.tsx:128 | — | width of an agent's name in its row |
+| `rowParts` | manage-pane/hooks/agentRow.tsx:141 | README.md § manage-pane | a subagent row's coloured parts |
+| `agentRowTree` | manage-pane/hooks/agentRow.tsx:199 | README.md § manage-pane | a subagent row's render tree |
+| `nestOf` | manage-pane/hooks/agentRow.tsx:210 | — | depth and children count of an agent |
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
 | `AgentUse` | manage-pane/hooks/agentsTree.tsx:74 | — | engine token count type |
 | `AgentsLive` | manage-pane/hooks/agentsTree.tsx:78 | — | agents draw context type |

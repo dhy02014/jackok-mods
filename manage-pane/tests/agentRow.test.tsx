@@ -16,6 +16,7 @@ const X: RowAgent = {
   model: 'claude-opus-5-6',
   lastRequest: { effort: 'high' },
   contextWindowSize: 200_000,
+  cwd: '/r/app',
   tokenCount: 46_000,
   cost: { usd: 0.41 },
 }
@@ -39,11 +40,11 @@ const row = (...of: Parameters<typeof parts>) => parts(...of)?.map(p => p.text).
 const tight = (s: string | undefined) => (s ?? '').replace(/ {2,}/g, ' ').trimEnd()
 const at = (s: string | undefined, part: string) => cells((s ?? '').slice(0, (s ?? '').indexOf(part)))
 
-test('a row says its name, its words, the figures, the clock and the call; a narrower one leaves out the cost, the calls, the model, the context', () => {
-  expect(tight(row(160))).toBe('reviewer #3 Review the parser · Opus 5.6:high · ctx 23% (46.0k) · 32 calls · $0.41 · 2m 14s · ▸ Read pane.tsx 8s')
-  const has = (columns: number) => (parts(columns) === undefined ? 'none' : ['Opus', 'ctx', 'calls', '$', '▸'].filter(s => row(columns)!.includes(s)).join(' '))
+test('a row says its name, its words, the figures, the clock and the call; a narrower one leaves out the cost, the calls, the directory, the model, the context', () => {
+  expect(tight(row(160))).toBe('reviewer #3 Review the parser · app · Opus 5.6:high · ctx 23% (46.0k) · 32 calls · $0.41 · 2m 14s · ▸ Read pane.tsx 8s')
+  const has = (columns: number) => (parts(columns) === undefined ? 'none' : ['app', 'Opus', 'ctx', 'calls', '$', '▸'].filter(s => row(columns)!.includes(s)).join(' '))
   const widest = (want: string) => Array.from({ length: 200 }, (_, i) => 200 - i).find(c => has(c) === want)
-  const steps = ['Opus ctx calls $ ▸', 'Opus ctx calls ▸', 'Opus ctx ▸', 'ctx ▸', '▸', 'none'].map(widest)
+  const steps = ['app Opus ctx calls $ ▸', 'app Opus ctx calls ▸', 'app Opus ctx ▸', 'Opus ctx ▸', 'ctx ▸', '▸', 'none'].map(widest)
   expect(steps.every(c => c !== undefined)).toBe(true)
   expect([...steps].sort((a, b) => b! - a!)).toEqual(steps)
   // One that no longer runs is Claude Code's.
@@ -76,6 +77,7 @@ test('each part keeps its column, the task’s number too, whatever the rows’ 
     same({ label: '슬롭 감사 진행 상황 확인 중' })
     same({ label: '🟢 ⏳ done' })
     same({ label: 'x'.repeat(90) })
+    for (const cwd of [undefined, '/r/.claude/worktrees/a-worktree-with-a-long-name']) same({ cwd })
     same({ model: 'vendor/some-long-gateway-model-name-v2' })
     same({ model: 'claude-sonnet-5-6', lastRequest: { effort: 'medium' }, tokenCount: 18_000, cost: { usd: 200 } }, { calls: 1_400 })
     same({ cost: { usd: 12.34, hasUnknownPrice: true } }, {}, {}, ['#3', 'ctx', '▸'])
@@ -93,7 +95,7 @@ test('each part keeps its column, the task’s number too, whatever the rows’ 
 
 test('each part shows only where it is known', () => {
   expect(tight(row(160, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] }))).toMatch(/ · 2m 14s · ✓ Read pane\.tsx$/)
-  expect(tight(row(160, { contextWindowSize: undefined, cost: undefined, model: undefined, lastRequest: undefined, tokenCount: 0 }, null))).toBe('reviewer Review the parser · 2m 14s')
+  expect(tight(row(160, { contextWindowSize: undefined, cost: undefined, model: undefined, lastRequest: undefined, tokenCount: 0, cwd: undefined }, null))).toBe('reviewer Review the parser · 2m 14s')
   // The effort the last request ran at, or none; before the first, what the agent's request carried.
   expect(row(160, { lastRequest: {} })).toMatch(/ Opus 5\.6 +·/)
   expect(row(160, { lastRequest: undefined }, { effort: 'low' })).toContain('Opus 5.6:low')
@@ -106,10 +108,19 @@ test('each part shows only where it is known', () => {
   expect([undefined, { usd: 0 }, { usd: 0.004 }, { usd: 1.5 }, { usd: 250 }, { usd: 2, hasUnknownPrice: true as const }].map(costLabel)).toEqual(['', '', '<$.01', '$1.50', '$250', '~$2.00'])
 })
 
-test('each column has its colour; the context share turns yellow, then red; a call is yellow while out, green once back', () => {
+test('a row names the last folder of the directory the agent works in, a home as ~; before the engine says one, where it was spawned', () => {
+  const place = (cwd: string | undefined, a: Partial<PaneAgent> | null = {}) => /the parser +· +(.*?) +· +Opus/.exec(row(160, { cwd }, a)!)?.[1]
+  expect(['/r/app', '/r/.claude/worktrees/fix-x', 'C:\\Users\\u\\app', '/home/u', '/'].map(cwd => place(cwd))).toEqual(['app', 'fix-x', 'app', '~', '/'])
+  expect(place('/r/a-folder-with-a-long-name')).toBe('a-folder-with…')
+  expect([place(undefined, { dir: '/r/lib' }), place(undefined, { isWorktree: true }), place('/r/fix-x', { isWorktree: true })]).toEqual(['lib', 'worktree', 'fix-x'])
+  expect(place(undefined, null)).toBeUndefined()
+})
+
+test('each column has its colour; of the context only the share has one, which turns yellow, then red; a call is yellow while out, green once back', () => {
   const colorOf = (text: RegExp, x: Partial<RowAgent> = {}, a: Partial<PaneAgent> = {}) => parts(160, x, a)!.find(p => text.test(p.text))?.color
-  expect([/^reviewer/, /^Opus/, /^ctx/, /calls$/, /^\$/, /^▸/].map(r => colorOf(r))).toEqual(['red', 'cyan', 'green', 'blue', 'magenta', 'yellow'])
-  expect([158_000, 160_000, 180_000].map(tokenCount => colorOf(/^ctx/, { tokenCount }))).toEqual(['green', 'yellow', 'red'])
+  expect([/^reviewer/, /^app$/, /^Opus/, /^23%$/, /calls$/, /^\$/, /^▸/].map(r => colorOf(r))).toEqual(['red', '#f59e0b', 'cyan', 'green', 'blue', 'magenta', 'yellow'])
+  expect([158_000, 160_000, 180_000].map(tokenCount => colorOf(/^\d+%$/, { tokenCount }))).toEqual(['green', 'yellow', 'red'])
+  expect(parts(160)!.filter(p => ['ctx ', ' (46.0k)'].includes(p.text))).toEqual([{ text: 'ctx ', isDim: true }, { text: ' (46.0k)', isDim: true }])
   expect(colorOf(/^✓/, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] })).toBe('green')
 })
 
@@ -159,7 +170,7 @@ test('a running subagent’s row is drawn in one line in its definition’s colo
   await $.session.start(START)
   await spawn($, 'Look around')
   const own = 'Review the parser'
-  expect(await drawn($, { columns: 160 })).toBe(`reviewer #1 ${own} · Opus 5.6:high · ctx 23% (46.0k) · $0.41 · 0s`)
+  expect(await drawn($, { columns: 160 })).toBe(`reviewer #1 ${own} · app · Opus 5.6:high · ctx 23% (46.0k) · $0.41 · 0s`)
   const ui = await mount($)
   expect(JSON.stringify(await ui.find({ type: 'Text', text: 'reviewer' }))).toContain(`"color":"${agentColor('reviewer', 'pink')}"`)
   await ui.unmount()

@@ -1,10 +1,10 @@
 import type { PaneAgent } from '../types'
-import { elapsed, modelLabel, tokensLabel, toolLabel } from './agentsTree'
+import { dirLabel, elapsed, modelLabel, tokensLabel, toolLabel } from './agentsTree'
 import { cells, headFit, type Strings } from './strings'
 import type { Draw } from './tasks'
 
 // A running subagent's row under the terminal's prompt, drawn whole: its name in its definition's
-// colour, its words, then the model, the context share with its tokens, the calls, the cost and the clock,
+// colour, its words, then its directory, the model, the context share with its tokens, the calls, the cost and the clock,
 // each in a column and a colour of its own, and last the call it is on. Claude Code draws the pointer and
 // the bullet before it and keeps the keys that open and stop the agent. Plain values in, no `$`.
 
@@ -19,6 +19,8 @@ export type RowAgent = {
   /** Its last request the API answered: its `effort` is what the model ran at, absent where it takes none. */
   lastRequest?: { effort?: string | number }
   contextWindowSize?: number
+  /** The directory it works in: its own (a worktree), else the session's. */
+  cwd?: string
   tokenCount: number
   cost?: { usd: number; hasUnknownPrice?: true }
 }
@@ -88,12 +90,21 @@ const clockText = (x: RowAgent, now: number) => {
 }
 
 // `ctx 23% (46.0k)`: the tokens used and their share of the window, or the tokens alone where it is unknown.
-const contextPart = (x: RowAgent): RowPart => {
+// Dim but for the share, whose colour says how full the window is.
+const contextParts = (x: RowAgent): RowPart[] => {
   const tokens = tokensLabel({ tokens: x.tokenCount })?.toLowerCase()
-  if (tokens === undefined) return { text: '' }
-  if (x.contextWindowSize === undefined || !(x.contextWindowSize > 0)) return { text: tokens }
+  if (tokens === undefined) return []
+  if (x.contextWindowSize === undefined || !(x.contextWindowSize > 0)) return [{ text: tokens, isDim: true }]
   const share = Math.round((x.tokenCount / x.contextWindowSize) * 100)
-  return { text: `ctx ${share}% (${tokens})`, color: shareColor(share) }
+  return [{ text: 'ctx ', isDim: true }, { text: `${share}%`, color: shareColor(share) }, { text: ` (${tokens})`, isDim: true }]
+}
+
+// The name of the directory it works in; before the engine says one, where it was spawned.
+const placeText = (t: Strings, x: RowAgent, a: PaneAgent | undefined) => {
+  const path = x.cwd || a?.dir
+  if (path === undefined) return a?.isWorktree === true ? t.worktree : ''
+  const label = dirLabel(path)
+  return label.split('/').filter(s => s !== '').at(-1) ?? label
 }
 
 const gapText = (n: number) => `${' '.repeat(Math.floor((n - 1) / 2))}·${' '.repeat(Math.ceil((n - 1) / 2))}`
@@ -102,10 +113,10 @@ const gapText = (n: number) => `${' '.repeat(Math.floor((n - 1) / 2))}·${' '.re
 
 // The columns between the words and the call, each as wide as what it usually holds (longer is cut), in
 // the order they are drawn; the row leaves them out from the last of `KEEP_ORDER` on as it narrows.
-const SLOTS = { model: 17, context: 16, calls: 10, cost: 7, time: 7 } as const
+const SLOTS = { place: 14, model: 17, context: 16, calls: 10, cost: 7, time: 7 } as const
 type Fact = keyof typeof SLOTS
-const DRAW_ORDER: readonly Fact[] = ['model', 'context', 'calls', 'cost', 'time']
-const KEEP_ORDER: readonly Fact[] = ['time', 'context', 'model', 'calls', 'cost']
+const DRAW_ORDER: readonly Fact[] = ['place', 'model', 'context', 'calls', 'cost', 'time']
+const KEEP_ORDER: readonly Fact[] = ['time', 'context', 'model', 'place', 'calls', 'cost']
 
 // The row's own words, behind the number of the task it works.
 export const rowWords = (x: RowAgent, a: PaneAgent | undefined) => {
@@ -120,11 +131,11 @@ export const nameCells = (x: { type: string; name?: string }, nest: { depth: num
 const belowText = (n: number) => (n > 0 ? ` (+${n})` : '')
 
 // The row's parts, in all exactly as wide as the row:
-// `reviewer  #3 Fix the parser · Opus 5.6:high · ctx 23% (46.0k) · 32 calls · $0.41 · 2m 14s · ▸ Read pane.tsx 8s`
+// `reviewer  #3 Fix the parser · app · Opus 5.6:high · ctx 23% (46.0k) · 32 calls · $0.41 · 2m 14s · ▸ Read pane.tsx 8s`
 // Every column's place follows from `columns` and `nameRoom` (the widest name among the rows) alone, never
 // from what a row says, so rows line up; a part longer than its column is cut, one not known yet leaves it
 // blank. A wide row widens the gaps to GAP_MAX, then the words, and the call takes the rest. Too narrow for
-// all of it, a row leaves out the cost, the calls, the model and the context share, in that order.
+// all of it, a row leaves out the cost, the calls, the directory, the model and the context share, in that order.
 // Undefined where there is no room for the clock and the call, or once the agent no longer runs: the row is then Claude
 // Code's. `indent`: the cells a nested row's connector takes. `below`: how many agents run under this one.
 export const rowParts = (
@@ -156,17 +167,23 @@ export const rowParts = (
   // Never the effort set for it: a model may cap it or take none.
   const effort = x.lastRequest === undefined ? a?.effort : x.lastRequest.effort
   const level = effort === undefined ? '' : `:${effort}`
-  const facts: Record<Fact, RowPart> = {
-    model: { text: model === '' ? level.slice(1) : `${headFit(modelLabel(model), SLOTS.model - cells(level))}${level}`, color: 'cyan' },
-    context: contextPart(x),
-    calls: { text: a === undefined || a.calls === 0 ? '' : t.agentCalls(a.calls), color: 'blue' },
-    cost: { text: costLabel(x.cost), color: 'magenta' },
-    time: { text: clockText(x, o.now), isDim: true },
+  const facts: Record<Fact, RowPart[]> = {
+    place: [{ text: placeText(t, x, a), color: '#f59e0b' }],
+    model: [{ text: model === '' ? level.slice(1) : `${headFit(modelLabel(model), SLOTS.model - cells(level))}${level}`, color: 'cyan' }],
+    context: contextParts(x),
+    calls: [{ text: a === undefined || a.calls === 0 ? '' : t.agentCalls(a.calls), color: 'blue' }],
+    cost: [{ text: costLabel(x.cost), color: 'magenta' }],
+    time: [{ text: clockText(x, o.now), isDim: true }],
   }
   // A part in its column; an empty one leaves the column and the gap before it blank.
-  const slot = (p: RowPart, w: number): RowPart[] => {
-    const text = headFit(p.text, w)
-    return text === '' ? [{ text: ' '.repeat(gap + w) }] : [{ text: gapText(gap), isDim: true }, { ...p, text }, { text: ' '.repeat(w - cells(text)) }]
+  const slot = (of: readonly RowPart[], w: number): RowPart[] => {
+    let room = w
+    const shown = of.flatMap(p => {
+      const text = headFit(p.text, room)
+      room -= cells(text)
+      return text === '' ? [] : [{ ...p, text }]
+    })
+    return shown.length === 0 ? [{ text: ' '.repeat(gap + w) }] : [{ text: gapText(gap), isDim: true }, ...shown, { text: ' '.repeat(room) }]
   }
   const under = belowText(o.below ?? 0)
   const name = `${headFit(x.name ?? x.type, Math.max(1, nameEnd - indent - cells(under)))}${under}`
@@ -175,7 +192,7 @@ export const rowParts = (
     { text: name, color: o.color, isBold: true },
     { text: `${' '.repeat(Math.max(0, nameEnd - indent - cells(name)) + NAME_GAP)}${words}${' '.repeat(wordsRoom - cells(words))}` },
     ...DRAW_ORDER.filter(id => kept.has(id)).flatMap(id => slot(facts[id], SLOTS[id])),
-    ...slot({ text: callText(a, o.now, callRoom), color: a?.recent[0]?.isCalling === true ? 'yellow' : 'green' }, callRoom),
+    ...slot([{ text: callText(a, o.now, callRoom), color: a?.recent[0]?.isCalling === true ? 'yellow' : 'green' }], callRoom),
   ].filter(p => p.text !== '')
 }
 
