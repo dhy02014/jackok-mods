@@ -2,11 +2,11 @@
 
 What changed for users in each plugin version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each version has a git tag, such as `manage-pane--v3.4.0`, unless noted.
 
-## Unreleased
+## manage-pane 3.4.1 - 2026-12-25
 
 ### Fixed
 
-- `manage-pane`: entering another repo's worktree no longer hides the handoff cards of the repo the session started in. The pane and `card_list` show both, and `card` can update, open and close either.
+- Entering another repo's worktree no longer hides the handoff cards of the repo the session started in. The pane and `card_list` show both, and `card` can update, open and close either.
 
 ## manage-pane 3.4.0 - 2026-12-25
 
