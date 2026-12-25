@@ -27,9 +27,11 @@ const A: PaneAgent = {
   calls: 32,
   recent: [{ seq: 32, tool: 'Read', target: 'pane.tsx', isCalling: true, startedAt: 126_000 }],
 }
-// The label with its shared-out gaps closed up again.
-const tight = (s: string) => s.replace(/ {2,}/g, ' ')
-const label = (columns: number, x: Partial<RowAgent> = {}, a: Partial<PaneAgent> | null = {}) => rowLabel(EN, { ...X, ...x }, a === null ? undefined : { ...A, ...a }, { now: 134_000, columns })
+// The label with its blanks as plain spaces, and with its shared-out gaps closed up again.
+const plain = (s: string) => s.replace(/\u{2800}/gu, ' ')
+const tight = (s: string) => plain(s).replace(/ {2,}/g, ' ')
+const raw = (columns: number, x: Partial<RowAgent> = {}, a: Partial<PaneAgent> | null = {}) => rowLabel(EN, { ...X, ...x }, a === null ? undefined : { ...A, ...a }, { now: 134_000, columns })
+const label = (...of: Parameters<typeof raw>) => plain(raw(...of))
 
 test('the row’s own words come first, then what the row lacks, the call last; a narrower row leaves out the cost, the calls, the model, the context', () => {
   const call = '▸ Read pane.tsx 8s'
@@ -116,6 +118,18 @@ test('each part keeps its column whatever the row’s name, words, figures or ca
   const gap = (columns: number) => / +· +(?=▸)/.exec(label(columns, { cost: { usd: 12.4 } }))![0].length
   expect(gap(150)).toBeGreaterThan(3)
   expect(gap(240)).toBeGreaterThan(gap(150))
+})
+
+test('the columns stand once Claude Code has closed up every run of white space in the label', () => {
+  const drawn = (...of: Parameters<typeof raw>) => raw(...of).replace(/\s+/g, ' ')
+  const at = (s: string, part: string) => cells(s.slice(0, s.indexOf(part)))
+  for (const columns of [150, 200, 230]) {
+    const one = drawn(columns, { label: 'REPL로 가드 검증 중', tokenCount: 20_000, cost: { usd: 10 } }, { calls: 9 })
+    const two = drawn(columns, { label: '정크 코드 감사 결과', tokenCount: 18_000, cost: { usd: 200 } }, { taskId: '5', calls: 140 })
+    expect(cells(one)).toBe(cells(raw(columns, { label: 'REPL로 가드 검증 중', tokenCount: 20_000, cost: { usd: 10 } }, { calls: 9 })))
+    for (const part of ['Opus', 'ctx', '$', '▸']) expect(at(one, part)).toBe(at(two, part))
+    expect(at(one, '9 calls')).toBe(at(two, '140 calls'))
+  }
 })
 
 test('returned: a call still out takes the place of one that returned beside it; the last one stays', () => {

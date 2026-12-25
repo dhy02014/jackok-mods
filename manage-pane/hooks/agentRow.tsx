@@ -22,6 +22,11 @@ export type RowAgent = {
   cost?: { usd: number; hasUnknownPrice?: true }
 }
 
+// What the row's blanks are made of. Claude Code draws a label's run of white space as one space, which
+// would close every column up; the braille blank is as wide, draws nothing and is no white space.
+const BLANK = '\u{2800}'
+const solid = (s: string) => s.replace(/ {2,}/g, run => BLANK.repeat(run.length))
+
 // The least room between two parts, a dot in its middle.
 const GAP_MIN = 3
 // Cells kept for the clock and the tokens Claude Code draws at the row's right end, for the gap after
@@ -113,5 +118,5 @@ export const rowLabel = (t: Strings, x: RowAgent, a: PaneAgent | undefined, o: {
   const pad = ' '.repeat(Math.max(0, WORDS_MIN + left - shares * extra - cells(said)))
   const columns = shown.map(id => (facts[id] === '' ? ' '.repeat(gap + width(id)) : gapText(gap) + facts[id] + ' '.repeat(width(id) - cells(facts[id]))))
   const call = hasCall ? gapText(gap) + callText(a, o.now, CALL_MIN + extra) : ''
-  return `${said}${pad}${columns.join('')}${call}`.trimEnd()
+  return solid(`${said}${pad}${columns.join('')}${call}`.trimEnd())
 }
