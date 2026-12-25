@@ -48,8 +48,8 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `modelLabel` | manage-pane/hooks/agentsTree.tsx:29 | — | model id as a row shows it |
 | `elapsed` | manage-pane/hooks/agentsTree.tsx:43 | — | duration label |
 | `RowAgent` | manage-pane/hooks/agentRow.tsx:11 | — | what the engine says of a row's agent |
-| `costLabel` | manage-pane/hooks/agentRow.tsx:41 | README.md § manage-pane | estimated cost label |
-| `rowLabel` | manage-pane/hooks/agentRow.tsx:63 | README.md § manage-pane | words of a subagent's row |
+| `costLabel` | manage-pane/hooks/agentRow.tsx:45 | README.md § manage-pane | estimated cost label |
+| `rowLabel` | manage-pane/hooks/agentRow.tsx:76 | README.md § manage-pane | words of a subagent's row |
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
 | `AgentUse` | manage-pane/hooks/agentsTree.tsx:74 | — | engine token count type |
 | `AgentsLive` | manage-pane/hooks/agentsTree.tsx:78 | — | agents draw context type |

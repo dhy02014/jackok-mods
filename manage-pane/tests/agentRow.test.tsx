@@ -96,20 +96,26 @@ test('Claude Code draws the row, handed only other words; other surfaces, a row 
   expect((await asked($)).label).toMatch(/^#1 /)
 })
 
-test('the cells left over are shared evenly between the parts, and a call that ticks or changes moves none before it', () => {
-  const gaps = (s: string) => [...s.matchAll(/ +· +/g)].map(m => m[0].length)
-  for (const columns of [130, 160, 200, 240]) {
-    const g = gaps(label(columns))
-    expect(new Set(g).size).toBe(1)
-    // The last share stands before the row's own figures, but for a call shorter than its room.
-    const end = columns - 'reviewer'.length - 28 - cells(label(columns)) - (28 - cells('▸ Read pane.tsx 8s'))
-    if (columns >= 160) expect(Math.abs(end - (g[0]! - 3))).toBeLessThan(6)
-    const before = (a: Partial<PaneAgent>) => label(columns, {}, a).split(/[▸✓]/)[0]
-    const last = A.recent[0]!
-    expect(before({ recent: [{ ...last, tool: 'Bash', target: 'x'.repeat(90), startedAt: 0 }] })).toBe(before({}))
-    expect(before({ recent: [{ ...last, isCalling: false }] })).toBe(before({}))
+test('each part keeps its column whatever the row’s name, words, figures or call say, and the gaps widen with the row', () => {
+  // Where each dot stands, counted from the start of the name.
+  const dots = (s: string, name: string) => [...s.matchAll(/ · /g)].map(m => name.length + cells(s.slice(0, m.index)))
+  const last = A.recent[0]!
+  for (const columns of [130, 150, 160, 200, 240]) {
+    const want = dots(label(columns), 'reviewer')
+    expect(want.length).toBe(columns === 130 ? 4 : 5)
+    const same = (x: Partial<RowAgent>, a: Partial<PaneAgent> = {}) => expect(dots(label(columns, x, a), x.name ?? 'reviewer')).toEqual(want)
+    same({ name: 'mechanic-two' })
+    same({ label: '슬롭 감사 진행 상황 확인 중' })
+    same({ label: 'x'.repeat(90) })
+    same({ model: 'claude-sonnet-5-6', lastRequest: { effort: 'medium' }, tokenCount: 200_000, cost: { usd: 12.4 } }, { calls: 124 })
+    same({}, { recent: [{ ...last, tool: 'Bash', target: 'x'.repeat(90), startedAt: 0 }] })
+    same({}, { recent: [{ ...last, isCalling: false }] })
+    // A count not known yet leaves its column blank: only its own dot is missing.
+    expect(dots(label(columns, {}, { calls: 0 }), 'reviewer')).toEqual(want.filter((_, i) => i !== 2))
   }
-  expect(gaps(label(240))[0]!).toBeGreaterThan(gaps(label(160))[0]!)
+  const gap = (columns: number) => / +· +(?=▸)/.exec(label(columns, { cost: { usd: 12.4 } }))![0].length
+  expect(gap(150)).toBeGreaterThan(3)
+  expect(gap(240)).toBeGreaterThan(gap(150))
 })
 
 test('returned: a call still out takes the place of one that returned beside it; the last one stays', () => {
