@@ -25,19 +25,19 @@ export type RowAgent = {
 
 export type RowPart = { text: string; color?: string; isDim?: boolean; isBold?: boolean }
 
-// The least room between two parts, a dot in its middle.
+// The room between two parts, a dot in its middle: the least, and the most a wide row gives it.
 const GAP_MIN = 3
+const GAP_MAX = 5
 // The room of the clock and the tokens at the row's right end, the gap before them included.
 const FIGURES = 26
 const NAME_GAP = 2
-// The least of its own words a row keeps, and the least room set aside for a call.
+// The most a name's column takes, connector included: a longer name is cut.
+const NAME_MAX = 24
+// The least of its own words a row keeps, and the most it gets: past that the call has the rest.
 const WORDS_MIN = 22
+const WORDS_MAX = 48
+// The least room set aside for a call.
 const CALL_MIN = 16
-// The room every row sets aside for its name and words, so that names of different widths move no column.
-const HEAD_ROOM = 40
-// The cells each gap widens by before the words get more, and the most they get.
-const GAP_EASY = 2
-const WORDS_MORE = 16
 
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
@@ -95,9 +95,9 @@ const gapText = (n: number) => `${' '.repeat(Math.floor((n - 1) / 2))}·${' '.re
 
 // ---- the row ----
 
-// The columns between the words and the call, each as wide as what it usually holds, in the order they
-// are drawn; the row leaves them out from the last of `KEEP_ORDER` on as it narrows.
-const SLOTS = { model: 17, context: 8, calls: 9, cost: 6 } as const
+// The columns between the words and the call, each as wide as what it usually holds (longer is cut), in
+// the order they are drawn; the row leaves them out from the last of `KEEP_ORDER` on as it narrows.
+const SLOTS = { model: 17, context: 16, calls: 10, cost: 7 } as const
 type Fact = keyof typeof SLOTS
 const DRAW_ORDER: readonly Fact[] = ['model', 'context', 'calls', 'cost']
 const KEEP_ORDER: readonly Fact[] = ['context', 'model', 'calls', 'cost']
@@ -108,63 +108,69 @@ export const rowWords = (x: RowAgent, a: PaneAgent | undefined) => {
   return a?.taskId !== undefined && !own.startsWith('#') ? `#${a.taskId} ${own}` : own
 }
 
+// How many cells an agent's name takes, its connector (two a level) and its count of agents included.
+export const nameCells = (x: { type: string; name?: string }, nest: { depth: number; below: number }) =>
+  nest.depth * 2 + cells(x.name ?? x.type) + cells(belowText(nest.below))
+
+const belowText = (n: number) => (n > 0 ? ` (+${n})` : '')
+
 // The row's parts, in all exactly as wide as the row:
-// `reviewer  #3 Fix the parser · Opus 5.6:high · ctx 23% · 32 calls · $0.41 · ▸ Read pane.tsx 8s   2m 24s · ↓ 46.0k tokens`
-// Each part stands in a column counted from the row's right end, with the cells left over shared out
-// between the columns, so rows of one width line up whatever their names and words say, and a part not
-// known yet leaves its column blank. A part wider than its column takes the cells from the row's own
-// words. Too narrow for all of it, the row leaves out the cost, the calls, the model and the context
-// share, in that order, then cuts its own words and the call. Undefined where there is no room for the
-// call, or once the agent no longer runs: the row is then Claude Code's.
-// `indent`: the cells a nested row's connector takes. `below`: how many agents run under this one.
+// `reviewer  #3 Fix the parser · Opus 5.6:high · ctx 23% (46.0k) · 32 calls · $0.41 · ▸ Read pane.tsx 8s   2m 14s · ↓ 46.0k tokens`
+// Every column's place follows from `columns` and `nameRoom` (the widest name among the rows) alone, never
+// from what a row says, so rows line up; a part longer than its column is cut, one not known yet leaves it
+// blank. A wide row widens the gaps to GAP_MAX, then the words, and the call takes the rest. Too narrow for
+// all of it, a row leaves out the cost, the calls, the model and the context share, in that order.
+// Undefined where there is no room for the call, or once the agent no longer runs: the row is then Claude
+// Code's. `indent`: the cells a nested row's connector takes. `below`: how many agents run under this one.
 export const rowParts = (
   t: Strings,
   x: RowAgent,
   a: PaneAgent | undefined,
-  o: { now: number; columns: number; color: string; indent?: number; below?: number },
+  o: { now: number; columns: number; color: string; nameRoom?: number; indent?: number; below?: number },
 ): RowPart[] | undefined => {
   if (x.status !== 'running') return undefined
+  const indent = o.indent ?? 0
+  const own = nameCells(x, { depth: 0, below: o.below ?? 0 }) + indent
+  const nameEnd = Math.min(NAME_MAX, Math.max(own, o.nameRoom ?? 0))
+  let left = o.columns - nameEnd - NAME_GAP - WORDS_MIN - GAP_MIN - CALL_MIN - FIGURES
+  if (left < 0) return undefined
+  const kept = new Set<Fact>()
+  for (const id of KEEP_ORDER) {
+    if (GAP_MIN + SLOTS[id] > left) break
+    kept.add(id)
+    left -= GAP_MIN + SLOTS[id]
+  }
+  const gaps = kept.size + 1
+  const gap = Math.min(GAP_MAX, GAP_MIN + Math.floor(left / gaps))
+  left -= (gap - GAP_MIN) * gaps
+  const more = Math.min(WORDS_MAX - WORDS_MIN, Math.ceil(left / 2))
+  const wordsRoom = WORDS_MIN + more
+  const callRoom = CALL_MIN + left - more
+
   const model = x.model ?? a?.model ?? ''
   // Never the effort set for it: a model may cap it or take none.
   const effort = x.lastRequest === undefined ? a?.effort : x.lastRequest.effort
+  const level = effort === undefined ? '' : `:${effort}`
   const share = x.contextWindowSize !== undefined && x.contextWindowSize > 0 && x.tokenCount > 0 ? Math.round((x.tokenCount / x.contextWindowSize) * 100) : undefined
   const facts: Record<Fact, RowPart> = {
-    model: { text: [...(model === '' ? [] : [modelLabel(model)]), ...(effort === undefined ? [] : [String(effort)])].join(':'), color: 'cyan' },
-    context: share === undefined ? { text: '' } : { text: `ctx ${share}%`, color: shareColor(share) },
+    model: { text: model === '' ? level.slice(1) : `${headFit(modelLabel(model), SLOTS.model - cells(level))}${level}`, color: 'cyan' },
+    context: share === undefined ? { text: '' } : { text: `ctx ${share}% (${tokensLabel({ tokens: x.tokenCount })?.toLowerCase()})`, color: shareColor(share) },
     calls: { text: a === undefined || a.calls === 0 ? '' : t.agentCalls(a.calls), color: 'blue' },
     cost: { text: costLabel(x.cost), color: 'magenta' },
   }
-  const width = (id: Fact) => Math.max(SLOTS[id], cells(facts[id].text))
-  const name = `${x.name ?? x.type}${(o.below ?? 0) > 0 ? ` (+${o.below})` : ''}`
-  const lead = (o.indent ?? 0) + cells(name) + NAME_GAP
-  const room = o.columns - FIGURES - GAP_MIN - CALL_MIN
-  // What this row has left, and what every row of this width has: only a long name or part tells them apart.
-  let left = room - lead - WORDS_MIN
-  if (left < 0) return undefined
-  let shared = room - Math.max(HEAD_ROOM, lead + WORDS_MIN)
-  const kept = new Set<Fact>()
-  for (const id of KEEP_ORDER) {
-    if (GAP_MIN + SLOTS[id] > shared || GAP_MIN + width(id) > left) break
-    kept.add(id)
-    shared -= GAP_MIN + SLOTS[id]
-    left -= GAP_MIN + width(id)
-  }
-  // One share for each gap and one for the call. Past GAP_EASY a share, the words take half, up to WORDS_MORE.
-  const shares = kept.size + 2
-  const more = Math.min(WORDS_MORE, Math.floor(Math.max(0, shared - GAP_EASY * shares) / 2))
-  const extra = Math.floor(Math.max(0, Math.min(shared - more, left)) / shares)
-  const gap = GAP_MIN + extra
-  const wordsRoom = WORDS_MIN + left - shares * extra
-  const callRoom = CALL_MIN + extra
   // A part in its column; an empty one leaves the column and the gap before it blank.
-  const slot = (p: RowPart, w: number): RowPart[] =>
-    p.text === '' ? [{ text: ' '.repeat(gap + w) }] : [{ text: gapText(gap), isDim: true }, p, { text: ' '.repeat(Math.max(0, w - cells(p.text))) }]
+  const slot = (p: RowPart, w: number): RowPart[] => {
+    const text = headFit(p.text, w)
+    return text === '' ? [{ text: ' '.repeat(gap + w) }] : [{ text: gapText(gap), isDim: true }, { ...p, text }, { text: ' '.repeat(w - cells(text)) }]
+  }
+  const under = belowText(o.below ?? 0)
+  const name = `${headFit(x.name ?? x.type, Math.max(1, nameEnd - indent - cells(under)))}${under}`
   const words = headFit(rowWords(x, a), wordsRoom)
   const figures = headFit(figuresText(x, o.now), FIGURES - 1)
   return [
     { text: name, color: o.color, isBold: true },
-    { text: `${' '.repeat(NAME_GAP)}${words}${' '.repeat(wordsRoom - cells(words))}` },
-    ...DRAW_ORDER.filter(id => kept.has(id)).flatMap(id => slot(facts[id], width(id))),
+    { text: `${' '.repeat(Math.max(0, nameEnd - indent - cells(name)) + NAME_GAP)}${words}${' '.repeat(wordsRoom - cells(words))}` },
+    ...DRAW_ORDER.filter(id => kept.has(id)).flatMap(id => slot(facts[id], SLOTS[id])),
     ...slot({ text: callText(a, o.now, callRoom), color: a?.recent[0]?.isCalling === true ? 'yellow' : 'green' }, callRoom),
     { text: `${' '.repeat(FIGURES - cells(figures))}${figures}`, isDim: true },
   ].filter(p => p.text !== '')

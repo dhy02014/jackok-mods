@@ -393,7 +393,7 @@ test('with open_on_start off an interactive start opens nothing; the first task 
 test('with the language set to Korean, /pane and its command description still read in English', async ($, on) => {
   const { described } = stub(on, { language: '한국어' })
   await $.session.start(START)
-  expect(described).toEqual(['Open or close the pane; /pane tasks hides or shows the tasks under the prompt, /pane agents the details on the subagent rows'])
+  expect(described).toEqual(['Open or close the pane; /pane tasks hides or shows the tasks under the prompt, /pane agents switches the subagent rows between this mod’s and Claude Code’s'])
   expect(await $.command.run({ command: 'pane' })).toMatchObject({ text: 'Pane closed.' })
 })
 

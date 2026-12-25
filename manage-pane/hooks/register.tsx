@@ -8,7 +8,7 @@ import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, returned, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
-import { agentColor, agentRowTree, nestOf, rowParts, rowWords } from './agentRow'
+import { agentColor, agentRowTree, nameCells, nestOf, rowParts, rowWords } from './agentRow'
 import { type AgentUse, usesOf } from './agentsTree'
 import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
 import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow, treeRows } from './pane'
@@ -521,7 +521,8 @@ const agentDef = async ($: EngineInterface, type: string): Promise<AgentDef> => 
     for (const dir of [`${slashed(cwd)}/.claude/agents`, ...(root !== undefined ? [`${root}/agents`] : [])]) {
       const path = `${dir}/${type}.md`
       if (!(await $.fs.exists(path))) continue
-      const file = await $.fs.read(path)
+      const file = await $.fs.read(path).catch(() => undefined)
+      if (file === undefined) continue
       const color = frontmatterIn(file, 'color')
       found = { isWorktree: frontmatterIn(file, 'isolation') === 'worktree', ...(color === undefined ? {} : { color }) }
       break
@@ -529,6 +530,21 @@ const agentDef = async ($: EngineInterface, type: string): Promise<AgentDef> => 
   }
   defByType.set(key, found)
   return found
+}
+
+// The agents with a row, listed once for each set of rows: every running row draws at each blink.
+let rowsKey: string | undefined
+let rowsList: ReturnType<EngineInterface['agent']['list']> | undefined
+const rowAgents = async ($: EngineInterface, rowIds: readonly string[]) => {
+  const key = rowIds.join('\0')
+  if (rowsList === undefined || key !== rowsKey) {
+    rowsKey = key
+    rowsList = $.agent.list()
+  }
+  return rowsList.catch(() => {
+    rowsList = undefined
+    return []
+  })
 }
 
 // A tracked agent's model and effort as its latest request had them; written only on a change,
@@ -1056,9 +1072,11 @@ export const register: Register = (on, options) => {
     if (a?.isRunning === true) await read($, blink)
     const now = await $.clock.now().catch(() => Date.now())
     const columns = e.props.columns ?? Math.max(0, (e.viewport?.columns ?? 80) - 4)
-    const nest = e.props.rowIds.length > 1 ? nestOf(e.props.id, await $.agent.list().catch(() => [])) : { depth: 0, below: 0 }
+    const rows = e.props.rowIds.length > 1 ? (await rowAgents($, e.props.rowIds)).filter(x => x.hasRow !== false) : []
+    const nest = nestOf(e.props.id, rows)
+    const nameRoom = Math.max(0, ...rows.map(x => nameCells(x, nestOf(x.id, rows))))
     const { color } = await agentDef($, e.props.type).catch((): AgentDef => ({ isWorktree: false }))
-    const parts = rowParts(t, e.props, a, { now, columns, color: agentColor(e.props.type, color), indent: nest.depth * 2, below: nest.below })
+    const parts = rowParts(t, e.props, a, { now, columns, color: agentColor(e.props.type, color), nameRoom, indent: nest.depth * 2, below: nest.below })
     return parts === undefined ? next({ ...e, props: { ...e.props, label: rowWords(e.props, a) } }) : agentRowTree($.ui.resolve(e), parts)
   }).catch(($, e, next) => next(e))
 

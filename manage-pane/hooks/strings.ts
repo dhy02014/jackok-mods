@@ -3,13 +3,13 @@
 // subject, reaches the pane in another script, which is why widths below are counted in cells.
 
 export const EN = {
-  commandDescription: 'Open or close the pane; /pane tasks hides or shows the tasks under the prompt, /pane agents the details on the subagent rows',
+  commandDescription: 'Open or close the pane; /pane tasks hides or shows the tasks under the prompt, /pane agents switches the subagent rows between this mod’s and Claude Code’s',
   paneClosed: 'Pane closed.',
   paneOpened: 'Pane opened.',
   stripHidden: 'Tasks under the prompt hidden.',
   stripShown: 'Tasks under the prompt shown.',
   agentRowsNative: 'Subagent rows back to Claude Code’s own.',
-  agentRowsShown: 'Subagent details shown under the prompt.',
+  agentRowsShown: 'Subagent rows drawn by manage-pane.',
   // A subagent row's count of its tool calls.
   agentCalls: (n: number) => `${n} ${n === 1 ? 'call' : 'calls'}`,
   paneWaits: (reason: string) => `Pane waits: ${reason}`,
@@ -72,7 +72,7 @@ const isWide = (c: number) =>
   (c >= 0x1f900 && c <= 0x1f9ff) ||
   (c >= 0x20000 && c <= 0x3fffd)
 
-const cellsOf = (ch: string) => (/^\p{M}$/u.test(ch) ? 0 : isWide(ch.codePointAt(0) ?? 0) ? 2 : 1)
+const cellsOf = (ch: string) => (/^[\p{M}\u{200d}]$/u.test(ch) ? 0 : isWide(ch.codePointAt(0) ?? 0) || /^\p{Emoji_Presentation}$/u.test(ch) ? 2 : 1)
 
 export const cells = (s: string) => {
   let n = 0

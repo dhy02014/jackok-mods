@@ -52,9 +52,10 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `agentColor` | manage-pane/hooks/agentRow.tsx:59 | README.md § manage-pane | colour of an agent's name |
 | `costLabel` | manage-pane/hooks/agentRow.tsx:71 | README.md § manage-pane | estimated cost label |
 | `rowWords` | manage-pane/hooks/agentRow.tsx:106 | — | a row's own words behind its task number |
-| `rowParts` | manage-pane/hooks/agentRow.tsx:120 | README.md § manage-pane | a subagent row's coloured parts |
-| `agentRowTree` | manage-pane/hooks/agentRow.tsx:173 | README.md § manage-pane | a subagent row's render tree |
-| `nestOf` | manage-pane/hooks/agentRow.tsx:184 | — | depth and children count of an agent |
+| `nameCells` | manage-pane/hooks/agentRow.tsx:112 | — | width of an agent's name in its row |
+| `rowParts` | manage-pane/hooks/agentRow.tsx:125 | README.md § manage-pane | a subagent row's coloured parts |
+| `agentRowTree` | manage-pane/hooks/agentRow.tsx:179 | README.md § manage-pane | a subagent row's render tree |
+| `nestOf` | manage-pane/hooks/agentRow.tsx:190 | — | depth and children count of an agent |
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
 | `AgentUse` | manage-pane/hooks/agentsTree.tsx:74 | — | engine token count type |
 | `AgentsLive` | manage-pane/hooks/agentsTree.tsx:78 | — | agents draw context type |

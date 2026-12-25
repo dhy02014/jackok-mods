@@ -31,7 +31,7 @@ const A: PaneAgent = {
   recent: [{ seq: 32, tool: 'Read', target: 'pane.tsx', isCalling: true, startedAt: 126_000 }],
 }
 const NOW = 134_000
-type Over = { indent?: number; below?: number; now?: number }
+type Over = { indent?: number; below?: number; now?: number; nameRoom?: number }
 const parts = (columns: number, x: Partial<RowAgent> = {}, a: Partial<PaneAgent> | null = {}, o: Over = {}) =>
   rowParts(EN, { ...X, ...x }, a === null ? undefined : { ...A, ...a }, { now: NOW, columns, color: 'red', ...o })
 const row = (...of: Parameters<typeof parts>) => parts(...of)?.map(p => p.text).join('')
@@ -40,7 +40,7 @@ const tight = (s: string | undefined) => (s ?? '').replace(/ {2,}/g, ' ')
 const at = (s: string | undefined, part: string) => cells((s ?? '').slice(0, (s ?? '').indexOf(part)))
 
 test('a row says its name, its words, the figures and the call, then the clock and the tokens; a narrower one leaves out the cost, the calls, the model, the context', () => {
-  expect(tight(row(160))).toBe('reviewer #3 Review the parser · Opus 5.6:high · ctx 23% · 32 calls · $0.41 · ▸ Read pane.tsx 8s 2m 14s · ↓ 46.0k tokens')
+  expect(tight(row(160))).toBe('reviewer #3 Review the parser · Opus 5.6:high · ctx 23% (46.0k) · 32 calls · $0.41 · ▸ Read pane.tsx 8s 2m 14s · ↓ 46.0k tokens')
   const has = (columns: number) => (parts(columns) === undefined ? 'none' : ['Opus', 'ctx', 'calls', '$', '▸'].filter(s => row(columns)!.includes(s)).join(' '))
   const widest = (want: string) => Array.from({ length: 200 }, (_, i) => 200 - i).find(c => has(c) === want)
   const steps = ['Opus ctx calls $ ▸', 'Opus ctx calls ▸', 'Opus ctx ▸', 'ctx ▸', '▸', 'none'].map(widest)
@@ -60,26 +60,35 @@ test('whatever its parts say a row is exactly as wide as its columns, a nested o
   }
 })
 
-test('each part keeps its column whatever the row’s name, words, figures, call or depth say, and the gaps widen with the row', () => {
+test('each part keeps its column, the task’s number too, whatever the rows’ names, words, figures, calls or depths say; a gap is five cells at most', () => {
   const last = A.recent[0]!
-  const marks = ['ctx', '$', '▸']
-  for (const columns of [150, 160, 200, 240]) {
-    const want = row(columns)
-    const same = (x: Partial<RowAgent>, a: Partial<PaneAgent> = {}, o: Over = {}) => {
-      for (const m of marks) expect(at(row(columns, x, a, o), m) + (o.indent ?? 0)).toBe(at(want, m))
+  const nameRoom = 22
+  for (const columns of [110, 130, 150, 160, 200, 240]) {
+    const want = row(columns, {}, {}, { nameRoom })
+    const same = (x: Partial<RowAgent>, a: Partial<PaneAgent> = {}, o: Over = {}, marks = ['#3', 'ctx', '$', '▸']) => {
+      const got = row(columns, x, a, { nameRoom, ...o })
+      expect(cells(got!)).toBe(columns - (o.indent ?? 0))
+      for (const m of marks.filter(m => want!.includes(m))) expect(at(got, m) + (o.indent ?? 0)).toBe(at(want, m))
     }
-    same({ name: 'mechanic-two' })
+    same({ type: 'locator' })
+    same({ type: 'general-purpose' }, {}, { below: 1 })
+    same({ type: 'general-purpose' }, {}, { indent: 2 })
     same({ label: '슬롭 감사 진행 상황 확인 중' })
+    same({ label: '🟢 ⏳ done' })
     same({ label: 'x'.repeat(90) })
-    same({ model: 'claude-sonnet-5-6', lastRequest: { effort: 'medium' }, tokenCount: 18_000, cost: { usd: 200 } }, { calls: 140 })
-    same({}, { recent: [{ ...last, tool: 'Bash', target: 'x'.repeat(90), startedAt: 0 }] })
-    same({}, {}, { indent: 2 })
+    same({ model: 'vendor/some-long-gateway-model-name-v2' })
+    same({ model: 'claude-sonnet-5-6', lastRequest: { effort: 'medium' }, tokenCount: 18_000, cost: { usd: 200 } }, { calls: 1_400 })
+    same({ cost: { usd: 12.34, hasUnknownPrice: true } }, {}, {}, ['#3', 'ctx', '▸'])
+    same({}, { recent: [{ ...last, tool: 'Bash', target: 'x'.repeat(190), startedAt: 0 }] })
     // A figure not known yet leaves its column blank.
     same({ lastRequest: undefined, model: undefined }, { calls: 0, model: '', effort: undefined })
   }
-  const gap = (columns: number) => / +· +(?=▸)/.exec(row(columns, { cost: { usd: 12.4 } })!)![0].length
-  expect(gap(150)).toBeGreaterThan(3)
-  expect(gap(240)).toBeGreaterThan(gap(150))
+  // A name longer than any column gives is cut, its count of agents kept.
+  expect(row(200, { type: 'pr-review-toolkit:code-reviewer' }, {}, { below: 2 })).toMatch(/^pr-review-toolkit:… \(\+2\) {2}#3 /)
+  for (const columns of [160, 200, 260]) expect(/ +· +(?=▸)/.exec(row(columns, { cost: { usd: 1234.5 } })!)![0].length).toBeLessThanOrEqual(5 + 2)
+  // What the gaps leave goes to the call.
+  const long = { recent: [{ ...last, target: 'x'.repeat(190) }] }
+  expect(row(240, {}, long)!.match(/x{2,}/)![0].length).toBeGreaterThan(row(160, {}, long)!.match(/x{2,}/)![0].length)
 })
 
 test('each part shows only where it is known', () => {
@@ -148,7 +157,7 @@ test('a running subagent’s row is drawn in one line in its definition’s colo
   await $.session.start(START)
   await spawn($, 'Look around')
   const own = 'Review the parser'
-  expect(await drawn($, { columns: 160 })).toBe(`reviewer #1 ${own} · Opus 5.6:high · ctx 23% · $0.41 0s · ↓ 46.0k tokens`)
+  expect(await drawn($, { columns: 160 })).toBe(`reviewer #1 ${own} · Opus 5.6:high · ctx 23% (46.0k) · $0.41 0s · ↓ 46.0k tokens`)
   const ui = await mount($)
   expect(JSON.stringify(await ui.find({ type: 'Text', text: 'reviewer' }))).toContain(`"color":"${agentColor('reviewer', 'pink')}"`)
   await ui.unmount()
@@ -161,8 +170,27 @@ test('a running subagent’s row is drawn in one line in its definition’s colo
   expect(labels.at(-1)).toBe(`#1 ${own}`)
   expect(await $.command.run({ command: 'pane', args: 'agents' } as never)).toMatchObject({ text: 'Subagent rows back to Claude Code’s own.' })
   expect(await drawn($)).toBe('engine row')
-  expect(await $.command.run({ command: 'pane', args: 'agents' } as never)).toMatchObject({ text: 'Subagent details shown under the prompt.' })
+  expect(await $.command.run({ command: 'pane', args: 'agents' } as never)).toMatchObject({ text: 'Subagent rows drawn by manage-pane.' })
   expect(await drawn($)).toMatch(/^reviewer #1 /)
+})
+
+test('rows of several agents share the widest name’s column; a list that fails or a broken event still draws a row', async ($, on) => {
+  const listed = [{ id: 'a1', type: 'reviewer', parentId: 'a2', hasRow: true }, { id: 'a2', type: 'terraform-validator', hasRow: true }]
+  agentStub(on, {}, { listed: listed as never })
+  engineRow(on)
+  await $.session.start(START)
+  const one = async (over: object) => {
+    const ui = await mount($, { columns: 160, ...over })
+    const rows = await paneRows(ui as never, 200)
+    await ui.unmount()
+    return rows.join('')
+  }
+  const own = await one({ rowIds: ['a1', 'a2'] })
+  const parent = await one({ id: 'a2', type: 'terraform-validator', rowIds: ['a1', 'a2'] })
+  expect(parent).toMatch(/^terraform-valid.* \(\+1\) {2}Review/)
+  expect(at(own, 'Review the') + 2).toBe(at(parent, 'Review the'))
+  expect(cells(own)).toBe(158)
+  expect(await one({ rowIds: undefined })).toBe('engine row')
 })
 
 test('the row counts a call that is out as the clock runs, keeps it while one beside it returns, and is left alone in a session with no person', async ($, on) => {
