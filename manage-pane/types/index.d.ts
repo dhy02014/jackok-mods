@@ -45,7 +45,7 @@ export type PaneCall = {
   target: string
   /** True while the call is in flight. */
   isCalling: boolean
-  /** When it was made; the row under the terminal's prompt counts from it. */
+  /** When it was made; the agents' clocks count from it. */
   startedAt?: number
 }
 
@@ -148,10 +148,10 @@ declare module 'claude-code' {
       instructionsLast: Shaped<{ messages: number; live: Record<string, { kind: string; count: number; bytes?: number; lines?: number; from?: string }> }>
       /** The result lines of each task call, by tool_use_id (the newest 200), drawn under its transcript row. */
       toolRows: Shaped<Record<string, string[]>>
-      /** Where each pane section's window starts on the terminal: the Handoff section under the pinned header, the Working and Prompt sections under their rules. */
-      scrollTop: Shaped<{ handoff: number; working: number; prompt: number }>
-      /** `/pane tasks` hid the row of tasks under the terminal's prompt; false in every new session. */
-      isStripHidden: boolean
+      /** Where each pane section's window starts on the terminal: the Handoff section under the pinned header, the Task and Prompt sections under their rules. */
+      scrollTop: Shaped<{ handoff: number; task: number; prompt: number }>
+      /** `/pane tasks` hid the Task section of the terminal's pane; false in every new session. */
+      isTasksHidden: boolean
       /** `/pane agents` gave the subagent rows under the terminal's prompt back to Claude Code; false in every new session. */
       isAgentRowNative: boolean
       /** This transcript's first prompt already carried the handoff cards' pointer line; kept with the transcript, so a /clear starts without it. */

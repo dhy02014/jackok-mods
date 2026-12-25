@@ -1,7 +1,7 @@
 {
   "name": "jackok-mods",
   "owner": { "name": "jackok" },
-  "description": "Claude Code mods: a session state band, a task list under the prompt with a pane for loaded instruction files, and handoff cards for work left to a later session",
+  "description": "Claude Code mods: a session state band, a pane with the session's tasks and the loaded instruction files, and handoff cards for work left to a later session",
   "plugins": [
     {
       "name": "state",
@@ -11,7 +11,7 @@
     {
       "name": "manage-pane",
       "source": "./manage-pane",
-      "description": "Task tools (task_create, task_update, task_list), the session's tasks as one row under the terminal's prompt, and a pane with the open handoff cards, the tasks running subagents work and the loaded instruction files (on other surfaces the whole task list); /pane opens or closes the pane, /pane tasks hides or shows the row, /pane agents switches the subagent rows between this mod's, with model, context, calls, cost and current call, and Claude Code's own. Also handoff cards for work left to a later session, kept as markdown files in the repo's handoff/ folder (card, card_list)"
+      "description": "Task tools (task_create, task_update, task_list), and a pane with the open handoff cards, the session's tasks and the loaded instruction files; /pane opens or closes the pane, /pane tasks hides or shows the terminal's tasks, /pane agents switches the subagent rows between this mod's, with model, context, calls, cost and current call, and Claude Code's own. Also handoff cards for work left to a later session, kept as markdown files in the repo's handoff/ folder (card, card_list)"
     }
   ]
 }

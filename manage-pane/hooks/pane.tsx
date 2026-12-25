@@ -7,15 +7,14 @@ import { formatBytes, instructionsTree, loadsTotal, type Loads } from './instruc
 import { cells, type Strings } from './strings'
 import type { Draw } from './tasks'
 import { doneFilter, tasksTree } from './tasks'
-import { type WorkingBlock, workingCount, workingTree } from './working'
+import { taskRows, taskRowsTree } from './paneTasks'
 
-// The pane's sections, top to bottom. The terminal draws its tasks under the prompt (./taskStrip.tsx)
-// and its pane from Handoff down, with a Working section under it while a subagent runs; every other
-// surface has the Task section first. On the terminal
-// Handoff fills the rows the others leave; Working and Prompt each open with a rule of their own and take
-// what they hold, up to a quarter of the pane or what Handoff leaves free, whichever is more.
-// A pane too short gives up Prompt.
-export type RegionId = 'task' | 'handoff' | 'working' | 'prompt'
+// The pane's sections, top to bottom. The terminal's pane goes from Handoff down, with the open tasks in a
+// row each under it (./paneTasks.tsx) while there are any; every other surface has the whole Task section
+// first. On the terminal Handoff fills the rows the others leave; Task and Prompt each open with a rule of
+// their own and take what they hold, up to a quarter of the pane or what Handoff leaves free, whichever is
+// more. A pane too short gives up Prompt.
+export type RegionId = 'task' | 'handoff' | 'prompt'
 
 // The pane's frame: one header row with the first section's title on the left (`Task 2/5`) and its
 // controls on the right; one dim rule `columns` wide; then the sections as `body` stacks them.
@@ -216,8 +215,8 @@ export const sectionRule = ({ Box, Text }: Pick<Draw, 'Box' | 'Text'>, id: Regio
 
 // ---- the pane's draw, from the values the render hook reads ----
 
-// Where each section's window starts on the terminal, which draws no Task section.
-export type ScrollTop = { handoff: number; working: number; prompt: number }
+// Where each section's window starts on the terminal.
+export type ScrollTop = { handoff: number; task: number; prompt: number }
 
 // One section's window as last drawn on the terminal, which a wheel tick moves from: `top` is
 // the pane row its window starts on, so a tick's pointer row finds the section it is over.
@@ -234,8 +233,8 @@ export const regionAt = (s: ShownWindow, row: number | undefined): RegionWindow 
 }
 
 // The whole pane: the header with the first section's title, then the sections, each later one under
-// its rule. On the terminal the first is Handoff (the workspace's open cards), Working comes under it
-// while a subagent runs (so Handoff never moves as agents come and go), and each section is a
+// its rule. On the terminal the first is Handoff (the workspace's open cards), the open tasks come under
+// it (so Handoff never moves as tasks come and go), and each section is a
 // window of its own (`window`: where each stands, undefined while all fit). Another surface has the
 // Task section first, its filter on the header, the tasks (a card's under its header row) in it.
 export const paneView = (
@@ -261,9 +260,8 @@ export const paneView = (
     isHidden: boolean
     isLit: boolean
     top: ScrollTop
-    /** The terminal's Working section: the running agents by task, and the colour of each agent type's name. */
-    working?: readonly WorkingBlock[]
-    colors?: Readonly<Record<string, string>>
+    /** `/pane tasks` hid the terminal's Task section. */
+    isTasksHidden?: boolean
   },
   cbs: { onDoneHidden: (isHidden: boolean) => unknown; onView?: (id: string | undefined) => unknown; onCopyCard?: (path: string, surface?: RenderSurface) => unknown },
 ) => {
@@ -274,7 +272,6 @@ export const paneView = (
   const titles = {
     task: sectionTitle(t.sections.task, list.length === 0 ? '' : `${doneCount}/${list.length}`),
     handoff: sectionTitle(t.sections.handoff, String(v.cards.length)),
-    working: sectionTitle(t.sections.working, String(workingCount(v.working ?? []))),
     prompt: sectionTitle(t.sections.prompt, `${Object.keys(v.loads).length}${totalsLabel(total)}`),
   }
   const live: AgentsLive = {
@@ -285,16 +282,12 @@ export const paneView = (
   }
   const about = { opened: new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), now: v.now, columns, ...(v.session !== undefined ? { session: v.session } : {}) }
   const promptView = instructionsTree(draw, t, v.loads, v.config)
-  const workingAt = (isCompact: boolean) =>
-    workingTree(draw, t, v.working ?? [], { agents: v.agents, colors: v.colors ?? {}, ...(v.viewed !== undefined ? { viewed: v.viewed } : {}), now: v.now, isLit: v.isLit, columns, isCompact }, cbs.onView)
-  const workingView = () => {
-    const whole = workingAt(false)
-    return treeRows(whole) > Math.floor((v.scroll.bodyRows - HEADER_ROWS) / 2) ? workingAt(true) : whole
-  }
-  const working: { id: keyof ScrollTop; view: JSX.Element }[] = v.surface !== 'terminal' || (v.working ?? []).length === 0 ? [] : [{ id: 'working', view: workingView() }]
+  const rows = v.surface !== 'terminal' || v.isTasksHidden === true ? [] : taskRows(list, v.agents)
+  const tasksAt: { id: keyof ScrollTop; view: JSX.Element }[] =
+    rows.length === 0 ? [] : [{ id: 'task', view: taskRowsTree(draw, rows, { columns, ...(v.viewed !== undefined ? { viewed: v.viewed } : {}) }, cbs.onView) }]
   const laterAt = (detail: HandoffDetail): { id: keyof ScrollTop; view: JSX.Element }[] => [
     { id: 'handoff', view: handoffTree(draw, t, v.cards, about, detail, cbs.onCopyCard) },
-    ...working,
+    ...tasksAt,
     { id: 'prompt', view: promptView },
   ]
   if (v.surface !== 'terminal') {
@@ -325,8 +318,10 @@ export const paneView = (
     const later = laterAt(detail)
     return { later, placed: sectionRows(v.scroll.bodyRows, later.map(r => treeRows(r.view))) }
   }
-  let layout = layoutAt(DETAILS[0]!)
-  for (const detail of DETAILS.slice(1)) {
+  // The Task section lists an opened card's steps where it is drawn.
+  const details = rows.length === 0 ? DETAILS : DETAILS.slice(1).map(d => ({ ...d, steps: 0 }))
+  let layout = layoutAt(details[0]!)
+  for (const detail of details.slice(1)) {
     if (treeRows(layout.later[0]!.view) <= layout.placed[0]!.win) break
     layout = layoutAt(detail)
   }

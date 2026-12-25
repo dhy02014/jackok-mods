@@ -1,15 +1,15 @@
 # jackok-mods
 
-A Claude Code plugin marketplace of [mods](https://code.claude.com/docs/en/plugins/mods/overview): plugins with a hooks module that change Claude Code's own interface. It has two mods: a session state band, and a task list under the prompt with a pane that holds handoff cards for work left to a later session.
+A Claude Code plugin marketplace of [mods](https://code.claude.com/docs/en/plugins/mods/overview): plugins with a hooks module that change Claude Code's own interface. It has two mods: a session state band, and a task list in a pane that also holds handoff cards for work left to a later session.
 
 | Plugin | What it adds |
 | :-- | :-- |
 | `state` | A band above the prompt with context trend, model and effort, cwd, the branch and changed-file counts on the top line, 5-hour and 7-day rate limits, cost, tool and subagent tallies, advisor calls, and threshold toasts. `/state` hides or shows it. |
-| `manage-pane` | Task tools (`task_create`, `task_update`, `task_list`), handoff card tools (`card`, `card_list`), the session's tasks as one row under the prompt, and a pane with the open handoff cards, the tasks running subagents work and the loaded instruction files. `/pane` or Ctrl+Q opens or closes the pane, `/pane tasks` hides or shows the row. It also draws each running subagent's row under the prompt with its model, context share, calls, cost and current call, each in a column and a colour of its own; `/pane agents` switches between these and Claude Code's own rows. |
+| `manage-pane` | Task tools (`task_create`, `task_update`, `task_list`), handoff card tools (`card`, `card_list`), and a pane with the open handoff cards, the session's tasks and the loaded instruction files. `/pane` or Ctrl+Q opens or closes the pane, `/pane tasks` hides or shows the terminal's tasks. It also draws each running subagent's row under the prompt with its model, context share, calls, cost and current call, each in a column and a colour of its own; `/pane agents` switches between these and Claude Code's own rows. |
 
 ## Requirements
 
-The plugins need Claude Code v2.1.299 or later; the `manage-pane` pane uses text props that earlier releases do not draw. The row of tasks under the prompt needs a Claude Code that raises the `StatusLine` render site (checked on v2.1.356); on an earlier release without it the terminal shows no tasks, so pin the marketplace to that release's tag. The details on the subagent rows need v2.1.326 or later. Check with `claude --version`.
+The plugins need Claude Code v2.1.299 or later; the `manage-pane` pane uses text props that earlier releases do not draw. The details on the subagent rows need v2.1.326 or later. Check with `claude --version`.
 
 Nothing else is required. git is optional: without it, `state` shows no branch or status and `manage-pane` uses the session directory for cards. `manage-pane` runs git (`rev-parse`, `ls-files`, `status`, `check-ignore`) when it is available; it moves and creates files through Claude Code's own file API.
 
@@ -61,9 +61,21 @@ What it touches: with `per_model_limits` off, no network request is made and onl
 
 ## manage-pane
 
-Adds the tools `task_create`, `task_update` and `task_list` (Claude sees them as `mcp__manage-pane__task_*`), the handoff card tools described under Handoff cards below, a row of tasks under the prompt, and a pane.
+Adds the tools `task_create`, `task_update` and `task_list` (Claude sees them as `mcp__manage-pane__task_*`), the handoff card tools described under Handoff cards below, and a pane.
 
-On the terminal the tasks are one row under the prompt, above your own `statusLine` output if you have one: `Task 2/6  ◐ #3 Unfold the checklist  ○ #4 Fix the docs  +2`. It reads the done/total count, the tasks in progress, then the pending ones; completed tasks are only counted, and `+N` counts the open tasks that find no room. While more than one task is open a subject takes at most 32 cells, cut with `…`. A task a running subagent works is its number alone (`◐ #3`): the agent's row right under says the rest, behind the same number. With `/pane agents` on Claude Code's own rows, which say no number, the subject stays. With no task there is no row; with every task completed only the count stays. `/pane tasks` hides the row or shows it again; a new session starts with it shown. Claude Code gives that place no buttons and no keys, so the row is view only, and it is left out where Claude Code has no row to spare or your own status line needs them all. The terminal's pane has no Task section: it opens with Handoff and, while a subagent runs, lists the tasks being worked under Working (below).
+On the terminal the pane opens with Handoff, and the open tasks stand under it in a Task section, one row each: those in progress first, then the pending ones. The completed are only in the rule's done/total count, and with nothing open the section goes.
+
+```
+── Task 4/7 ────────────────────────────────
+◐ #5 Keep the pane in step with the task li…
+▶ #6 Survey the pane tests
+○ #7 Fix the docs
+```
+
+- Pressing the row of a task a running subagent works shows that agent's conversation, as its own row under the prompt does; `▶` marks the task whose agent is on screen, and pressing it goes back. With several agents on a task each press goes on to the next, then back to the main conversation. A click needs Claude Code's fullscreen rendering.
+- A running agent whose task is completed, or that has none, comes last by its description. A workflow's agent opens from no row: Claude Code may never say that a stopped one ended.
+- The section scrolls when it holds more than its share: a quarter of the pane, or the rows Handoff leaves free beside Prompt's share, whichever is more.
+- `/pane tasks` hides the section or shows it again; a new session starts with it shown. With the pane closed the terminal shows no tasks.
 
 This mod draws each running subagent's row under the terminal's prompt (Claude Code v2.1.326 or later): `reviewer  #3 Review the parser · Opus 5.6:high · ctx 23% (46.0k) · 32 calls · $0.41 · 2m 14s · ▸ Read pane.tsx 8s`. The pointer, the bullet and the keys stay Claude Code's.
 
@@ -74,22 +86,7 @@ This mod draws each running subagent's row under the terminal's prompt (Claude C
 - An agent that waits keeps Claude Code's row, with the task's number before its words. One that failed or was stopped, the `main` row, a workflow's own row, a row your settings already draw or hide, and every other surface are left as they are.
 - `/pane agents` goes back to Claude Code's own rows, or to these again; a new session starts with these.
 
-Desktop, VS Code and mobile have no row of tasks under a prompt, so their pane starts with a Task section. Its header row shows the Task title with the done/total count (e.g. "Task 2/5") and the `[all]` `[open]` filter, and under it the tasks with the subagents working them; agents tied to no task are listed under Other. A running subagent shows its type, model, effort and directory, then, dim, its description, how long it has run and the tokens it has used with their share of the model's context window ("Fix the parser · 1m12s · 45.2K 23%"; no description when the task line above shows it whole, no tokens before the engine's first count), then the call it is on. What does not fit the pane's width goes on to the next row, two cells in; only the call's row is cut. A Prompt section at the pane's foot, under its own rule ("── Prompt 6 (12.3K, 840 lines) ──"), lists the instruction files loaded: the rule shows the count of files and, in parentheses, the total size of their bodies and their total line count ("1 line" for a single line), and each file shows, dim at the left of its name, the line count of its own body right-aligned to the widest count shown ("103L", " 23L", "  1L", so the "L"s line up) with one space either side and, dim at the right, its size right-aligned in a column that always holds "11.1K". A skill's own file (`skills/<name>/SKILL.md`) and a rule (a file under the `rules` directory of the config directory or of any `.claude` directory) show "skill" or "rule" dim before the size, right-aligned in a column drawn only while some listed file is one; the kind is read from the path alone, and the name gives way to it. A file that another listed file brings in with an `@path` import is drawn right under that file instead of in its own load-order place, its name behind a dim "└─", two cells further in for each import above the first (three steps at most); one that lives outside the group's directory is written by its path from `~` or `/`, only its last three segments behind "…/" when it is longer. Which file imported which is read from the files' text on disk, so an import inside a code span or a fenced block counts for nothing, as in Claude Code. On the terminal the Prompt section takes as many rows as it holds, at most a quarter of the pane's height or the rows Handoff and Working leave free, whichever is more (never fewer than its rule and one row; a pane too short for that leaves the Prompt section out); Handoff takes the rest. With nothing loaded it shows its rule and "None loaded yet.". `/pane` opens or closes the pane.
-
-On the terminal a Working section stands between Handoff and Prompt while a subagent runs (rule `── Working N ──`, N the agents running): each open task an agent works, by the task's own subject, and under it each agent on it with the call it is on.
-
-```
-── Working 3 ───────────────────────────────
-◐ #3 Keep the pane in step with the task li…
-  reviewer  ▸ Bash git -C ~/jackok-mods … 0s
-  locator   ✓ Read chat-hook-guide.md
-◐ #4 Survey the pane tests
-  explorer  ▸ Grep sectionRows 2s
-```
-
-- An agent whose task is completed, or that has none, comes last by its description. A workflow's agent is left out: Claude Code may never say that a stopped one ended.
-- When the section would take more than half the pane, each task takes one row with its first agent and `+N` for the others; it scrolls when it holds more than its share: a quarter of the pane, or the rows Handoff leaves free beside Prompt's share, whichever is more.
-- Pressing an agent's row shows its conversation; the one on screen has `▶`, and pressing it goes back. Pressing a task's row shows its agent; with several, each press goes on to the next, then back to the main conversation. A click needs Claude Code's fullscreen rendering.
+On desktop, VS Code and mobile the pane starts with a fuller Task section. Its header row shows the Task title with the done/total count (e.g. "Task 2/5") and the `[all]` `[open]` filter, and under it the tasks with the subagents working them; agents tied to no task are listed under Other. A running subagent shows its type, model, effort and directory, then, dim, its description, how long it has run and the tokens it has used with their share of the model's context window ("Fix the parser · 1m12s · 45.2K 23%"; no description when the task line above shows it whole, no tokens before the engine's first count), then the call it is on. What does not fit the pane's width goes on to the next row, two cells in; only the call's row is cut. A Prompt section at the pane's foot, under its own rule ("── Prompt 6 (12.3K, 840 lines) ──"), lists the instruction files loaded: the rule shows the count of files and, in parentheses, the total size of their bodies and their total line count ("1 line" for a single line), and each file shows, dim at the left of its name, the line count of its own body right-aligned to the widest count shown ("103L", " 23L", "  1L", so the "L"s line up) with one space either side and, dim at the right, its size right-aligned in a column that always holds "11.1K". A skill's own file (`skills/<name>/SKILL.md`) and a rule (a file under the `rules` directory of the config directory or of any `.claude` directory) show "skill" or "rule" dim before the size, right-aligned in a column drawn only while some listed file is one; the kind is read from the path alone, and the name gives way to it. A file that another listed file brings in with an `@path` import is drawn right under that file instead of in its own load-order place, its name behind a dim "└─", two cells further in for each import above the first (three steps at most); one that lives outside the group's directory is written by its path from `~` or `/`, only its last three segments behind "…/" when it is longer. Which file imported which is read from the files' text on disk, so an import inside a code span or a fenced block counts for nothing, as in Claude Code. On the terminal the Prompt section takes as many rows as it holds, at most a quarter of the pane's height or the rows Handoff and Task leave free, whichever is more (never fewer than its rule and one row; a pane too short for that leaves the Prompt section out); Handoff takes the rest. With nothing loaded it shows its rule and "None loaded yet.". `/pane` opens or closes the pane.
 
 Ctrl+Q at the prompt opens the pane, or moves the keyboard into it when it is already open; Ctrl+Q inside the focused pane closes it. `/pane` still opens or closes the pane, and an open from `/pane` takes the keyboard. The pane that opens by itself (`open_on_start`, or the first task of a list where the pane draws the whole task list) never takes the keyboard. Claude Code grants the keyboard only while the prompt is empty. Esc in the pane hands the keyboard back to the prompt; typing a message also goes to the prompt.
 
@@ -97,7 +94,7 @@ On the terminal each section of the pane scrolls on its own: when a section hold
 
 Tasks persist in the plugin's own store, which keeps the newest 50 sessions. A resumed session whose list was dropped starts again at #1. `/resume` and `/branch` empty the task list at once. After `/resume`, the list comes back from the store on the next main-loop turn or task tool call. `/branch` starts with an empty list; the parent's list is not copied.
 
-These behaviours are always on (where a line says how the pane draws a task or an agent, it is the Task section of a surface other than the terminal, not the terminal's Working section):
+These behaviours are always on (where a line says how the pane draws a task or an agent, it is the Task section of a surface other than the terminal, not the terminal's):
 
 - An Agent whose description starts with `#N ` takes the pre-made task N as its owner and sets it in progress. The built-in Agent tool's description is left untouched; the model learns the claim from the description of `task_create`: "An Agent description starting `#3 ` claims task 3." The claim is skipped when another running agent already owns task N; the agent is then drawn under task N without claiming it. A claimed task completes at a completed report from its owner or from another agent working it, once no other agent on it is still running and its owner, if someone else, did not end failed or stopped. A workflow's `agent()` or a teammate never claims: its `#N` only draws it under the open task N.
 - A subagent dispatch whose Agent description has no `#N ` mark creates its own task, in progress and owned by that agent. The agent's successful report (`agent.report` status completed) completes that task. A failed or stopped run leaves it open. A resume of that agent reopens its newest completed task. The old fallback that drew an unmarked agent under the sole live task is gone. A workflow script's `agent()` and a teammate get no task of their own: neither raises `agent.report`, so the task would never close.
@@ -157,9 +154,9 @@ Card tasks and the file:
 - A missing item id with no item to re-link, or a closed or moved card file: the task still completes and the file is left alone.
 - The file is never read back into task state: a second session checking a box does not complete the first session's task; only the group header count follows the file.
 
-In the Task section, card tasks draw first, grouped under `▾ <title>  checked/total` (count from the card file), indented two cells; tasks without a card follow. The header row does not fold. The row under the terminal's prompt keeps that order without the headers. Pressing the title on a header copies the card file's absolute path. Under `[open]` a group with no visible task draws no header. A card closed while its tasks remain shows its slug and the session's own count.
+In the Task section, card tasks draw first, grouped under `▾ <title>  checked/total` (count from the card file), indented two cells; tasks without a card follow. The header row does not fold. The terminal's section keeps that order within each status, without the headers. Pressing the title on a header copies the card file's absolute path. Under `[open]` a group with no visible task draws no header. A card closed while its tasks remain shows its slug and the session's own count.
 
-The Handoff section comes before Working and Prompt, first on the terminal (its title on the header row) and under the tasks elsewhere (rule `── Handoff N ──`): each open, hold or active card, most recently changed first. A card's title row has `●` when this session opened it, then the title, the age and the status. The age is in hours for the first day (`<1h`, `3h`), then in days, yellow past 14 days; the hours move on only when the pane is drawn again. A card another session holds `active` reads `in use`; one a crashed session left `active` reads so too. Under the title a row shows the boxes checked and the card's `next` (`0/4 · Draft the 3.4.0 section`), each only where the card has it. On the terminal a card this session opened lists its unchecked steps there instead, the one in progress (`[~]`) first, at most 8 and `+N` for the rest (a single one left over is drawn, since `+1` would take the same row); elsewhere the Task section lists them. When the terminal's pane is too short for all of it (Working and Prompt each keep up to a quarter of the pane), the steps are cut to 2 and `+N`, then only opened cards keep the rows under their title, then none does; titles scroll only after that. Pressing a card's title copies its file's absolute path to the clipboard and says so in a toast. With no open card it shows `Handoff 0` and `No open cards.`
+The Handoff section comes before Task and Prompt, first on the terminal (its title on the header row) and under the tasks elsewhere (rule `── Handoff N ──`): each open, hold or active card, most recently changed first. A card's title row has `●` when this session opened it, then the title, the age and the status. The age is in hours for the first day (`<1h`, `3h`), then in days, yellow past 14 days; the hours move on only when the pane is drawn again. A card another session holds `active` reads `in use`; one a crashed session left `active` reads so too. Under the title a row shows the boxes checked and the card's `next` (`0/4 · Draft the 3.4.0 section`), each only where the card has it. The Task section lists the steps of a card this session opened. With the terminal's hidden (`/pane tasks`) the card lists its unchecked steps there instead, the one in progress (`[~]`) first, at most 8 and `+N` for the rest (a single one left over is drawn, since `+1` would take the same row). When the terminal's pane is too short for all of it (Task and Prompt each keep up to a quarter of the pane), the steps are cut to 2 and `+N`, then only opened cards keep the rows under their title, then none does; titles scroll only after that. Pressing a card's title copies its file's absolute path to the clipboard and says so in a toast. With no open card it shows `Handoff 0` and `No open cards.`
 
 The section refreshes at session start, on a cwd change, when the session turns idle or waiting, and after this session's card write, close, open or box check. The refresh after a state change runs in the background and never holds a turn. Session start and a cwd change do not wait on the section's git probe; the section fills in when the probe lands. When that probe times out, the section re-reads the last known workspace.
 
@@ -169,14 +166,15 @@ An example 44-column pane on the terminal:
 Handoff 3
 ────────────────────────────────────────────
 ● Merge the handoff cards into t…  3h active
-  3/5
-    [~] Wire the count into the row
-    [ ] Update the README
+  3/5 · Wire the count into the row
   Release notes for the next tag     2d open
   0/4 · Draft the 3.4.0 section
   Windows path check                16d hold
   Run the suite on Windows
 
+── Task 3/5 ────────────────────────────────
+◐ #4 Wire the count into the row
+○ #5 Update the README
 ── Prompt 0 ────────────────────────────────
 None loaded yet.
 ```

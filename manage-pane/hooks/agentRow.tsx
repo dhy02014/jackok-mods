@@ -73,7 +73,7 @@ export const costLabel = (cost: RowAgent['cost']) => {
 }
 
 // `▸ Read pane.tsx 8s` while a call is out, `✓ Read pane.tsx` once it returned; the time is never cut.
-export const callText = (a: PaneAgent | undefined, now: number, room: number) => {
+const callText = (a: PaneAgent | undefined, now: number, room: number) => {
   const c = a?.recent[0]
   if (c === undefined) return ''
   const time = c.isCalling && c.startedAt !== undefined ? ` ${elapsed(now - c.startedAt)}` : ''

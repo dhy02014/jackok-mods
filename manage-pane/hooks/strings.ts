@@ -3,18 +3,18 @@
 // subject, reaches the pane in another script, which is why widths below are counted in cells.
 
 export const EN = {
-  commandDescription: 'Open or close the pane; /pane tasks hides or shows the tasks under the prompt, /pane agents switches the subagent rows between this mod’s and Claude Code’s',
+  commandDescription: 'Open or close the pane; /pane tasks hides or shows the tasks in the terminal’s pane, /pane agents switches the subagent rows between this mod’s and Claude Code’s',
   paneClosed: 'Pane closed.',
   paneOpened: 'Pane opened.',
-  stripHidden: 'Tasks under the prompt hidden.',
-  stripShown: 'Tasks under the prompt shown.',
+  tasksHidden: 'Tasks in the pane hidden.',
+  tasksShown: 'Tasks in the pane shown.',
   agentRowsNative: 'Subagent rows back to Claude Code’s own.',
   agentRowsShown: 'Subagent rows drawn by manage-pane.',
   // A subagent row's count of its tool calls.
   agentCalls: (n: number) => `${n} ${n === 1 ? 'call' : 'calls'}`,
   paneWaits: (reason: string) => `Pane waits: ${reason}`,
   title: 'Manage',
-  sections: { task: 'Task', handoff: 'Handoff', working: 'Working', prompt: 'Prompt' },
+  sections: { task: 'Task', handoff: 'Handoff', prompt: 'Prompt' },
   filterAll: '[all]',
   filterOpen: '[open]',
   noTasks: 'No tasks yet.',

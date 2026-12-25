@@ -48,7 +48,6 @@ test('on the terminal the Prompt section sits at the foot, its rule counting the
   await $.session.start(START)
   convo.messages = [opening('/home/u/.claude/CLAUDE.md'), ...['a', 'b', 'c', 'd', 'e', 'f'].map(n => afterRead(`/home/u/.claude/rules/${n}.md`))]
   await $.session.measure(MEASURE)
-  await $.tool.call({ tool: CREATE, subject: 'Only task', description: 'd' })
   // 8 rows: the header 2, Handoff the one it holds, the Prompt section 5 (its rule and 4 of its 8 rows).
   const ui = await mountRows($, 8, PANE_PROPS.bodyColumns, {}, 'terminal')
   expect(await rows(ui)).toEqual(['~/.claude', 'CLAUDE.md', 'rules/a.md', 'rules/b.md'])
@@ -56,8 +55,6 @@ test('on the terminal the Prompt section sits at the foot, its rule counting the
   const tree = (await ui.drawn()) as never
   expect(treeRows(tree)).toBe(8)
   expect((await paneRows(ui, PANE_PROPS.bodyColumns))[3]).toMatch(/^── Prompt 7 /)
-  // The tasks are under the prompt there, not in the pane.
-  expect(await ui.find({ type: 'Text', text: 'Only task' })).toBeUndefined()
   expect((await ui.find({ key: 'pane-title' }))?.text).toBe('Handoff 0')
 })
 
@@ -162,9 +159,9 @@ test('a subject or activeForm holding a newline is drawn on one row', async ($, 
 })
 
 test('a wheel tick moves its own section’s window, held at the ends', () => {
-  const cur = { handoff: 1, working: 0, prompt: 2 }
-  expect(scrolledTop(cur, { id: 'prompt', top: 9, offset: 2, listRows: 20, win: 5 }, 1)).toEqual({ handoff: 1, working: 0, prompt: 3 })
-  expect(scrolledTop(cur, { id: 'handoff', top: 2, offset: 1, listRows: 9, win: 3 }, 20)).toEqual({ handoff: 6, working: 0, prompt: 2 })
+  const cur = { handoff: 1, task: 0, prompt: 2 }
+  expect(scrolledTop(cur, { id: 'prompt', top: 9, offset: 2, listRows: 20, win: 5 }, 1)).toEqual({ handoff: 1, task: 0, prompt: 3 })
+  expect(scrolledTop(cur, { id: 'handoff', top: 2, offset: 1, listRows: 9, win: 3 }, 20)).toEqual({ handoff: 6, task: 0, prompt: 2 })
 })
 
 test('paneView gives no window on a surface that is not the terminal', () => {
@@ -179,7 +176,7 @@ test('paneView gives no window on a surface that is not the terminal', () => {
     now: 0,
     isHidden: false,
     isLit: false,
-    top: { handoff: 0, working: 0, prompt: 0 },
+    top: { handoff: 0, task: 0, prompt: 0 },
   }
   const cbs = { onDoneHidden: () => undefined }
   expect(paneView(draw, EN, { ...v, surface: 'mobile' }, cbs).window).toBeUndefined()
@@ -237,7 +234,7 @@ test('at 44 columns a card’s tasks sit under its header row, loose tasks after
   expect((await paneRows(open)).slice(0, 3)).toEqual(['Task 3/4                        [all] [open]', '────────────────────────────────────────────', '○ #1 Task without a card'])
 })
 
-test('at 44 columns the terminal’s pane opens with Handoff, one line with no open card, and draws no task while no subagent runs', async ($, on) => {
+test('at 44 columns the terminal’s pane opens with Handoff, one line with no open card, the open tasks under it', async ($, on) => {
   cardStub(on)
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: CREATE, subject: '카드 없는 작업' })
@@ -253,8 +250,8 @@ test('at 44 columns the terminal’s pane opens with Handoff, one line with no o
     'No open cards.',
     '',
     '',
-    '',
-    '',
+    '── Task 0/1 ────────────────────────────────',
+    '○ #1 카드 없는 작업',
     '── Prompt 0 ────────────────────────────────',
     'None loaded yet.',
   ])
@@ -276,6 +273,9 @@ test('at 44 columns a terminal pane too short cuts Handoff with its count and dr
     '● 핸드오프를 pane으로 합치는 작업…  <1h hold',
     '  Release notes for the next tag     2d open',
   ]
+  // Prompt gives way to the tasks first.
+  expect(await shown(6)).toEqual([...cut, '── Task 0/2 ──────────────── 1 more below ──', '◐ #1 체크리스트를 Task로 펼치기'])
+  await $.command.run({ command: 'pane', args: 'tasks' } as never)
   // Six rows: the header's two, two of the three cards, Prompt's rule and one row.
   expect(await shown(6)).toEqual([...cut, '── Prompt 0 ────────────────────────────────', 'None loaded yet.'])
   // Four rows: Prompt goes.
@@ -296,6 +296,12 @@ test('the terminal’s Handoff section draws the opened card’s steps and each 
   const release = '  Release notes for the next tag     2d open'
   const windows = '  Windows 경로 점검                  5d open'
   const whole = [...opened, release, '  next of Release notes for the next tag', windows, '  next of Windows 경로 점검']
+  // The Task section lists the opened card's steps; with it hidden, the card does.
+  const beside = await shown(24)
+  expect(beside.slice(0, 2)).toEqual([opened[0]!, expect.stringMatching(/^  2\/4/)])
+  expect(beside.join('\n')).not.toContain('[~]')
+  expect(beside).toContain('◐ #1 체크리스트를 Task로 펼치기')
+  await $.command.run({ command: 'pane', args: 'tasks' } as never)
   expect(await shown(24)).toEqual(whole)
   expect(await shown(12)).toEqual(whole)
   // Rows for less: the opened card's detail alone, then the titles alone.
@@ -307,6 +313,7 @@ test('a terminal pane too short for every step of the opened card draws two and 
   cardStub(on, { files: { [PLAN_FILE]: `${PLAN}- [ ] 셋\n- [ ] 넷\n` } })
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: WRITE, slug: 'merge', open: true })
+  await $.command.run({ command: 'pane', args: 'tasks' } as never)
   const ui = await mountDock($, 9)
   expect((await paneRows(ui)).slice(2, 7)).toEqual(['● 핸드오프를 pane으로 합치는 작업…  <1h hold', '  2/6', '    [~] 체크리스트를 Task로 펼치기', '    [ ] 문서 고치기', '    +2'])
   await ui.unmount()

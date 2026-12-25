@@ -54,7 +54,7 @@ export const DETAILS: readonly HandoffDetail[] = [
   { of: 'none', steps: 0 },
 ]
 
-// Where the Task section above already lists an opened card's steps.
+// Where the Task section already lists an opened card's steps.
 export const NO_STEPS: HandoffDetail = { of: 'all', steps: 0 }
 
 // The rows under a card's title, each at most `columns` cells: `3/7 · <next>`, or for an opened card

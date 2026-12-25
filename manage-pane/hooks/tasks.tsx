@@ -195,7 +195,7 @@ export const doneFilter = (
   ) : undefined
 
 // The tasks of each card a task was unfolded from, by the first such task, then the tasks no
-// card holds: the order the Task section and the strip under the prompt draw.
+// card holds: the order the Task section draws, on the terminal within each status.
 export const grouped = (list: readonly PaneTask[]) => {
   const byPath = new Map<string, PaneTask[]>()
   for (const x of list) {

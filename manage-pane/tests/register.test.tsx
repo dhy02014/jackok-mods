@@ -373,7 +373,7 @@ test('an open the person asks for (/pane) asks for the keyboard; the start-up op
   expect(focuses).toEqual([false, true])
 })
 
-test('on the terminal alone a new list opens no pane: its tasks are under the prompt', { options: { open_on_start: false } }, async ($, on) => {
+test('on the terminal alone a new list opens no pane by itself', { options: { open_on_start: false } }, async ($, on) => {
   const { opened } = stub(on)
   on('session.surfaces', () => ({ value: ['terminal'] }) as never)
   await $.session.start(START)
@@ -393,7 +393,7 @@ test('with open_on_start off an interactive start opens nothing; the first task 
 test('with the language set to Korean, /pane and its command description still read in English', async ($, on) => {
   const { described } = stub(on, { language: '한국어' })
   await $.session.start(START)
-  expect(described).toEqual(['Open or close the pane; /pane tasks hides or shows the tasks under the prompt, /pane agents switches the subagent rows between this mod’s and Claude Code’s'])
+  expect(described).toEqual(['Open or close the pane; /pane tasks hides or shows the tasks in the terminal’s pane, /pane agents switches the subagent rows between this mod’s and Claude Code’s'])
   expect(await $.command.run({ command: 'pane' })).toMatchObject({ text: 'Pane closed.' })
 })
 
