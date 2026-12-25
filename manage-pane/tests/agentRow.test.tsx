@@ -36,11 +36,11 @@ const parts = (columns: number, x: Partial<RowAgent> = {}, a: Partial<PaneAgent>
   rowParts(EN, { ...X, ...x }, a === null ? undefined : { ...A, ...a }, { now: NOW, columns, color: 'red', ...o })
 const row = (...of: Parameters<typeof parts>) => parts(...of)?.map(p => p.text).join('')
 // The row with its shared-out gaps closed up.
-const tight = (s: string | undefined) => (s ?? '').replace(/ {2,}/g, ' ')
+const tight = (s: string | undefined) => (s ?? '').replace(/ {2,}/g, ' ').trimEnd()
 const at = (s: string | undefined, part: string) => cells((s ?? '').slice(0, (s ?? '').indexOf(part)))
 
-test('a row says its name, its words, the figures and the call, then the clock and the tokens; a narrower one leaves out the cost, the calls, the model, the context', () => {
-  expect(tight(row(160))).toBe('reviewer #3 Review the parser · Opus 5.6:high · ctx 23% (46.0k) · 32 calls · $0.41 · ▸ Read pane.tsx 8s 2m 14s · ↓ 46.0k tokens')
+test('a row says its name, its words, the figures, the clock and the call; a narrower one leaves out the cost, the calls, the model, the context', () => {
+  expect(tight(row(160))).toBe('reviewer #3 Review the parser · Opus 5.6:high · ctx 23% (46.0k) · 32 calls · $0.41 · 2m 14s · ▸ Read pane.tsx 8s')
   const has = (columns: number) => (parts(columns) === undefined ? 'none' : ['Opus', 'ctx', 'calls', '$', '▸'].filter(s => row(columns)!.includes(s)).join(' '))
   const widest = (want: string) => Array.from({ length: 200 }, (_, i) => 200 - i).find(c => has(c) === want)
   const steps = ['Opus ctx calls $ ▸', 'Opus ctx calls ▸', 'Opus ctx ▸', 'ctx ▸', '▸', 'none'].map(widest)
@@ -56,7 +56,7 @@ test('whatever its parts say a row is exactly as wide as its columns, a nested o
   for (let columns = 90; columns <= 260; columns++) {
     for (const s of [row(columns), row(columns, long, busy), row(columns, long, busy, { below: 3 }), row(columns, {}, null)]) expect(cells(s!)).toBe(columns)
     expect(cells(row(columns, long, busy, { indent: 4 })!)).toBe(columns - 4)
-    expect(row(columns, long, busy)).toContain(' 1m00s ')
+    expect(row(columns, long, busy)).toMatch(/ 1m00s *$/)
   }
 })
 
@@ -92,15 +92,17 @@ test('each part keeps its column, the task’s number too, whatever the rows’ 
 })
 
 test('each part shows only where it is known', () => {
-  expect(tight(row(160, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] }))).toContain('· ✓ Read pane.tsx 2m')
-  expect(tight(row(160, { contextWindowSize: undefined, cost: undefined, model: undefined, lastRequest: undefined, tokenCount: 0 }, null))).toBe('reviewer Review the parser 2m 14s')
+  expect(tight(row(160, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] }))).toMatch(/ · 2m 14s · ✓ Read pane\.tsx$/)
+  expect(tight(row(160, { contextWindowSize: undefined, cost: undefined, model: undefined, lastRequest: undefined, tokenCount: 0 }, null))).toBe('reviewer Review the parser · 2m 14s')
   // The effort the last request ran at, or none; before the first, what the agent's request carried.
   expect(row(160, { lastRequest: {} })).toMatch(/ Opus 5\.6 +·/)
   expect(row(160, { lastRequest: undefined }, { effort: 'low' })).toContain('Opus 5.6:low')
   expect(rowWords({ ...X, label: '#3  Review' }, A)).toBe('#3 Review')
   expect(row(160, {}, {}, { below: 2 })).toMatch(/^reviewer \(\+2\) /)
-  expect(row(160, {}, {}, { now: 9_000 })).toMatch(/ 9s · ↓ 46\.0k tokens$/)
-  expect(row(160, { tokenCount: 1_200_000 }, {}, { now: 3_900_000 })).toMatch(/ 1h 5m · ↓ 1\.2m tokens$/)
+  expect(row(160, {}, {}, { now: 9_000 })).toMatch(/ · +9s +· /)
+  expect(row(160, {}, {}, { now: 3_900_000 })).toMatch(/ · +1h 5m +· /)
+  // The tokens alone where the window is unknown.
+  expect(row(160, { tokenCount: 1_200_000, contextWindowSize: undefined })).toMatch(/ · +1\.2m +· /)
   expect([undefined, { usd: 0 }, { usd: 0.004 }, { usd: 1.5 }, { usd: 250 }, { usd: 2, hasUnknownPrice: true as const }].map(costLabel)).toEqual(['', '', '<$.01', '$1.50', '$250', '~$2.00'])
 })
 
@@ -157,7 +159,7 @@ test('a running subagent’s row is drawn in one line in its definition’s colo
   await $.session.start(START)
   await spawn($, 'Look around')
   const own = 'Review the parser'
-  expect(await drawn($, { columns: 160 })).toBe(`reviewer #1 ${own} · Opus 5.6:high · ctx 23% (46.0k) · $0.41 0s · ↓ 46.0k tokens`)
+  expect(await drawn($, { columns: 160 })).toBe(`reviewer #1 ${own} · Opus 5.6:high · ctx 23% (46.0k) · $0.41 · 0s`)
   const ui = await mount($)
   expect(JSON.stringify(await ui.find({ type: 'Text', text: 'reviewer' }))).toContain(`"color":"${agentColor('reviewer', 'pink')}"`)
   await ui.unmount()
@@ -189,7 +191,6 @@ test('rows of several agents share the widest name’s column; a list that fails
   const parent = await one({ id: 'a2', type: 'terraform-validator', rowIds: ['a1', 'a2'] })
   expect(parent).toMatch(/^terraform-valid.* \(\+1\) {2}Review/)
   expect(at(own, 'Review the') + 2).toBe(at(parent, 'Review the'))
-  expect(cells(own)).toBe(158)
   expect(await one({ rowIds: undefined })).toBe('engine row')
 })
 
@@ -209,17 +210,17 @@ test('the row counts a call that is out as the clock runs, keeps it while one be
   // No measured columns: the terminal's stand in.
   const ui = await mount($)
   const shown = async () => tight((await paneRows(ui as never)).join('\n'))
-  expect(await shown()).toMatch(/ · ▸ Grep needle 0s 0s · /)
+  expect(await shown()).toMatch(/ · 0s · ▸ Grep needle 0s$/)
   await clock.advance(5_000)
   await ui.drawn()
-  expect(await shown()).toMatch(/ ▸ Grep needle 5s 5s · /)
+  expect(await shown()).toMatch(/ · 5s · ▸ Grep needle 5s$/)
   await $.tool.call({ tool: 'Read', file_path: '/r/a.ts', agentId: 'a1', tool_use_id: 'r1' } as never)
   await ui.drawn()
-  expect(await shown()).toMatch(/2 calls .*▸ Grep needle 5s /)
+  expect(await shown()).toMatch(/2 calls .*▸ Grep needle 5s$/)
   release()
   await slow
   await ui.drawn()
-  expect(await shown()).toMatch(/ ✓ Grep needle 5s · /)
+  expect(await shown()).toMatch(/ · 5s · ✓ Grep needle$/)
   await ui.unmount()
   await $.session.start({ ...START, isInteractive: false } as never)
   expect(await drawn($)).toBe('engine row')

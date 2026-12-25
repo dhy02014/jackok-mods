@@ -73,6 +73,9 @@ test('each later section takes what it holds up to a quarter, or up to what the 
     expect(placed[1]).toMatchObject({ win: 0, ruled: false })
     expect(2 + placed[0]!.win).toBe(rows)
   }
+  // Two later sections share what the first leaves free: the first is not starved.
+  expect(sectionRows(30, [8, 6, 20]).map(p => p.win)).toEqual([8, 6, 12])
+  expect(sectionRows(40, [8, 20, 20])[0]!.win).toBe(7)
   // Generalised: a third section stacks under the second.
   expect(sectionRows(40, [3, 2, 30])).toEqual([{ top: 2, win: 4, ruled: false }, { top: 7, win: 2, ruled: true }, { top: 10, win: 30, ruled: true }])
 })
@@ -158,9 +161,9 @@ test('a subject or activeForm holding a newline is drawn on one row', async ($, 
 })
 
 test('a wheel tick moves its own section’s window, held at the ends', () => {
-  const cur = { handoff: 1, prompt: 2 }
-  expect(scrolledTop(cur, { id: 'prompt', top: 9, offset: 2, listRows: 20, win: 5 }, 1)).toEqual({ handoff: 1, prompt: 3 })
-  expect(scrolledTop(cur, { id: 'handoff', top: 2, offset: 1, listRows: 9, win: 3 }, 20)).toEqual({ handoff: 6, prompt: 2 })
+  const cur = { handoff: 1, working: 0, prompt: 2 }
+  expect(scrolledTop(cur, { id: 'prompt', top: 9, offset: 2, listRows: 20, win: 5 }, 1)).toEqual({ handoff: 1, working: 0, prompt: 3 })
+  expect(scrolledTop(cur, { id: 'handoff', top: 2, offset: 1, listRows: 9, win: 3 }, 20)).toEqual({ handoff: 6, working: 0, prompt: 2 })
 })
 
 test('paneView gives no window on a surface that is not the terminal', () => {
@@ -175,7 +178,7 @@ test('paneView gives no window on a surface that is not the terminal', () => {
     now: 0,
     isHidden: false,
     isLit: false,
-    top: { handoff: 0, prompt: 0 },
+    top: { handoff: 0, working: 0, prompt: 0 },
   }
   const cbs = { onDoneHidden: () => undefined }
   expect(paneView(draw, EN, { ...v, surface: 'mobile' }, cbs).window).toBeUndefined()
@@ -233,7 +236,7 @@ test('at 44 columns a card’s tasks sit under its header row, loose tasks after
   expect((await paneRows(open)).slice(0, 3)).toEqual(['Task 3/4                        [all] [open]', '────────────────────────────────────────────', '○ #1 Task without a card'])
 })
 
-test('at 44 columns the terminal’s pane opens with Handoff, one line with no open card, and draws no task', async ($, on) => {
+test('at 44 columns the terminal’s pane opens with Handoff, one line with no open card, and draws no task while no subagent runs', async ($, on) => {
   cardStub(on)
   await $.session.start({ cwd: MAIN, surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: CREATE, subject: '카드 없는 작업' })

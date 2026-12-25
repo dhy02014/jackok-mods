@@ -7,13 +7,15 @@ import { formatBytes, instructionsTree, loadsTotal, type Loads } from './instruc
 import { cells, type Strings } from './strings'
 import type { Draw } from './tasks'
 import { doneFilter, tasksTree } from './tasks'
+import { type WorkingBlock, workingCount, workingTree } from './working'
 
 // The pane's sections, top to bottom. The terminal draws its tasks under the prompt (./taskStrip.tsx)
-// and its pane from Handoff down; every other surface has the Task section first. On the terminal the
+// and its pane from Handoff down, with a Working section under it while a subagent runs; every other
+// surface has the Task section first. On the terminal the
 // first section fills the rows the other leaves, and Prompt opens with its own rule and takes as many
 // rows as it holds, up to a quarter of the pane or what the first leaves free, whichever is more.
 // A pane too short gives up Prompt.
-export type RegionId = 'task' | 'handoff' | 'prompt'
+export type RegionId = 'task' | 'handoff' | 'working' | 'prompt'
 
 // The pane's frame: one header row with the first section's title on the left (`Task 2/5`) and its
 // controls on the right; one dim rule `columns` wide; then the sections as `body` stacks them.
@@ -129,14 +131,16 @@ export const windowed = (view: JSX.Element, win: number, want: number) => {
 // what is left under the header, at least one row, blank rows filling what its view leaves so the
 // later sections sit at the pane's foot. `top` is the first row of its window.
 export const sectionRows = (bodyRows: number, held: readonly number[]) => {
-  const cap = Math.max(2, Math.floor(bodyRows / 4), bodyRows - HEADER_ROWS - Math.max(1, held[0] ?? 0))
+  // What the first leaves free is shared: a later section counts only what those before it left.
+  let free = bodyRows - HEADER_ROWS - Math.max(1, held[0] ?? 0)
   // The first keeps one row; a later section gets only what is left, and none (no rule
   // either) when that is under two rows, so the tree never outgrows the pane.
   let room = Math.max(0, bodyRows - HEADER_ROWS - 1)
   const later = held.slice(1).map(n => {
-    const want = Math.min(1 + n, cap)
+    const want = Math.min(1 + n, Math.max(2, Math.floor(bodyRows / 4), free))
     const got = want <= room ? want : room >= 2 ? room : 0
     room -= got
+    free -= got
     return got
   })
   const first = Math.max(1, bodyRows - HEADER_ROWS - later.reduce((a, b) => a + b, 0))
@@ -209,7 +213,7 @@ export const sectionRule = ({ Box, Text }: Pick<Draw, 'Box' | 'Text'>, id: Regio
 // ---- the pane's draw, from the values the render hook reads ----
 
 // Where each section's window starts on the terminal, which draws no Task section.
-export type ScrollTop = { handoff: number; prompt: number }
+export type ScrollTop = { handoff: number; working: number; prompt: number }
 
 // One section's window as last drawn on the terminal, which a wheel tick moves from: `top` is
 // the pane row its window starts on, so a tick's pointer row finds the section it is over.
@@ -226,7 +230,8 @@ export const regionAt = (s: ShownWindow, row: number | undefined): RegionWindow 
 }
 
 // The whole pane: the header with the first section's title, then the sections, each later one under
-// its rule. On the terminal the first is Handoff (the workspace's open cards), and each section is a
+// its rule. On the terminal the first is Handoff (the workspace's open cards), Working comes under it
+// while a subagent runs (so Handoff never moves as agents come and go), and each section is a
 // window of its own (`window`: where each stands, undefined while all fit). Another surface has the
 // Task section first, its filter on the header, the tasks (a card's under its header row) in it.
 export const paneView = (
@@ -252,6 +257,9 @@ export const paneView = (
     isHidden: boolean
     isLit: boolean
     top: ScrollTop
+    /** The terminal's Working section: the running agents by task, and the colour of each agent type's name. */
+    working?: readonly WorkingBlock[]
+    colors?: Readonly<Record<string, string>>
   },
   cbs: { onDoneHidden: (isHidden: boolean) => unknown; onView?: (id: string | undefined) => unknown; onCopyCard?: (path: string, surface?: RenderSurface) => unknown },
 ) => {
@@ -262,6 +270,7 @@ export const paneView = (
   const titles = {
     task: sectionTitle(t.sections.task, list.length === 0 ? '' : `${doneCount}/${list.length}`),
     handoff: sectionTitle(t.sections.handoff, String(v.cards.length)),
+    working: sectionTitle(t.sections.working, String(workingCount(v.working ?? []))),
     prompt: sectionTitle(t.sections.prompt, `${Object.keys(v.loads).length}${totalsLabel(total)}`),
   }
   const live: AgentsLive = {
@@ -272,8 +281,16 @@ export const paneView = (
   }
   const about = { opened: new Set(list.flatMap(x => (x.card === undefined ? [] : [x.card.path]))), now: v.now, columns, ...(v.session !== undefined ? { session: v.session } : {}) }
   const promptView = instructionsTree(draw, t, v.loads, v.config)
+  const workingAt = (isCompact: boolean) =>
+    workingTree(draw, t, v.working ?? [], { agents: v.agents, colors: v.colors ?? {}, ...(v.viewed !== undefined ? { viewed: v.viewed } : {}), now: v.now, isLit: v.isLit, columns, isCompact }, cbs.onView)
+  const workingView = () => {
+    const whole = workingAt(false)
+    return treeRows(whole) > Math.floor((v.scroll.bodyRows - HEADER_ROWS) / 2) ? workingAt(true) : whole
+  }
+  const working: { id: keyof ScrollTop; view: JSX.Element }[] = v.surface !== 'terminal' || (v.working ?? []).length === 0 ? [] : [{ id: 'working', view: workingView() }]
   const laterAt = (detail: HandoffDetail): { id: keyof ScrollTop; view: JSX.Element }[] => [
     { id: 'handoff', view: handoffTree(draw, t, v.cards, about, detail, cbs.onCopyCard) },
+    ...working,
     { id: 'prompt', view: promptView },
   ]
   if (v.surface !== 'terminal') {
@@ -300,11 +317,16 @@ export const paneView = (
     return { tree: paneTree(draw, titles.task, controls, body, columns, { above: 0, below }), window: undefined }
   }
   // The cards' detail goes before any title scrolls out: the most of it that fits, else titles alone.
-  const layouts = DETAILS.map(detail => {
+  const layoutAt = (detail: HandoffDetail) => {
     const later = laterAt(detail)
     return { later, placed: sectionRows(v.scroll.bodyRows, later.map(r => treeRows(r.view))) }
-  })
-  const { later, placed } = layouts.find(x => treeRows(x.later[0]!.view) <= x.placed[0]!.win) ?? layouts.at(-1)!
+  }
+  let layout = layoutAt(DETAILS[0]!)
+  for (const detail of DETAILS.slice(1)) {
+    if (treeRows(layout.later[0]!.view) <= layout.placed[0]!.win) break
+    layout = layoutAt(detail)
+  }
+  const { later, placed } = layout
   const shown = later.map((r, i) => ({ ...r, ...placed[i]!, w: windowed(r.view, placed[i]!.win, v.top[r.id]) }))
   const body = (
     <Box flexDirection="column">

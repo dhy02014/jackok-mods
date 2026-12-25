@@ -23,6 +23,7 @@ import { stripTree } from './taskStrip'
 import { askLine, createdLines, createLines, summary, updatedLines, updatedText, withText } from './toolrow'
 import { toolsFor } from './tools'
 import { homeOf } from './workspace'
+import { workingOf } from './working'
 
 // The session's tasks as one row under the terminal's prompt, and one pane, open at session start:
 // the open handoff cards, then the instruction files the context carried with their load
@@ -66,7 +67,7 @@ const agents = atom({ plugin: 'manage-pane', key: 'agents' } as const, {}, { sha
 const toolRows = atom({ plugin: 'manage-pane', key: 'toolRows' } as const, {}, { shape: 'v1' })
 const ROWS_KEPT = 200
 // Where each section's window starts on the terminal.
-const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { handoff: 0, prompt: 0 } as ScrollTop, { shape: 'v3' })
+const scrollTop = atom({ plugin: 'manage-pane', key: 'scrollTop' } as const, { handoff: 0, working: 0, prompt: 0 } as ScrollTop, { shape: 'v4' })
 // `/pane tasks` hides the row under the prompt, for this session.
 const isStripHidden = atom({ plugin: 'manage-pane', key: 'isStripHidden' } as const, false)
 const isAgentRowNative = atom({ plugin: 'manage-pane', key: 'isAgentRowNative' } as const, false)
@@ -675,7 +676,7 @@ export const register: Register = (on, options) => {
     }
     const done = await next(e)
     if (e.reason === 'resume' || e.reason === 'clear') idByName.clear()
-    if (e.reason === 'resume' || e.reason === 'clear') await update($, scrollTop, () => ({ handoff: 0, prompt: 0 }))
+    if (e.reason === 'resume' || e.reason === 'clear') await update($, scrollTop, () => ({ handoff: 0, working: 0, prompt: 0 }))
     if (e.reason === 'resume') {
       await update($, board, () => EMPTY)
       await stopBlink($)
@@ -760,6 +761,8 @@ export const register: Register = (on, options) => {
       // worktree path is on no event while it runs, so it shows as `worktree`.
       const isWorktree = isolatedCalls.delete(e.tool_use_id) || def.isWorktree
       const fresh = { ...newAgent(e, { model, isWorktree, cwd: await $.session.cwd(), startedAt }), ...(e.workflow !== undefined ? { isWorkflow: true as const } : {}) }
+      // A first agent opens the Working section anew, from its top.
+      if (workingOf([], await read($, agents)).length === 0) await update($, scrollTop, cur => ({ ...cur, working: 0 }))
       await update($, agents, all => keepLast({ ...all, [id]: fresh }))
       await syncBlink($).catch(ignore)
       const { taskId } = taskMarkOf(e.description)
@@ -1080,7 +1083,8 @@ export const register: Register = (on, options) => {
     return parts === undefined ? next({ ...e, props: { ...e.props, label: rowWords(e.props, a) } }) : agentRowTree($.ui.resolve(e), parts)
   }).catch(($, e, next) => next(e))
 
-  // The pane's one render hook. On the terminal: the open handoff cards, then the Prompt section (the
+  // The pane's one render hook. On the terminal: the open handoff cards, the tasks running subagents
+  // work (only while one runs), then the Prompt section (the
   // instruction files by directory under a rule of their own), each section a window the wheel
   // over it moves (the ui.scroll hook below); each rule counts its section's rows above and below.
   // Another surface gets the tree whole and scrolls it itself, with the tasks on top: each owner and
@@ -1089,23 +1093,29 @@ export const register: Register = (on, options) => {
     const draw = $.ui.resolve(e)
     const columns = e.props.bodyColumns
     const isTerminal = e.surface === 'terminal'
-    const all = isTerminal ? {} : await read($, agents)
+    const all = await read($, agents)
     const list = (await read($, board)).tasks
+    const working = isTerminal ? workingOf(list, all) : []
+    const colors: Record<string, string> = {}
+    for (const type of new Set(working.flatMap(b => b.agents.map(id => all[id]!.type)))) {
+      colors[type] = agentColor(type, (await agentDef($, type).catch((): AgentDef => ({ isWorktree: false }))).color)
+    }
     const loads = await loadsShown($)
     const config = await configRoot($)
     const isHidden = await read($, isDoneHidden)
-    const isLit = !isTerminal && (await read($, blink))
+    // The blink redraws the pane at each tick: the terminal's reads it only while Working is drawn.
+    const isLit = (!isTerminal || working.length > 0) && (await read($, blink))
     const top = await read($, scrollTop)
     const cards = await cardsShown($)
     const session = await sessionId($)
     const now = await $.clock.now().catch(() => Date.now())
-    const uses = Object.keys(all).length === 0 ? {} : await usesNow($)
+    const uses = isTerminal || Object.keys(all).length === 0 ? {} : await usesNow($)
     if (!isTerminal) shownUses = uses
     const viewed = e.props.view?.agentId
     const out = paneView(
       draw,
       t,
-      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, uses, ...(viewed === undefined ? {} : { viewed }), loads, ...(config === undefined ? {} : { config }), cards, now, ...(session === undefined ? {} : { session }), isHidden, isLit, top },
+      { surface: e.surface, columns, scroll: e.props.scroll, list, agents: all, uses, ...(viewed === undefined ? {} : { viewed }), loads, ...(config === undefined ? {} : { config }), cards, now, ...(session === undefined ? {} : { session }), isHidden, isLit, top, working, colors },
       {
         onDoneHidden: v => update($, isDoneHidden, () => v),
         onView: id => viewAgent($, id),

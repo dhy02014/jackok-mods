@@ -11,7 +11,7 @@
     {
       "name": "manage-pane",
       "source": "./manage-pane",
-      "description": "Task tools (task_create, task_update, task_list), the session's tasks as one row under the terminal's prompt, and a pane with the open handoff cards and the loaded instruction files (on other surfaces also the tasks with the subagents working them); /pane opens or closes the pane, /pane tasks hides or shows the row, /pane agents switches the subagent rows between this mod's, with model, context, calls, cost and current call, and Claude Code's own. Also handoff cards for work left to a later session, kept as markdown files in the repo's handoff/ folder (card, card_list)"
+      "description": "Task tools (task_create, task_update, task_list), the session's tasks as one row under the terminal's prompt, and a pane with the open handoff cards, the tasks running subagents work and the loaded instruction files (on other surfaces the whole task list); /pane opens or closes the pane, /pane tasks hides or shows the row, /pane agents switches the subagent rows between this mod's, with model, context, calls, cost and current call, and Claude Code's own. Also handoff cards for work left to a later session, kept as markdown files in the repo's handoff/ folder (card, card_list)"
     }
   ]
 }

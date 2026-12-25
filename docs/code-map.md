@@ -49,13 +49,14 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `elapsed` | manage-pane/hooks/agentsTree.tsx:43 | — | duration label |
 | `RowAgent` | manage-pane/hooks/agentRow.tsx:12 | — | what the engine says of a row's agent |
 | `RowPart` | manage-pane/hooks/agentRow.tsx:26 | — | one coloured text of a row |
-| `agentColor` | manage-pane/hooks/agentRow.tsx:59 | README.md § manage-pane | colour of an agent's name |
-| `costLabel` | manage-pane/hooks/agentRow.tsx:71 | README.md § manage-pane | estimated cost label |
-| `rowWords` | manage-pane/hooks/agentRow.tsx:106 | — | a row's own words behind its task number |
-| `nameCells` | manage-pane/hooks/agentRow.tsx:112 | — | width of an agent's name in its row |
-| `rowParts` | manage-pane/hooks/agentRow.tsx:125 | README.md § manage-pane | a subagent row's coloured parts |
-| `agentRowTree` | manage-pane/hooks/agentRow.tsx:179 | README.md § manage-pane | a subagent row's render tree |
-| `nestOf` | manage-pane/hooks/agentRow.tsx:190 | — | depth and children count of an agent |
+| `agentColor` | manage-pane/hooks/agentRow.tsx:57 | README.md § manage-pane | colour of an agent's name |
+| `costLabel` | manage-pane/hooks/agentRow.tsx:69 | README.md § manage-pane | estimated cost label |
+| `callText` | manage-pane/hooks/agentRow.tsx:76 | README.md § manage-pane | an agent's current call and its clock |
+| `rowWords` | manage-pane/hooks/agentRow.tsx:111 | — | a row's own words behind its task number |
+| `nameCells` | manage-pane/hooks/agentRow.tsx:117 | — | width of an agent's name in its row |
+| `rowParts` | manage-pane/hooks/agentRow.tsx:130 | README.md § manage-pane | a subagent row's coloured parts |
+| `agentRowTree` | manage-pane/hooks/agentRow.tsx:182 | README.md § manage-pane | a subagent row's render tree |
+| `nestOf` | manage-pane/hooks/agentRow.tsx:193 | — | depth and children count of an agent |
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
 | `AgentUse` | manage-pane/hooks/agentsTree.tsx:74 | — | engine token count type |
 | `AgentsLive` | manage-pane/hooks/agentsTree.tsx:78 | — | agents draw context type |
@@ -103,26 +104,31 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `queueScan` | manage-pane/hooks/instructionScan.ts:43 | — | instruction recount queued on the clock |
 | `loadsShown` | manage-pane/hooks/instructionScan.ts:58 | — | instruction list the pane last counted |
 | `resetInstructions` | manage-pane/hooks/instructionScan.ts:63 | — | instruction list reset |
-| `RegionId` | manage-pane/hooks/pane.tsx:16 | README.md § manage-pane | pane section id type |
-| `paneTree` | manage-pane/hooks/pane.tsx:20 | — | pane tree render |
-| `sectionTitle` | manage-pane/hooks/pane.tsx:42 | — | section title formatter |
-| `totalsLabel` | manage-pane/hooks/pane.tsx:45 | README.md § manage-pane | Prompt rule totals formatter |
-| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:53 | — | pane header row count |
-| `treeRows` | manage-pane/hooks/pane.tsx:72 | — | tree row counter |
-| `sliceRows` | manage-pane/hooks/pane.tsx:91 | — | tree row window slicer |
-| `clampOffset` | manage-pane/hooks/pane.tsx:129 | — | scroll offset clamp |
-| `windowed` | manage-pane/hooks/pane.tsx:138 | — | windowed view wrapper |
-| `sectionRows` | manage-pane/hooks/pane.tsx:151 | README.md § manage-pane | pane section height split |
-| `rowsBelow` | manage-pane/hooks/pane.tsx:175 | — | rows below viewport counter |
-| `ruleLabel` | manage-pane/hooks/pane.tsx:181 | — | scroll rule label formatter |
-| `ruleParts` | manage-pane/hooks/pane.tsx:184 | — | scroll rule parts builder |
-| `sectionRule` | manage-pane/hooks/pane.tsx:212 | — | section rule render |
-| `ScrollTop` | manage-pane/hooks/pane.tsx:232 | — | pane scroll offsets type |
-| `RegionWindow` | manage-pane/hooks/pane.tsx:236 | — | drawn section window type |
-| `ShownWindow` | manage-pane/hooks/pane.tsx:239 | — | drawn pane windows type |
-| `regionAt` | manage-pane/hooks/pane.tsx:243 | README.md § manage-pane | scroll target section picker |
-| `paneView` | manage-pane/hooks/pane.tsx:254 | README.md § manage-pane | pane render composition |
-| `scrolledTop` | manage-pane/hooks/pane.tsx:356 | — | scroll offset update after a tick |
+| `RegionId` | manage-pane/hooks/pane.tsx:18 | README.md § manage-pane | pane section id type |
+| `paneTree` | manage-pane/hooks/pane.tsx:22 | — | pane tree render |
+| `sectionTitle` | manage-pane/hooks/pane.tsx:44 | — | section title formatter |
+| `totalsLabel` | manage-pane/hooks/pane.tsx:47 | README.md § manage-pane | Prompt rule totals formatter |
+| `HEADER_ROWS` | manage-pane/hooks/pane.tsx:55 | — | pane header row count |
+| `treeRows` | manage-pane/hooks/pane.tsx:74 | — | tree row counter |
+| `sliceRows` | manage-pane/hooks/pane.tsx:93 | — | tree row window slicer |
+| `clampOffset` | manage-pane/hooks/pane.tsx:116 | — | scroll offset clamp |
+| `windowed` | manage-pane/hooks/pane.tsx:120 | — | windowed view wrapper |
+| `sectionRows` | manage-pane/hooks/pane.tsx:133 | README.md § manage-pane | pane section height split |
+| `rowsBelow` | manage-pane/hooks/pane.tsx:159 | — | rows below viewport counter |
+| `ruleLabel` | manage-pane/hooks/pane.tsx:165 | — | scroll rule label formatter |
+| `ruleParts` | manage-pane/hooks/pane.tsx:168 | — | scroll rule parts builder |
+| `sectionRule` | manage-pane/hooks/pane.tsx:196 | — | section rule render |
+| `ScrollTop` | manage-pane/hooks/pane.tsx:216 | — | pane scroll offsets type |
+| `RegionWindow` | manage-pane/hooks/pane.tsx:220 | — | drawn section window type |
+| `ShownWindow` | manage-pane/hooks/pane.tsx:223 | — | drawn pane windows type |
+| `regionAt` | manage-pane/hooks/pane.tsx:227 | README.md § manage-pane | scroll target section picker |
+| `paneView` | manage-pane/hooks/pane.tsx:237 | README.md § manage-pane | pane render composition |
+| `scrolledTop` | manage-pane/hooks/pane.tsx:353 | — | scroll offset update after a tick |
+| `WorkingBlock` | manage-pane/hooks/working.tsx:12 | — | a task and the agents on it |
+| `workingOf` | manage-pane/hooks/working.tsx:16 | README.md § manage-pane | running agents by the open task they work |
+| `workingCount` | manage-pane/hooks/working.tsx:30 | — | agents the Working section lists |
+| `WorkingAbout` | manage-pane/hooks/working.tsx:38 | — | Working draw context type |
+| `workingTree` | manage-pane/hooks/working.tsx:53 | README.md § manage-pane | Working section tree |
 | `isWindowsPath` | manage-pane/hooks/platform.ts:6 | — | Windows path detector |
 | `slashed` | manage-pane/hooks/platform.ts:10 | — | path separator normaliser |
 | `isUnder` | manage-pane/hooks/platform.ts:16 | — | tests whether a path lies under a root |
@@ -133,7 +139,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `failureText` | manage-pane/hooks/queue.ts:18 | — | tool failure text builder |
 | `failedOrQueued` | manage-pane/hooks/queue.ts:27 | — | task hook error handler |
 | `taskBody` | manage-pane/hooks/queue.ts:33 | — | queued task call body wrapper |
-| `register` | manage-pane/hooks/register.tsx:558 | README.md § manage-pane | hook registration entry point |
+| `register` | manage-pane/hooks/register.tsx:608 | README.md § manage-pane | hook registration entry point |
 | `STORE_PREFIX` | manage-pane/hooks/store.ts:7 | — | store key prefix for session lists |
 | `BOARDS_KEPT` | manage-pane/hooks/store.ts:11 | — | stored session list retention limit |
 | `Stored` | manage-pane/hooks/store.ts:14 | — | stored session list type |
@@ -144,10 +150,10 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `MERGE_TRIES` | manage-pane/hooks/store.ts:47 | — | versioned write retry limit |
 | `stamped` | manage-pane/hooks/store.ts:49 | — | stored session list builder |
 | `EN` | manage-pane/hooks/strings.ts:5 | — | English string table |
-| `Strings` | manage-pane/hooks/strings.ts:54 | — | string table type |
-| `cells` | manage-pane/hooks/strings.ts:78 | — | display cell width helper |
-| `tailFit` | manage-pane/hooks/strings.ts:99 | — | tail-fit text truncation helper |
-| `wrapCells` | manage-pane/hooks/strings.ts:114 | — | text wrapping helper |
+| `Strings` | manage-pane/hooks/strings.ts:53 | — | string table type |
+| `cells` | manage-pane/hooks/strings.ts:77 | — | display cell width helper |
+| `tailFit` | manage-pane/hooks/strings.ts:98 | — | tail-fit text truncation helper |
+| `wrapCells` | manage-pane/hooks/strings.ts:113 | — | text wrapping helper |
 | `EMPTY` | manage-pane/hooks/tasks.tsx:11 | — | empty task board constant |
 | `MARK` | manage-pane/hooks/tasks.tsx:13 | — | task status marker map |
 | `asStatus` | manage-pane/hooks/tasks.tsx:16 | — | task status parser |
@@ -323,7 +329,7 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `interactive` | manage-pane/hooks/session.ts:10 | — | whether the session is interactive |
 | `lastIdOf` | manage-pane/hooks/checklist.ts:84 | — | highest number among item ids |
 | `readRaw` | manage-pane/hooks/workspace.ts:81 | — | card file text with its version |
-| `headFit` | manage-pane/hooks/strings.ts:85 | — | cell-width cut keeping the start |
+| `headFit` | manage-pane/hooks/strings.ts:84 | — | cell-width cut keeping the start |
 | `grouped` | manage-pane/hooks/tasks.tsx:199 | — | tasks grouped by card |
 | `drawnOrder` | manage-pane/hooks/tasks.tsx:207 | — | tasks in drawn order |
 | `nextStarts` | manage-pane/hooks/tasks.tsx:216 | README.md § manage-pane | card tasks a task write starts by itself |

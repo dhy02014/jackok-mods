@@ -148,8 +148,8 @@ declare module 'claude-code' {
       instructionsLast: Shaped<{ messages: number; live: Record<string, { kind: string; count: number; bytes?: number; lines?: number; from?: string }> }>
       /** The result lines of each task call, by tool_use_id (the newest 200), drawn under its transcript row. */
       toolRows: Shaped<Record<string, string[]>>
-      /** Where each pane section's window starts on the terminal: the Handoff section under the pinned header, the Prompt section under its rule. */
-      scrollTop: Shaped<{ handoff: number; prompt: number }>
+      /** Where each pane section's window starts on the terminal: the Handoff section under the pinned header, the Working and Prompt sections under their rules. */
+      scrollTop: Shaped<{ handoff: number; working: number; prompt: number }>
       /** `/pane tasks` hid the row of tasks under the terminal's prompt; false in every new session. */
       isStripHidden: boolean
       /** `/pane agents` gave the subagent rows under the terminal's prompt back to Claude Code; false in every new session. */

@@ -14,7 +14,7 @@ export const EN = {
   agentCalls: (n: number) => `${n} ${n === 1 ? 'call' : 'calls'}`,
   paneWaits: (reason: string) => `Pane waits: ${reason}`,
   title: 'Manage',
-  sections: { task: 'Task', handoff: 'Handoff', prompt: 'Prompt' },
+  sections: { task: 'Task', handoff: 'Handoff', working: 'Working', prompt: 'Prompt' },
   filterAll: '[all]',
   filterOpen: '[open]',
   noTasks: 'No tasks yet.',
