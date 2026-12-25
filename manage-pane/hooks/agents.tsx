@@ -46,8 +46,8 @@ export const restart = (a: PaneAgent, now: number): PaneAgent => {
   return { ...rest, isRunning: true, startedAt: now, recent: [] }
 }
 
-// A key an agent definition file's frontmatter pins (`isolation:`), if any.
-export const frontmatterIn = (file: string, key: 'isolation') => {
+// A key an agent definition file's frontmatter pins (`isolation:`, `color:`), if any.
+export const frontmatterIn = (file: string, key: 'isolation' | 'color') => {
   const m = new RegExp(`^${key}:[ \\t]*(?:"([^"]*)"|'([^']*)'|(\\S+))[ \\t]*$`, 'm').exec(file.split(/^---$/m)[1] ?? '')
   return m?.[1] ?? m?.[2] ?? m?.[3]
 }

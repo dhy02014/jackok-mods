@@ -47,9 +47,14 @@ A symbol missing here is not a reason to stop searching. Non-exported helpers, t
 | `toolLabel` | manage-pane/hooks/agentsTree.tsx:11 | — | tool name as a row shows it |
 | `modelLabel` | manage-pane/hooks/agentsTree.tsx:29 | — | model id as a row shows it |
 | `elapsed` | manage-pane/hooks/agentsTree.tsx:43 | — | duration label |
-| `RowAgent` | manage-pane/hooks/agentRow.tsx:11 | — | what the engine says of a row's agent |
-| `costLabel` | manage-pane/hooks/agentRow.tsx:50 | README.md § manage-pane | estimated cost label |
-| `rowLabel` | manage-pane/hooks/agentRow.tsx:81 | README.md § manage-pane | words of a subagent's row |
+| `RowAgent` | manage-pane/hooks/agentRow.tsx:12 | — | what the engine says of a row's agent |
+| `RowPart` | manage-pane/hooks/agentRow.tsx:26 | — | one coloured text of a row |
+| `agentColor` | manage-pane/hooks/agentRow.tsx:59 | README.md § manage-pane | colour of an agent's name |
+| `costLabel` | manage-pane/hooks/agentRow.tsx:71 | README.md § manage-pane | estimated cost label |
+| `rowWords` | manage-pane/hooks/agentRow.tsx:106 | — | a row's own words behind its task number |
+| `rowParts` | manage-pane/hooks/agentRow.tsx:120 | README.md § manage-pane | a subagent row's coloured parts |
+| `agentRowTree` | manage-pane/hooks/agentRow.tsx:173 | README.md § manage-pane | a subagent row's render tree |
+| `nestOf` | manage-pane/hooks/agentRow.tsx:184 | — | depth and children count of an agent |
 | `dirLabel` | manage-pane/hooks/agentsTree.tsx:64 | — | directory label formatter |
 | `AgentUse` | manage-pane/hooks/agentsTree.tsx:74 | — | engine token count type |
 | `AgentsLive` | manage-pane/hooks/agentsTree.tsx:78 | — | agents draw context type |

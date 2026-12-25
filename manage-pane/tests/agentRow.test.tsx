@@ -1,15 +1,18 @@
+import type { On } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import type { PaneAgent } from '../types'
-import { costLabel, type RowAgent, rowLabel } from '../hooks/agentRow'
+import { agentColor, costLabel, nestOf, type RowAgent, rowParts, rowWords } from '../hooks/agentRow'
 import { cells, EN } from '../hooks/strings'
 import { returned } from '../hooks/agents'
-import { agentStub, type Fire, spawn, START } from './helpers'
+import { paneRows } from './cardFixture'
+import { agentStub, type Fire, HOME, spawn, START } from './helpers'
 
 const X: RowAgent = {
   type: 'reviewer',
   label: 'Review the parser',
   status: 'running',
+  startTime: 0,
   model: 'claude-opus-5-6',
   lastRequest: { effort: 'high' },
   contextWindowSize: 200_000,
@@ -27,109 +30,89 @@ const A: PaneAgent = {
   calls: 32,
   recent: [{ seq: 32, tool: 'Read', target: 'pane.tsx', isCalling: true, startedAt: 126_000 }],
 }
-// The label with its blanks as plain spaces, and with its shared-out gaps closed up again.
-const plain = (s: string) => s.replace(/\u{2800}/gu, ' ')
-const tight = (s: string) => plain(s).replace(/ {2,}/g, ' ')
-const raw = (columns: number, x: Partial<RowAgent> = {}, a: Partial<PaneAgent> | null = {}) => rowLabel(EN, { ...X, ...x }, a === null ? undefined : { ...A, ...a }, { now: 134_000, columns })
-const label = (...of: Parameters<typeof raw>) => plain(raw(...of))
+const NOW = 134_000
+type Over = { indent?: number; below?: number; now?: number }
+const parts = (columns: number, x: Partial<RowAgent> = {}, a: Partial<PaneAgent> | null = {}, o: Over = {}) =>
+  rowParts(EN, { ...X, ...x }, a === null ? undefined : { ...A, ...a }, { now: NOW, columns, color: 'red', ...o })
+const row = (...of: Parameters<typeof parts>) => parts(...of)?.map(p => p.text).join('')
+// The row with its shared-out gaps closed up.
+const tight = (s: string | undefined) => (s ?? '').replace(/ {2,}/g, ' ')
+const at = (s: string | undefined, part: string) => cells((s ?? '').slice(0, (s ?? '').indexOf(part)))
 
-test('the row’s own words come first, then what the row lacks, the call last; a narrower row leaves out the cost, the calls, the model, the context', () => {
-  const call = '▸ Read pane.tsx 8s'
-  expect(tight(label(160))).toBe(`#3 Review the parser · Opus 5.6:high · ctx 23% · 32 calls · $0.41 · ${call}`)
-  const has = (columns: number) => ['Opus', 'ctx', 'calls', '$', '▸'].filter(s => label(columns).includes(s)).join(' ')
+test('a row says its name, its words, the figures and the call, then the clock and the tokens; a narrower one leaves out the cost, the calls, the model, the context', () => {
+  expect(tight(row(160))).toBe('reviewer #3 Review the parser · Opus 5.6:high · ctx 23% · 32 calls · $0.41 · ▸ Read pane.tsx 8s 2m 14s · ↓ 46.0k tokens')
+  const has = (columns: number) => (parts(columns) === undefined ? 'none' : ['Opus', 'ctx', 'calls', '$', '▸'].filter(s => row(columns)!.includes(s)).join(' '))
   const widest = (want: string) => Array.from({ length: 200 }, (_, i) => 200 - i).find(c => has(c) === want)
-  const steps = ['Opus ctx calls $ ▸', 'Opus ctx calls ▸', 'Opus ctx ▸', 'ctx ▸', '▸', ''].map(widest)
+  const steps = ['Opus ctx calls $ ▸', 'Opus ctx calls ▸', 'Opus ctx ▸', 'ctx ▸', '▸', 'none'].map(widest)
   expect(steps.every(c => c !== undefined)).toBe(true)
   expect([...steps].sort((a, b) => b! - a!)).toEqual(steps)
-  // No room to add anything: the words alone.
-  expect(label(40)).toBe('#3 Review the parser')
+  // One that no longer runs is Claude Code's.
+  for (const status of ['waiting', 'idle', 'completed', 'failed', 'killed']) expect(parts(160, { status })).toBeUndefined()
 })
 
-test('whatever is said, the words leave the name, the clock and the tokens their room, and the call’s time is never cut', () => {
-  const long = { label: '가'.repeat(60), model: 'some-gateway/model-with-a-long-name', cost: { usd: 12_345, hasUnknownPrice: true as const } }
+test('whatever its parts say a row is exactly as wide as its columns, a nested one less its indent, and the call’s time is never cut', () => {
+  const long = { label: '가'.repeat(60), model: 'some-gateway/model-with-a-long-name', cost: { usd: 12_345, hasUnknownPrice: true as const }, tokenCount: 123_456_789, startTime: -999_000_000 }
   const busy = { calls: 123_456, recent: [{ seq: 1, tool: 'Bash', target: '나'.repeat(80), isCalling: true, startedAt: 74_000 }] }
-  for (let columns = 80; columns <= 260; columns++) {
-    for (const s of [label(columns), label(columns, long, busy)]) expect(cells(s)).toBeLessThanOrEqual(columns - 'reviewer'.length - 28)
-    expect(label(columns, long, busy)).toMatch(/ 1m00s$/)
-    // A nested row this narrow has no room to add any: Claude Code cuts its words as it does its own.
-    if (columns < 85) expect(label(columns, { ...long, parentId: 'p' }, busy)).toBe(`#3 ${long.label}`)
-    else expect(cells(label(columns, { ...long, parentId: 'p' }, busy))).toBeLessThanOrEqual(columns - 'reviewer'.length - 36)
+  for (let columns = 90; columns <= 260; columns++) {
+    for (const s of [row(columns), row(columns, long, busy), row(columns, long, busy, { below: 3 }), row(columns, {}, null)]) expect(cells(s!)).toBe(columns)
+    expect(cells(row(columns, long, busy, { indent: 4 })!)).toBe(columns - 4)
+    expect(row(columns, long, busy)).toContain(' 1m00s ')
   }
 })
 
-test('each part shows only where it is known; an agent that no longer runs keeps the words it came with', () => {
-  expect(label(160, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] })).toMatch(/ · +✓ Read pane\.tsx$/)
-  expect(tight(label(160, {}, { calls: 1, recent: [] }))).toBe('#3 Review the parser · Opus 5.6:high · ctx 23% · 1 call · $0.41')
-  expect(label(160, { contextWindowSize: undefined, cost: undefined, model: undefined, lastRequest: undefined }, null)).toBe('Review the parser')
-  // The effort the last request ran at, or none; before the first, what the agent's request carried.
-  expect(label(160, { lastRequest: {} })).toMatch(/ Opus 5\.6 +·/)
-  expect(label(160, { lastRequest: undefined }, { effort: 'low' })).toContain('Opus 5.6:low')
-  expect(label(160, { label: '#3 Review' })).toMatch(/^#3 Review +· /)
-  for (const status of ['waiting', 'idle', 'completed', 'failed', 'killed']) expect(label(160, { status })).toBe('Review the parser')
-  expect([undefined, { usd: 0 }, { usd: 0.004 }, { usd: 1.5 }, { usd: 250 }, { usd: 2, hasUnknownPrice: true as const }].map(costLabel)).toEqual(['', '', '<$.01', '$1.50', '$250', '~$2.00'])
-})
-
-test('Claude Code draws the row, handed only other words; other surfaces, a row the person’s settings draw or hide, and /pane agents leave those too', async ($, on) => {
-  agentStub(on)
-  const seen: { label: string; isHidden: boolean }[] = []
-  on('ui.render', { component: 'AgentRow' }, ($, e) => {
-    seen.push({ label: e.props.label, isHidden: e.props.isHidden })
-    const { Text } = $.ui.resolve(e)
-    return <Text>engine row</Text>
-  })
-  const asked = async ($: Fire, over: Record<string, unknown> = {}, surface = 'terminal') => {
-    const props = { ...X, id: 'a1', kind: 'local_agent', description: 'd', taskStatus: 'running', hasRow: true, rowIds: ['a1'], isHidden: false, columns: 160, ...over }
-    const ui = await $.ui.mount({ plugin: 'manage-pane', surface, component: 'AgentRow', requestId: 'a1', props } as never)
-    expect(await ui.find({ type: 'Text', text: 'engine row' })).toBeDefined()
-    await ui.unmount()
-    const last = seen.at(-1)!
-    return { ...last, label: tight(last.label) }
-  }
-  await $.session.start(START)
-  await spawn($, 'Look around')
-  const own = 'Review the parser'
-  expect(await asked($)).toEqual({ label: `#1 ${own} · Opus 5.6:high · ctx 23% · $0.41`, isHidden: false })
-  expect((await asked($, {}, 'desktop')).label).toBe(own)
-  expect((await asked($, { body: 'mine' })).label).toBe(own)
-  expect(await asked($, { isHidden: true })).toEqual({ label: own, isHidden: true })
-  expect(await $.command.run({ command: 'pane', args: 'agents' } as never)).toMatchObject({ text: 'Subagent rows back to Claude Code’s own.' })
-  expect((await asked($)).label).toBe(own)
-  expect(await $.command.run({ command: 'pane', args: 'agents' } as never)).toMatchObject({ text: 'Subagent details shown under the prompt.' })
-  expect((await asked($)).label).toMatch(/^#1 /)
-})
-
-test('each part keeps its column whatever the row’s name, words, figures or call say, and the gaps widen with the row', () => {
-  // Where each dot stands, counted from the start of the name.
-  const dots = (s: string, name: string) => [...s.matchAll(/ · /g)].map(m => name.length + cells(s.slice(0, m.index)))
+test('each part keeps its column whatever the row’s name, words, figures, call or depth say, and the gaps widen with the row', () => {
   const last = A.recent[0]!
-  for (const columns of [130, 150, 160, 200, 240]) {
-    const want = dots(label(columns), 'reviewer')
-    expect(want.length).toBe(columns === 130 ? 4 : 5)
-    const same = (x: Partial<RowAgent>, a: Partial<PaneAgent> = {}) => expect(dots(label(columns, x, a), x.name ?? 'reviewer')).toEqual(want)
+  const marks = ['ctx', '$', '▸']
+  for (const columns of [150, 160, 200, 240]) {
+    const want = row(columns)
+    const same = (x: Partial<RowAgent>, a: Partial<PaneAgent> = {}, o: Over = {}) => {
+      for (const m of marks) expect(at(row(columns, x, a, o), m) + (o.indent ?? 0)).toBe(at(want, m))
+    }
     same({ name: 'mechanic-two' })
     same({ label: '슬롭 감사 진행 상황 확인 중' })
     same({ label: 'x'.repeat(90) })
-    same({ model: 'claude-sonnet-5-6', lastRequest: { effort: 'medium' }, tokenCount: 200_000, cost: { usd: 12.4 } }, { calls: 124 })
+    same({ model: 'claude-sonnet-5-6', lastRequest: { effort: 'medium' }, tokenCount: 18_000, cost: { usd: 200 } }, { calls: 140 })
     same({}, { recent: [{ ...last, tool: 'Bash', target: 'x'.repeat(90), startedAt: 0 }] })
-    same({}, { recent: [{ ...last, isCalling: false }] })
-    // A count not known yet leaves its column blank: only its own dot is missing.
-    expect(dots(label(columns, {}, { calls: 0 }), 'reviewer')).toEqual(want.filter((_, i) => i !== 2))
+    same({}, {}, { indent: 2 })
+    // A figure not known yet leaves its column blank.
+    same({ lastRequest: undefined, model: undefined }, { calls: 0, model: '', effort: undefined })
   }
-  const gap = (columns: number) => / +· +(?=▸)/.exec(label(columns, { cost: { usd: 12.4 } }))![0].length
+  const gap = (columns: number) => / +· +(?=▸)/.exec(row(columns, { cost: { usd: 12.4 } })!)![0].length
   expect(gap(150)).toBeGreaterThan(3)
   expect(gap(240)).toBeGreaterThan(gap(150))
 })
 
-test('the columns stand once Claude Code has closed up every run of white space in the label', () => {
-  const drawn = (...of: Parameters<typeof raw>) => raw(...of).replace(/\s+/g, ' ')
-  const at = (s: string, part: string) => cells(s.slice(0, s.indexOf(part)))
-  for (const columns of [150, 200, 230]) {
-    const one = drawn(columns, { label: 'REPL로 가드 검증 중', tokenCount: 20_000, cost: { usd: 10 } }, { calls: 9 })
-    const two = drawn(columns, { label: '정크 코드 감사 결과', tokenCount: 18_000, cost: { usd: 200 } }, { taskId: '5', calls: 140 })
-    expect(cells(one)).toBe(cells(raw(columns, { label: 'REPL로 가드 검증 중', tokenCount: 20_000, cost: { usd: 10 } }, { calls: 9 })))
-    for (const part of ['Opus', 'ctx', '$', '▸']) expect(at(one, part)).toBe(at(two, part))
-    expect(at(one, '9 calls')).toBe(at(two, '140 calls'))
-  }
+test('each part shows only where it is known', () => {
+  expect(tight(row(160, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] }))).toContain('· ✓ Read pane.tsx 2m')
+  expect(tight(row(160, { contextWindowSize: undefined, cost: undefined, model: undefined, lastRequest: undefined, tokenCount: 0 }, null))).toBe('reviewer Review the parser 2m 14s')
+  // The effort the last request ran at, or none; before the first, what the agent's request carried.
+  expect(row(160, { lastRequest: {} })).toMatch(/ Opus 5\.6 +·/)
+  expect(row(160, { lastRequest: undefined }, { effort: 'low' })).toContain('Opus 5.6:low')
+  expect(rowWords({ ...X, label: '#3  Review' }, A)).toBe('#3 Review')
+  expect(row(160, {}, {}, { below: 2 })).toMatch(/^reviewer \(\+2\) /)
+  expect(row(160, {}, {}, { now: 9_000 })).toMatch(/ 9s · ↓ 46\.0k tokens$/)
+  expect(row(160, { tokenCount: 1_200_000 }, {}, { now: 3_900_000 })).toMatch(/ 1h 5m · ↓ 1\.2m tokens$/)
+  expect([undefined, { usd: 0 }, { usd: 0.004 }, { usd: 1.5 }, { usd: 250 }, { usd: 2, hasUnknownPrice: true as const }].map(costLabel)).toEqual(['', '', '<$.01', '$1.50', '$250', '~$2.00'])
+})
+
+test('each column has its colour; the context share turns yellow, then red; a call is yellow while out, green once back', () => {
+  const colorOf = (text: RegExp, x: Partial<RowAgent> = {}, a: Partial<PaneAgent> = {}) => parts(160, x, a)!.find(p => text.test(p.text))?.color
+  expect([/^reviewer/, /^Opus/, /^ctx/, /calls$/, /^\$/, /^▸/].map(r => colorOf(r))).toEqual(['red', 'cyan', 'green', 'blue', 'magenta', 'yellow'])
+  expect([158_000, 160_000, 180_000].map(tokenCount => colorOf(/^ctx/, { tokenCount }))).toEqual(['green', 'yellow', 'red'])
+  expect(colorOf(/^✓/, {}, { recent: [{ ...A.recent[0]!, isCalling: false }] })).toBe('green')
+})
+
+test('a name takes its definition’s colour; with none, or one no terminal colour stands for, its type always gets the same', () => {
+  expect(agentColor('reviewer', 'red')).toBe('red')
+  expect(agentColor('x', 'orange')).toMatch(/^#/)
+  for (const named of [undefined, 'automatic', 'constructor']) expect(agentColor('general-purpose', named)).toBe(agentColor('general-purpose'))
+  expect(typeof agentColor('')).toBe('string')
+})
+
+test('nestOf counts the agents a row stands under and those under it, and ends on a loop', () => {
+  const list = [{ id: 'a' }, { id: 'b', parentId: 'a' }, { id: 'c', parentId: 'b' }, { id: 'd', parentId: 'a', hasRow: false }, { id: 'e', parentId: 'gone' }]
+  expect(['a', 'b', 'c', 'e', 'x'].map(id => nestOf(id, list))).toEqual([{ depth: 0, below: 2 }, { depth: 1, below: 1 }, { depth: 2, below: 0 }, { depth: 0, below: 0 }, { depth: 0, below: 0 }])
+  expect(nestOf('p', [{ id: 'p', parentId: 'q' }, { id: 'q', parentId: 'p' }]).depth).toBe(2)
 })
 
 test('returned: a call still out takes the place of one that returned beside it; the last one stays', () => {
@@ -139,14 +122,52 @@ test('returned: a call still out takes the place of one that returned beside it;
   expect(returned([c(2)], 2)).toEqual([c(2, false)])
 })
 
-test('the row counts a call that is out as the clock runs, keeps it while one beside it returns, and is left alone in a session with no person', async ($, on) => {
-  const clock = agentStub(on)
+// Claude Code's own row, and the words each of its drawings was handed.
+const engineRow = (on: On) => {
   const labels: string[] = []
   on('ui.render', { component: 'AgentRow' }, ($, e) => {
-    labels.push(tight(e.props.label))
+    labels.push(e.props.label)
     const { Text } = $.ui.resolve(e)
     return <Text>engine row</Text>
   })
+  return labels
+}
+const PROPS = { ...X, id: 'a1', kind: 'local_agent', description: 'd', taskStatus: 'running', hasRow: true, rowIds: ['a1'], isHidden: false }
+const mount = ($: Fire, over: object = {}, surface = 'terminal') =>
+  $.ui.mount({ plugin: 'manage-pane', surface, component: 'AgentRow', requestId: 'a1', props: { ...PROPS, ...over }, viewport: { columns: 164, rows: 40 } } as never)
+const drawn = async ($: Fire, over: object = {}, surface = 'terminal') => {
+  const ui = await mount($, over, surface)
+  const rows = await paneRows(ui as never)
+  await ui.unmount()
+  return rows.map(tight).join('\n')
+}
+
+test('a running subagent’s row is drawn in one line in its definition’s colour; other surfaces, a row the person’s settings draw or hide, one that does not run and /pane agents keep Claude Code’s', async ($, on) => {
+  agentStub(on, {}, { files: { [`${HOME}/.claude/agents/reviewer.md`]: '---\nname: reviewer\ncolor: pink\n---\nbody\n' } })
+  const labels = engineRow(on)
+  await $.session.start(START)
+  await spawn($, 'Look around')
+  const own = 'Review the parser'
+  expect(await drawn($, { columns: 160 })).toBe(`reviewer #1 ${own} · Opus 5.6:high · ctx 23% · $0.41 0s · ↓ 46.0k tokens`)
+  const ui = await mount($)
+  expect(JSON.stringify(await ui.find({ type: 'Text', text: 'reviewer' }))).toContain(`"color":"${agentColor('reviewer', 'pink')}"`)
+  await ui.unmount()
+  expect(labels).toEqual([])
+  expect(await drawn($, {}, 'desktop')).toBe('engine row')
+  for (const over of [{ body: 'mine' }, { isHidden: true }, { status: 'waiting' }]) expect(await drawn($, over)).toBe('engine row')
+  expect(new Set(labels)).toEqual(new Set([own]))
+  // Too narrow to draw: Claude Code's row, its words behind the task's number.
+  expect(await drawn($, { columns: 50 })).toBe('engine row')
+  expect(labels.at(-1)).toBe(`#1 ${own}`)
+  expect(await $.command.run({ command: 'pane', args: 'agents' } as never)).toMatchObject({ text: 'Subagent rows back to Claude Code’s own.' })
+  expect(await drawn($)).toBe('engine row')
+  expect(await $.command.run({ command: 'pane', args: 'agents' } as never)).toMatchObject({ text: 'Subagent details shown under the prompt.' })
+  expect(await drawn($)).toMatch(/^reviewer #1 /)
+})
+
+test('the row counts a call that is out as the clock runs, keeps it while one beside it returns, and is left alone in a session with no person', async ($, on) => {
+  const clock = agentStub(on)
+  engineRow(on)
   let release = () => {}
   const held = new Promise<void>(resolve => (release = resolve))
   on('tool.call', { tool: 'Grep' }, async () => {
@@ -158,22 +179,20 @@ test('the row counts a call that is out as the clock runs, keeps it while one be
   const slow = $.tool.call({ tool: 'Grep', pattern: 'needle', agentId: 'a1', tool_use_id: 'g1' } as never)
   await clock.settle()
   // No measured columns: the terminal's stand in.
-  const props = { ...X, id: 'a1', kind: 'local_agent', description: 'd', taskStatus: 'running', hasRow: true, rowIds: ['a1'], isHidden: false }
-  const mount = (over: object = {}) => $.ui.mount({ plugin: 'manage-pane', surface: 'terminal', component: 'AgentRow', requestId: 'a1', props: { ...props, ...over }, viewport: { columns: 164, rows: 40 } } as never)
-  const ui = await mount()
-  expect(labels.at(-1)).toMatch(/ · ▸ Grep needle 0s$/)
+  const ui = await mount($)
+  const shown = async () => tight((await paneRows(ui as never)).join('\n'))
+  expect(await shown()).toMatch(/ · ▸ Grep needle 0s 0s · /)
   await clock.advance(5_000)
   await ui.drawn()
-  expect(labels.at(-1)).toMatch(/ ▸ Grep needle 5s$/)
+  expect(await shown()).toMatch(/ ▸ Grep needle 5s 5s · /)
   await $.tool.call({ tool: 'Read', file_path: '/r/a.ts', agentId: 'a1', tool_use_id: 'r1' } as never)
   await ui.drawn()
-  expect(labels.at(-1)).toMatch(/2 calls .*▸ Grep needle 5s$/)
+  expect(await shown()).toMatch(/2 calls .*▸ Grep needle 5s /)
   release()
   await slow
   await ui.drawn()
-  expect(labels.at(-1)).toMatch(/ ✓ Grep needle$/)
+  expect(await shown()).toMatch(/ ✓ Grep needle 5s · /)
   await ui.unmount()
   await $.session.start({ ...START, isInteractive: false } as never)
-  await (await mount()).unmount()
-  expect(labels.at(-1)).toBe('Review the parser')
+  expect(await drawn($)).toBe('engine row')
 })

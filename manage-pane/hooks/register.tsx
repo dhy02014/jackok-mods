@@ -8,7 +8,7 @@ import { cardsOnStart, cardsOnState, cardsShown, refreshCards } from './cardView
 import { type CheckMark, checkMarks, itemIdsOf, type OpenedCard, openedText, unfoldPlan } from './checklist'
 import { agentTask, busyOwner, ended, frontmatterIn, keepLast, newAgent, RECENT_KEPT, restart, returned, runOf, targetOf, taskMarkOf, tasksDone, touch } from './agents'
 import { createItems, flag, isToggleKey, newTask, type NewItem, patchOf, resolveOwners, stopTarget, updatePatches } from './input'
-import { rowLabel } from './agentRow'
+import { agentColor, agentRowTree, nestOf, rowParts, rowWords } from './agentRow'
 import { type AgentUse, usesOf } from './agentsTree'
 import { loadsShown, queueScan, resetInstructions, scanInstructions } from './instructionScan'
 import { paneView, regionAt, type ScrollTop, scrolledTop, type ShownWindow, treeRows } from './pane'
@@ -26,7 +26,7 @@ import { homeOf } from './workspace'
 
 // The session's tasks as one row under the terminal's prompt, and one pane, open at session start:
 // the open handoff cards, then the instruction files the context carried with their load
-// counts; /pane opens or closes it, /pane tasks hides or shows the row, /pane agents the details added to the engine's subagent rows. Another surface has no such
+// counts; /pane opens or closes it, /pane tasks hides or shows the row, /pane agents switches the subagent rows between this mod's and the engine's. Another surface has no such
 // row: its pane draws the tasks on top with the subagents working them. The task tools are served here; each session's list is
 // kept in `$.store` under its session id, so a resumed session picks it back up. Nothing is
 // written outside the store: the CLI's tasks directory is never read or written.
@@ -499,16 +499,16 @@ const unfold = async ($: EngineInterface, card: OpenedCard, limitMs?: number, st
   return openedText(card, opened.made, opened.plan, repairs.filter(m => written.includes(m)).length)
 }
 
-// ---- subagents' isolation ----
+// ---- subagents' definitions ----
 
 // Run-scoped: a reload re-reads the definitions, which is what an edited agent
 // file wants. Keyed by cwd too, since project definitions differ per worktree.
-type AgentDef = { isWorktree: boolean }
+type AgentDef = { isWorktree: boolean; color?: string }
 const defByType = new Map<string, AgentDef>()
 
-// The isolation an agent type's definition pins (frontmatter), project definitions over
+// The isolation and the colour an agent type's definition pins (frontmatter), project definitions over
 // user ones. Reads flat `<type>.md` files only: a plugin, nested, `--agents` or managed
-// definition reads as not isolated. Effort is never read here: the definition's is only
+// definition reads as not isolated and of no colour. Effort is never read here: the definition's is only
 // one input of the effective level (see the `turn.step` hook).
 const agentDef = async ($: EngineInterface, type: string): Promise<AgentDef> => {
   const cwd = await $.session.cwd()
@@ -522,7 +522,8 @@ const agentDef = async ($: EngineInterface, type: string): Promise<AgentDef> => 
       const path = `${dir}/${type}.md`
       if (!(await $.fs.exists(path))) continue
       const file = await $.fs.read(path)
-      found = { isWorktree: frontmatterIn(file, 'isolation') === 'worktree' }
+      const color = frontmatterIn(file, 'color')
+      found = { isWorktree: frontmatterIn(file, 'isolation') === 'worktree', ...(color === undefined ? {} : { color }) }
       break
     }
   }
@@ -1044,16 +1045,21 @@ export const register: Register = (on, options) => {
     )
   }).catch(($, e, next) => next(e))
 
-  // Claude Code's own row for a subagent under the terminal's prompt: only its words are added to, so
-  // the engine still draws the row. One the person's settings already draw or hide stays theirs.
+  // A running subagent's row under the terminal's prompt, drawn here since only a tree holds colours. One
+  // too narrow stays Claude Code's, its words behind the task's number; one that no longer runs, or that
+  // the person's settings already draw or hide, is left alone.
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
     if (e.surface !== 'terminal' || !interactive() || e.props.isHidden || e.props.body !== undefined || (await read($, isAgentRowNative))) return next(e)
     const a = (await read($, agents))[e.props.id]
-    // The blink moves the call's clock: a read redraws the row at each tick, so only a call that is out reads it.
-    if (a?.isRunning === true && a.recent[0]?.isCalling === true) await read($, blink)
+    if (e.props.status !== 'running') return next(e)
+    // The blink moves the clocks: a read redraws the row at each tick, so only a running agent's reads it.
+    if (a?.isRunning === true) await read($, blink)
     const now = await $.clock.now().catch(() => Date.now())
     const columns = e.props.columns ?? Math.max(0, (e.viewport?.columns ?? 80) - 4)
-    return next({ ...e, props: { ...e.props, label: rowLabel(t, e.props, a, { now, columns }) } })
+    const nest = e.props.rowIds.length > 1 ? nestOf(e.props.id, await $.agent.list().catch(() => [])) : { depth: 0, below: 0 }
+    const { color } = await agentDef($, e.props.type).catch((): AgentDef => ({ isWorktree: false }))
+    const parts = rowParts(t, e.props, a, { now, columns, color: agentColor(e.props.type, color), indent: nest.depth * 2, below: nest.below })
+    return parts === undefined ? next({ ...e, props: { ...e.props, label: rowWords(e.props, a) } }) : agentRowTree($.ui.resolve(e), parts)
   }).catch(($, e, next) => next(e))
 
   // The pane's one render hook. On the terminal: the open handoff cards, then the Prompt section (the
